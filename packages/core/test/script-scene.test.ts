@@ -97,6 +97,37 @@ describe("Script", () => {
     ).toBe(false);
   });
 
+  it("needs at least three lines", () => {
+    expect(Script.safeParse({ ...script, lines: script.lines.slice(0, 2) }).success).toBe(false);
+    expect(Script.safeParse(script).success).toBe(true);
+  });
+
+  it("refuses a claim whose source is not a web page, even when listed", () => {
+    const url = "ftp://example.com/report";
+    const lines = [
+      { ...script.lines[0]!, claims: [{ text: "x", sourceUrl: url }] },
+      ...script.lines.slice(1),
+    ];
+    const sources = [...script.sources, { url, title: "Report", publisher: "Example" }];
+    expect(Script.safeParse({ ...script, lines, sources }).success).toBe(false);
+  });
+
+  it("trims text and refuses a blank beat or claim", () => {
+    const padded = Script.parse({
+      ...script,
+      lines: [{ ...script.lines[0]!, text: "  Padded.  " }, ...script.lines.slice(1)],
+    });
+    expect(padded.lines[0]!.text).toBe("Padded.");
+    for (const line of [
+      { ...script.lines[0]!, beat: " " },
+      { ...script.lines[0]!, claims: [{ text: "\t", sourceUrl: SOURCE }] },
+    ]) {
+      expect(Script.safeParse({ ...script, lines: [line, ...script.lines.slice(1)] }).success).toBe(
+        false,
+      );
+    }
+  });
+
   it("estimates length from the word count", () => {
     const seconds = estimateDurationSec(script);
     expect(seconds).toBeGreaterThan(7);
@@ -121,6 +152,54 @@ describe("the component registry", () => {
     expect(
       COMPONENT_PROPS.bullet_list.safeParse({ items: ["a", "b", "c", "d", "e", "f"] }).success,
     ).toBe(false);
+  });
+
+  it("refuses a prop no component defines, at any depth", () => {
+    expect(
+      COMPONENT_PROPS.headline_card.safeParse({ headline: "A", layout: "split" }).success,
+    ).toBe(false);
+    const bars = [
+      { label: "A", value: 1 },
+      { label: "B", value: 2 },
+    ];
+    expect(COMPONENT_PROPS.bar_chart.safeParse({ title: "T", bars }).success).toBe(true);
+    expect(
+      COMPONENT_PROPS.bar_chart.safeParse({
+        title: "T",
+        bars: [{ ...bars[0]!, color: "red" }, bars[1]],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses a bar chart with a repeated label, or with every bar at zero", () => {
+    const chart = (bars: { label: string; value: number }[]) =>
+      COMPONENT_PROPS.bar_chart.safeParse({ title: "T", bars }).success;
+    expect(
+      chart([
+        { label: "A", value: 1 },
+        { label: "a", value: 2 },
+      ]),
+    ).toBe(false);
+    expect(
+      chart([
+        { label: "A", value: 0 },
+        { label: "B", value: 0 },
+      ]),
+    ).toBe(false);
+    expect(
+      chart([
+        { label: "A", value: 0 },
+        { label: "B", value: 3 },
+      ]),
+    ).toBe(true);
+  });
+
+  it("highlights only lines a code block has", () => {
+    const block = (highlightLines: number[]) =>
+      COMPONENT_PROPS.code_block.safeParse({ language: "ts", code: "a\nb", highlightLines })
+        .success;
+    expect(block([2])).toBe(true);
+    expect(block([3])).toBe(false);
   });
 
   it("requires a line chart to have one value per label", () => {
@@ -205,6 +284,19 @@ describe("validateScenePlan", () => {
     expect(problems).toEqual([
       { sceneId: "S3", problem: "kinetic_captions is used more than 2 times in a row" },
     ]);
+  });
+
+  it("lets kinetic captions highlight words the scene speaks", () => {
+    const ok = good();
+    ok.scenes[0] = {
+      ...ok.scenes[0]!,
+      component: "kinetic_captions",
+      props: { highlight: ["Fastest chips", "india"] },
+    };
+    expect(validateScenePlan(ok, script, style)).toEqual([]);
+    // L2's words do not count for a scene that speaks only L1.
+    ok.scenes[0].props = { highlight: ["imports"] };
+    expect(validateScenePlan(ok, script, style)).toHaveLength(1);
   });
 
   it("requires exactly one end card, in last place", () => {

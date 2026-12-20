@@ -22,6 +22,35 @@ describe("detectSensitive", () => {
     expect(detectSensitive(text)).toContain(category);
   });
 
+  // One headline per category and language, each caught by that language's
+  // words alone, so losing any one pattern fails a row.
+  it.each([
+    ["en", "Veteran founder dies at 61 after short illness", "death"],
+    ["hi", "मशहूर उद्यमी का निधन", "death"],
+    ["hinglish", "Startup founder ki maut se industry shocked", "death"],
+    ["en", "Communal tension after viral post", "communal"],
+    ["hi", "शहर में दंगा, इंटरनेट बंद", "communal"],
+    ["hinglish", "Purane shehar me danga bhadak gaya", "communal"],
+    ["en", "Exit polls predict a close finish", "election"],
+    ["hi", "चुनाव से पहले नया ऐप लॉन्च", "election"],
+    ["hinglish", "Aane wale chunav se pehle bada ailaan", "election"],
+    ["en", "This smartwatch cures insomnia, doctors say", "health_advice"],
+    ["hi", "सर्दियों के लिए असरदार घरेलू नुस्खा", "health_advice"],
+    ["hinglish", "Sardi ke liye dadi ka nuskha", "health_advice"],
+    ["en", "Which crypto to buy before the halving", "money_advice"],
+    ["hi", "निवेश सलाह: आज ही यह शेयर खरीदें", "money_advice"],
+    ["hinglish", "Paisa double karne ki scheme", "money_advice"],
+    ["en", "Startup founder committed fraud, say investors", "allegation"],
+    ["hi", "कंपनी में धोखाधड़ी का खुलासा", "allegation"],
+    ["hinglish", "Founder giraftar after investors complain", "allegation"],
+  ])("flags a %s headline %j as %s", (_language, text, category) => {
+    expect(detectSensitive(text)).toEqual([category]);
+  });
+
+  it("sees through zero-width characters inside a word", () => {
+    expect(detectSensitive("Founder di\u200Bed at 61")).toEqual(["death"]);
+  });
+
   it.each([
     "OpenAI ships a smaller, faster model for phones",
     "Google kills its podcast app and moves users to YouTube Music",

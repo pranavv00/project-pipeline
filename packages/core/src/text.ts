@@ -1,8 +1,21 @@
 /** Small text measures shared by the analyst check and the reviewer. */
 
+/**
+ * One spelling for text that looks the same: compatibility-normalised, with
+ * invisible format characters such as zero-width spaces removed, so neither
+ * can split or disguise a word.
+ */
+export function normalizeText(text: string): string {
+  return text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+}
+
 /** Lowercased words with punctuation dropped. Keeps Devanagari and other letters. */
 export function words(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  return (
+    normalizeText(text)
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  );
 }
 
 /**

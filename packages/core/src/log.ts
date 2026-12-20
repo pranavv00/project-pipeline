@@ -5,28 +5,55 @@
 
 const REDACTED = "[redacted]";
 
-/** A field with one of these names never has its value logged. */
+/**
+ * A field, URL parameter or JSON key with one of these names never has its value
+ * logged, whatever the value looks like.
+ */
 const SECRET_FIELD =
-  /token|secret|password|passwd|authorization|api[-_]?key|cookie|credential|vault[-_]?key|private[-_]?key/i;
+  /token|secret|password|passwd|authorization|api[-_]?key|access[-_]?key|cookie|credential|vault[-_]?key|private[-_]?key|signature|proof/i;
+
+/**
+ * URL parameters that carry secrets under names too common to mask as object
+ * fields, where `code` is usually an error code and `key` a storage path.
+ */
+const SECRET_PARAM = /^(?:key|code|sig)$/i;
 
 /** Secret-looking substrings inside any string, whatever field it is in. */
 const SECRET_PATTERNS: RegExp[] = [
-  /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/g,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+  // Base64 user:pass. The lookahead, which needs this pattern case-sensitive,
+  // spares plain words such as "basic examples".
+  /\b(?:[Bb]asic|BASIC)\s+(?=[A-Za-z0-9+/]*[A-Z0-9+/])[A-Za-z0-9+/]{8,}={0,2}/g,
   /\bya29\.[A-Za-z0-9._-]{10,}/g, // Google access token
   /\b1\/\/[A-Za-z0-9._-]{20,}/g, // Google refresh token
+  /\b4\/[A-Za-z0-9._-]{10,}/g, // Google authorization code
+  /\bGOCSPX-[A-Za-z0-9_-]{10,}/g, // Google OAuth client secret
   /\bAIza[A-Za-z0-9_-]{30,}/g, // Google API key
   /\bEAA[A-Za-z0-9]{20,}/g, // Meta access token
+  /\b\d{8,}\|[A-Za-z0-9_-]{16,}/g, // Meta app token, app_id|app_secret
   /\bIG[A-Z][A-Za-z0-9_-]{30,}/g, // Instagram user token
   /\bsk-[A-Za-z0-9_-]{16,}/g, // Anthropic and similar API keys
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
 ];
 
 /** `access_token=abc` in a URL or form body. The name is kept, the value is not. */
-const SECRET_PARAM =
-  /\b((?:access|refresh|id)_token|client_secret|api_key|key|token|password|signature)=([^&\s"'<>]+)/gi;
+const PARAM = /\b([A-Za-z][A-Za-z0-9_.-]*)=([^&\s"'<>]+)/g;
+
+/** `"client_secret":"abc"` in JSON text, such as an API error body inside a message. */
+const JSON_STRING_FIELD = /"([^"\\]{1,64})"(\s*:\s*)"(?:[^"\\]|\\.)*"/g;
+
+/** `scheme://user:password@host`. The user is kept, the password is not. */
+const URL_PASSWORD = /\b([a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:)[^\s@/]+@/gi;
 
 function redactString(text: string): string {
-  let out = text.replace(SECRET_PARAM, `$1=${REDACTED}`);
+  let out = text
+    .replace(URL_PASSWORD, `$1${REDACTED}@`)
+    .replace(PARAM, (all, name: string) =>
+      SECRET_FIELD.test(name) || SECRET_PARAM.test(name) ? `${name}=${REDACTED}` : all,
+    )
+    .replace(JSON_STRING_FIELD, (all, name: string, colon: string) =>
+      SECRET_FIELD.test(name) ? `"${name}"${colon}"${REDACTED}"` : all,
+    );
   for (const pattern of SECRET_PATTERNS) out = out.replace(pattern, REDACTED);
   return out;
 }
@@ -34,6 +61,10 @@ function redactString(text: string): string {
 export function redact(value: unknown, seen: WeakSet<object> = new WeakSet()): unknown {
   if (typeof value === "string") return redactString(value);
   if (value === null || typeof value !== "object") return value;
+  // Raw bytes could hold anything, so only their size is logged.
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    return `[binary ${value.byteLength} bytes]`;
+  }
   if (seen.has(value)) return "[circular]";
   seen.add(value);
 

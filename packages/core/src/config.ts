@@ -13,9 +13,14 @@ const optional = z
   .transform((v) => (v === undefined || v.trim() === "" ? undefined : v.trim()));
 
 const EnvSchema = z.object({
-  // Only the exact word "live" publishes for real. Unset means dry_run, and any
-  // other value is an error at startup, not a guess.
-  PUBLISH_MODE: optional.pipe(PublishMode.default("dry_run")),
+  // Only the exact word "live" publishes for real. Unset or "" means dry_run, and
+  // any other value, padded ones such as " live" or "live\n" included, is an
+  // error at startup, not a guess. So this one is never trimmed.
+  PUBLISH_MODE: z
+    .string()
+    .optional()
+    .transform((v) => (v === "" ? undefined : v))
+    .pipe(PublishMode.default("dry_run")),
   AGENT_MODE: optional.pipe(AgentMode.default("fixture")),
   DATABASE_URL: optional,
   S3_ENDPOINT: optional,
