@@ -5,7 +5,13 @@ import type { ActiveState } from "@studio/core";
 import { decide } from "./actions";
 import { age, stamp, words } from "./format";
 
-type Card = BoardCard & { name: string; zone: string; syncing?: boolean };
+type Card = BoardCard & {
+  name: string;
+  zone: string;
+  /** The state an approval moves to, as decided by the shared operator helpers. */
+  approve: ActiveState | null;
+  syncing?: boolean;
+};
 const lanes = ["Ideas", "Being made", "Needs you", "Scheduled", "Posted today"] as const;
 function lane(c: Card) {
   if (
@@ -28,11 +34,7 @@ const stage: Record<ActiveState, string> = {
   scheduled: "publisher",
 };
 function label(c: Card, t: ActiveState) {
-  if (
-    (c.held_from === "candidate" && t === "approved") ||
-    (c.held_from === "packaged" && t === "reviewed")
-  )
-    return "Approve";
+  if (t === c.approve) return c.held_from === "candidate" ? "Approve topic" : "Approve video";
   return (c.held_from === t ? "Retry " : "Return to ") + stage[t];
 }
 function Scores({ review: r }: { review: BoardCard["reviews"][number] }) {
@@ -92,7 +94,7 @@ export function Board({
   const [pending, start] = useTransition();
   const [message, report] = useState("");
   const status = useRef<HTMLParagraphElement>(null);
-  function act(c: Card, target: ActiveState | "reject") {
+  function act(c: Card, target: ActiveState | "reject", reason?: string) {
     report("Saving decision for " + c.topic + "…");
     status.current?.focus();
     start(async () => {
@@ -102,7 +104,8 @@ export function Board({
           id: c.id,
           revision: c.revision,
           packageId: c.package_id,
-          target,
+          target: target === c.approve ? "approve" : target,
+          reason,
         });
         report(result.ok ? "Saved · " + c.topic : result.message);
       } catch {
@@ -119,7 +122,9 @@ export function Board({
     const current = c.reviews.find((r) => r.package_artifact_id === c.package_id);
     const previous = c.reviews.filter((r) => r !== current);
     const targets = [...c.targets].reverse();
-    const primary = targets.shift();
+    const primary = c.approve && targets.includes(c.approve) ? c.approve : targets[0];
+    const others = targets.filter((t) => t !== primary);
+    const held = !copy && c.state === "needs_human" && !c.syncing;
     return (
       <article key={c.id} id={copy ? "posted-" + c.id : c.id}>
         <small>
@@ -171,7 +176,13 @@ export function Board({
         )}
         {queue && (
           <>
-            {current ? <Scores review={current} /> : <p>No completed review for this package.</p>}
+            {current ? (
+              <Scores review={current} />
+            ) : c.held_from === "candidate" ? (
+              <p>Topic decision. The video is not made yet, so there is no review to read.</p>
+            ) : (
+              <p>No completed review for this package.</p>
+            )}
             {!!previous.length && (
               <details>
                 <summary>Other attempts ({previous.length})</summary>
@@ -182,35 +193,59 @@ export function Board({
             )}
           </>
         )}
-        {!copy && primary && (
-          <>
-            {!queue && current && (
-              <details>
-                <summary>Review · {words(current.verdict)}</summary>
-                <Scores review={current} />
-              </details>
-            )}
-            <div className="row">
+        {held && !queue && current && (
+          <details>
+            <summary>Review · {words(current.verdict)}</summary>
+            <Scores review={current} />
+          </details>
+        )}
+        {held && (
+          <div className="row">
+            {primary ? (
               <button disabled={pending} className="primary" onClick={() => act(c, primary)}>
                 {label(c, primary)}
               </button>
-              <button disabled={pending} className="danger" onClick={() => act(c, "reject")}>
-                Reject
-              </button>
-            </div>
-            {!!targets.length && (
+            ) : (
+              <small>
+                No release available for this hold. Reject it, or read the reason above.
+              </small>
+            )}
+            <details>
+              <summary>Reject…</summary>
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const reason = new FormData(e.currentTarget).get("reason");
+                  if (typeof reason === "string" && reason.trim()) act(c, "reject", reason);
+                }}
+              >
+                <input
+                  name="reason"
+                  required
+                  aria-label={"Reason to reject " + c.topic}
+                  placeholder="Why? Kept with the video"
+                />
+                <button disabled={pending} className="danger">
+                  Reject
+                </button>
+              </form>
+            </details>
+            {!!others.length && (
               <details>
                 <summary>Other actions</summary>
-                {targets.map((t) => (
+                {others.map((t) => (
                   <button key={t} disabled={pending} onClick={() => act(c, t)}>
                     {label(c, t)}
                   </button>
                 ))}
               </details>
             )}
-          </>
+          </div>
         )}
-        {!copy && !primary && lane(c) === "Needs you" && <a href="/accounts">Check accounts</a>}
+        {!copy && c.state !== "needs_human" && lane(c) === "Needs you" && (
+          <a href="/accounts">Check accounts</a>
+        )}
       </article>
     );
   }

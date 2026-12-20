@@ -1,8 +1,9 @@
 import { resolve } from "node:path";
-import { loadConfig, systemClock, type Platform } from "@studio/core";
+import { loadConfig, systemClock } from "@studio/core";
 import { migrate, openDb, seedDemo, type Db } from "@studio/db";
 import { createPublisher, type Clients } from "@studio/publisher";
 import { openObjectStore } from "@studio/storage";
+import type { OAuthDeps } from "./oauth";
 
 export const root = resolve(process.cwd(), "../..");
 const config = loadConfig(process.env);
@@ -38,19 +39,12 @@ export async function runtime() {
   };
 }
 
-/** Read server-only OAuth settings for a fixed, registered callback. */
-export function clientFor(platform: Platform) {
-  const prefix = platform.toUpperCase();
-  const clientId = process.env[prefix + "_CLIENT_ID"],
-    clientSecret = process.env[prefix + "_CLIENT_SECRET"],
-    redirectUri = process.env[prefix + "_REDIRECT_URI"];
-  return clientId && clientSecret && redirectUri
-    ? { clientId, clientSecret, redirectUri }
-    : undefined;
-}
-
 /** Keep vault operations and remote identity checks inside the publisher. */
-export function publisher(rt: Awaited<ReturnType<typeof runtime>>, clients: Clients = {}) {
+export function publisher(
+  rt: Awaited<ReturnType<typeof runtime>>,
+  clients: Clients = {},
+  http?: typeof fetch,
+) {
   return createPublisher({
     dryRun: rt.mode === "dry_run",
     db: rt.db,
@@ -60,10 +54,23 @@ export function publisher(rt: Awaited<ReturnType<typeof runtime>>, clients: Clie
       resolve(root, ".studio/objects"),
     ),
     clients,
+    http,
   });
 }
 
 /** Resolve a preview through the configured object store. */
 export function mediaStore() {
   return openObjectStore(config, process.env.STUDIO_OBJECT_DIR || resolve(root, ".studio/objects"));
+}
+
+/** Wire the OAuth round trip to this process's database, clock, settings and publisher. */
+export async function oauthDeps(): Promise<OAuthDeps> {
+  const rt = await runtime();
+  return {
+    db: rt.db,
+    clock: rt.clock,
+    mode: rt.mode,
+    env: process.env,
+    connector: (clients, http) => publisher(rt, clients, http),
+  };
 }

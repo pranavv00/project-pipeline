@@ -166,7 +166,7 @@ article,
 article {
   padding: 14px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .row + .row {
   border-top: 1px solid var(--line);
@@ -384,4 +384,49 @@ pre {
   article {
     scroll-margin-top: 140px;
   }
+}
+.tag {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #e3f1ed;
+  color: var(--teal);
+}
+.simulated .tag,
+.note.sim {
+  background: #fff1d6;
+  color: #6b4500;
+}
+.note.sim {
+  border: 1px solid #e2c27c;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+.learning summary strong {
+  font-size: 16px;
+}
+.cols {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+td.num,
+th.num {
+  text-align: right;
+}
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: 8px;
+  top: 8px;
+  z-index: 10;
+  background: white;
+  padding: 8px 12px;
+}
+main:focus {
+  outline: none;
 }

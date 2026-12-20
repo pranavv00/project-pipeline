@@ -341,3 +341,65 @@ export async function resumeDemoAccount(db: Queryable, account: Account, at: Dat
     [account.id, at, "paused:" + account.id],
   );
 }
+
+export interface MeasuredPost {
+  id: string;
+  video_id: VideoId;
+  topic: string;
+  platform: Platform;
+  style_version: string | null;
+  published_at: Date | null;
+  /** Readings keyed by checkpoint; missing keys have not been captured yet. */
+  readings: Partial<
+    Record<"24h" | "72h" | "7d", { captured: string; stats: Record<string, number> }>
+  >;
+}
+
+/**
+ * Learning records for one brand in exactly one publish mode. Callers pass the mode they are
+ * labelling, so dry-run results can never be read as live performance.
+ */
+export async function readLearning(db: Queryable, brandId: BrandId, mode: PublishMode, now: Date) {
+  const posts = (
+    await db.query<MeasuredPost>(
+      `
+ SELECT p.id,p.video_id,v.topic,p.platform,p.style_version,p.published_at,
+ coalesce(jsonb_object_agg(m.checkpoint,jsonb_build_object('captured',m.captured_at,'stats',m.stats))
+   FILTER (WHERE m.id IS NOT NULL),'{}') AS readings
+ FROM publications p JOIN videos v ON v.id=p.video_id
+ LEFT JOIN metrics m ON m.publication_id=p.id AND m.captured_at<=$3
+ WHERE v.brand_id=$1 AND p.mode=$2 AND p.status='confirmed' AND p.published_at<=$3
+ GROUP BY p.id,v.topic ORDER BY p.published_at DESC,p.platform LIMIT 30`,
+      [brandId, mode, now],
+    )
+  ).rows;
+  const lessons = (
+    await db.query<{ id: string; statement: string; evidence_count: number; created_at: Date }>(
+      `
+ SELECT id,statement,evidence_count,created_at FROM lessons
+ WHERE brand_id=$1 AND created_at<=$3 AND (CASE WHEN $2='live'
+   THEN coalesce(mode,'live')='live' AND status='active' ELSE mode='dry_run' END)
+ ORDER BY created_at DESC,id`,
+      [brandId, mode, now],
+    )
+  ).rows;
+  const experiments = (
+    await db.query<{
+      id: string;
+      platform: Platform;
+      variable: string;
+      metric: string;
+      arms: { label: string; videos: string[] }[];
+      started_at: Date;
+      finished_at: Date | null;
+      result: { winner: string | null; videos: string[] } | null;
+    }>(
+      `
+ SELECT id,platform,variable,metric,arms,started_at,finished_at,result FROM learning_experiments
+ WHERE brand_id=$1 AND mode=$2 AND started_at<=$3
+ ORDER BY finished_at IS NULL DESC,coalesce(finished_at,started_at) DESC LIMIT 5`,
+      [brandId, mode, now],
+    )
+  ).rows;
+  return { mode, posts, lessons, experiments };
+}

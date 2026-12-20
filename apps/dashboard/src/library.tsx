@@ -101,6 +101,12 @@ export async function Autopilot({ brands, db, now }: Props) {
           </h2>
           <p>
             Research {run?.status ?? "has not run today"} {run?.stop}
+            {!run && (
+              <small>
+                It runs once per brand per day from the worker, or now with{" "}
+                <code>pnpm studio research --brand {b.slug}</code>.
+              </small>
+            )}
           </p>
           <div className="sources">
             {sources.map((p) => (
@@ -116,35 +122,38 @@ export async function Autopilot({ brands, db, now }: Props) {
             ))}
           </div>
           <h2>Ideas · all dates ({ideas.length})</h2>
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>First seen</th>
-                  <th>Source</th>
-                  <th>Headline</th>
-                  <th>Score</th>
-                  <th>Verdict</th>
-                  <th>Reason</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ideas.map((i) => (
-                  <tr key={i.id}>
-                    <td>{stamp(i.seen, b.profile.timezone)}</td>
-                    <td>{words(i.source)}</td>
-                    <td>{i.title}</td>
-                    <td>{i.score?.toFixed(2) ?? "—"}</td>
-                    <td>
-                      {i.verdict}
-                      <small>{i.state && words(i.state)}</small>
-                    </td>
-                    <td>{i.reason || "No reason recorded"}</td>
+          {!ideas.length && <p>No ideas yet. They appear here after the first research run.</p>}
+          {!!ideas.length && (
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>First seen</th>
+                    <th>Source</th>
+                    <th>Headline</th>
+                    <th>Score</th>
+                    <th>Verdict</th>
+                    <th>Reason</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {ideas.map((i) => (
+                    <tr key={i.id}>
+                      <td>{stamp(i.seen, b.profile.timezone)}</td>
+                      <td>{words(i.source)}</td>
+                      <td>{i.title}</td>
+                      <td>{i.score?.toFixed(2) ?? "—"}</td>
+                      <td>
+                        {i.verdict}
+                        <small>{i.state && words(i.state)}</small>
+                      </td>
+                      <td>{i.reason || "No reason recorded"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       );
     }),

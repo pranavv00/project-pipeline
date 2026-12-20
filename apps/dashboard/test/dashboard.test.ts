@@ -7,12 +7,15 @@ import {
   DEMO_BRAND_ID as brandId,
   ensureAccount,
   getBrand,
+  getVideo,
   getVideoPosition,
+  listReviews,
   NEWS_STYLE_ID,
   publisherHeartbeat,
   publishingPaused,
   readBoard,
   readChannels,
+  readLearning,
   readNoteUses,
   readPerformance,
   readResearch,
@@ -26,7 +29,10 @@ import {
   type Db,
 } from "@studio/db";
 import { createTestDb, createVideoAt, recordTestReview } from "@studio/db/testing";
-import { autonomy, decide, pause, switchPublishing, connectAccount } from "../src/actions";
+import { autonomy, decide, pause, switchPublishing, connectFake } from "../src/actions";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Learning } from "../src/learning";
+import { operatorActions } from "../../../packages/workflows/src/publishing/operator";
 
 let db: Db;
 // The UTC date is still the 20th. Day boundaries belong to the brand.
@@ -61,9 +67,10 @@ async function hold(review = false) {
 it("refuses a forged approval without a review and permits retry", async () => {
   const { card, input } = await hold();
   expect(card.targets).not.toContain("reviewed");
+  expect((await operatorActions(db, input.id)).targets).not.toContain("reviewed");
   const result = await decide(input);
   expect(result.ok).toBe(false);
-  expect(result.message).toContain("no review");
+  expect(!result.ok && result.message).toContain("Release unavailable");
   expect((await getVideoPosition(db, input.id)).state).toBe("needs_human");
   expect(await decide({ ...input, target: "packaged" })).toEqual({ ok: true });
 });
@@ -81,16 +88,39 @@ it("binds the displayed approval to its revision and current package", async () 
   const changed = (await readBoard(db, "dry_run", now)).find((c) => c.id === card.id)!;
   expect(changed.targets).not.toContain("reviewed");
   expect((await decide({ ...input, packageId: changed.package_id })).ok).toBe(false);
-  expect((await decide({ ...input, packageId: changed.package_id, target: "reject" })).ok).toBe(
-    true,
-  );
+  const reject = { ...input, packageId: changed.package_id, target: "reject" };
+  expect(await decide(reject)).toMatchObject({ ok: false, message: "A reason is required" });
+  expect((await decide({ ...reject, reason: "Replaced package" })).ok).toBe(true);
+  expect(await getVideo(db, card.id)).toMatchObject({ stateDetail: "Replaced package" });
   expect((await getVideoPosition(db, card.id)).state).toBe("failed");
 });
 it("applies an allowed approval once even with two tabs", async () => {
   const { input } = await hold(true);
-  expect(await decide(input)).toEqual({ ok: true });
-  expect((await decide({ ...input, target: "reject" })).ok).toBe(false);
+  expect(await decide({ ...input, target: "approve" })).toEqual({ ok: true });
+  const late = await decide({ ...input, target: "reject", reason: "late tab" });
+  expect(!late.ok && late.message).toContain("changed since you opened it");
   expect((await getVideoPosition(db, input.id)).state).toBe("reviewed");
+});
+it("records a dashboard approval as the same rows the CLI writes", async () => {
+  const { input } = await hold(true);
+  expect(await operatorActions(db, input.id)).toMatchObject({ approve: "reviewed" });
+  expect(await decide({ ...input, target: "approve" })).toEqual({ ok: true });
+  // The shared helper stores the operator's sign-off against the reviewed package.
+  const reviews = await listReviews(db, input.id);
+  expect(reviews.at(-1)).toMatchObject({
+    reviewer: "operator",
+    verdict: "pass",
+    packageArtifactId: reviews[0]!.packageArtifactId,
+  });
+  const events = await db.query<{ kind: string; to_state: string; actor: string }>(
+    "SELECT event->>'type' AS kind,to_state,actor FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
+    [input.id],
+  );
+  expect(events.rows[0]).toEqual({
+    kind: "human_released",
+    to_state: "reviewed",
+    actor: "operator",
+  });
 });
 it("distinguishes quiet, failed, unconfigured and unchecked feeds and displays verdicts", async () => {
   const brand = (await getBrand(db, brandId))!;
@@ -233,8 +263,59 @@ it("pauses one fake channel and resolves its incident on reconnect", async () =>
   await pause(data);
   expect((await readSignals(db, "dry_run")).alerts).toMatchObject([{ platform: "instagram" }]);
   data.set("platform", "instagram");
-  data.set("mode", "dry_run");
   data.set("brand", brandId);
-  await connectAccount(data);
+  await connectFake(data);
   expect((await readSignals(db, "dry_run")).alerts).toHaveLength(0);
+});
+it("never shows dry-run results as live performance", async () => {
+  const brand = (await getBrand(db, brandId))!;
+  const account = await ensureAccount(db, brandId, "youtube", "dry_run");
+  for (const mode of ["dry_run", "live"] as const) {
+    // Separate slots: one account holds one booking per slot whatever the mode.
+    const published = new Date(mode === "live" ? "2026-12-10T13:00:00Z" : "2026-12-11T13:00:00Z");
+    const id = await createVideoAt(db, "scheduled", { topic: "Measured " + mode });
+    await updateVideoEditorial(db, id, { styleId: NEWS_STYLE_ID });
+    await db.query(
+      `INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,status,confirmed_at,published_at,platform_post_id,mode,style_version)
+ VALUES ($1,$2,'youtube',$3,$4,'confirmed',$4,$4,$3,$5,'v1')`,
+      [id, account.id, "learn-" + mode, published, mode],
+    );
+    await db.query(
+      `INSERT INTO metrics(publication_id,checkpoint,captured_at,stats)
+ SELECT id,'24h',$2::timestamptz,$3::jsonb FROM publications WHERE idempotency_key=$1`,
+      [
+        "learn-" + mode,
+        new Date(+published + 24 * 3600_000),
+        JSON.stringify({ views: mode === "live" ? 111 : 99999 }),
+      ],
+    );
+    await db.query(
+      `INSERT INTO lessons(brand_id,mode,evidence_key,statement,evidence,evidence_count,status,created_at)
+ VALUES ($1,$2,$2,$3,'{}',10,$4,$5)`,
+      [brandId, mode, "Lesson from " + mode, mode === "live" ? "active" : "retired", published],
+    );
+  }
+  const live = await readLearning(db, brandId, "live", now);
+  expect(live.posts.map((p) => p.topic)).toEqual(["Measured live"]);
+  expect(live.posts[0]!.readings["24h"]?.stats.views).toBe(111);
+  expect(live.lessons.map((l) => l.statement)).toEqual(["Lesson from live"]);
+  const dry = await readLearning(db, brandId, "dry_run", now);
+  expect(dry.posts.map((p) => p.topic)).toEqual(["Measured dry_run"]);
+  expect(dry.lessons.map((l) => l.statement)).toEqual(["Lesson from dry_run"]);
+  expect(JSON.stringify(await readPerformance(db, now))).not.toContain("99999");
+
+  const html = (mode: "live" | "dry_run") =>
+    Learning({ brands: [brand], db, mode, now }).then((tree) => renderToStaticMarkup(tree));
+  const liveHtml = await html("live");
+  expect(liveHtml).toContain("Measured live");
+  expect(liveHtml).not.toContain("Measured dry_run");
+  expect(liveHtml).not.toContain("99999");
+  expect(liveHtml).not.toContain("Simulated");
+  const dryHtml = await html("dry_run");
+  expect(dryHtml).toContain("not live performance");
+  expect(dryHtml).toContain("Simulated · dry run");
+  expect(dryHtml).not.toContain("Measured live");
+  expect(dryHtml).toContain("10 videos of evidence");
+  // Posting-time advice always carries its sample size.
+  expect(dryHtml).toContain("videos: 0");
 });
