@@ -1,0 +1,27 @@
+{
+  "hook": "Flash two requests for the same README. Which one should the server let through?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Label an automated fetch and a human visit to the same page."
+    },
+    {
+      "name": "rundown",
+      "purpose": "Show Anthropic’s published crawler identity and one observed HTTP status on our test site. Pair it with a TypeScript version and an Indian store deadline on sourced cards."
+    },
+    {
+      "name": "why it matters",
+      "purpose": "Explain the difference between asking a crawler to stay away and enforcing a server rule. Check that a reader can still open the link."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Close on the two log entries and invite viewers back for tomorrow’s web tools roundup."
+    }
+  ],
+  "lengthSec": 62,
+  "titlePattern": "Which bot read your docs? + 2 more | Tech in 24",
+  "thumbnailPattern": "A server log with two highlighted rows labelled crawler and reader.",
+  "whyItWorks": "A thread with 517 comments points to a real trade-off for maintainers who want their documentation found but want control over automated access.",
+  "gap": "Compare the policy a site advertises with the requests its server actually accepts, using a test site we control.",
+  "styleSlug": "news-in-24-hours"
+}

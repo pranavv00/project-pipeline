@@ -1,0 +1,31 @@
+{
+  "hook": "Say a delivery address in Hindi with an English street name. Would the parcel reach the right PIN code?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Zoom in on six digits as the address plays. Ask how many survived transcription."
+    },
+    {
+      "name": "context",
+      "purpose": "Identify an open release with documented Hindi transcription and check its licence. Use consented recordings of fictional addresses, with the same speakers in each language condition."
+    },
+    {
+      "name": "the numbers",
+      "purpose": "Chart word error rate for Hindi and mixed Hindi-English clips, then the share of PIN codes transcribed exactly in each group. Cite the test log under both charts and show counts."
+    },
+    {
+      "name": "what it means",
+      "purpose": "Replay one scored example against the reference and show where a delivery app could ask for confirmation before dispatch."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Sum up what the PIN test established and invite viewers to follow for the next language pair."
+    }
+  ],
+  "lengthSec": 112,
+  "titlePattern": "Why Hindi dictation needs a PIN code test, in 2 charts",
+  "thumbnailPattern": "A waveform above two delivery pins. Highlight the one digit that moved.",
+  "whyItWorks": "A familiar voice note gives everyone a way to judge a model. A single wrong digit can matter more than several missing filler words.",
+  "gap": "Test whether the transcript preserves a PIN code when the speaker switches languages mid-address. Report the sample size and keep the conclusion specific to that test.",
+  "styleSlug": "explainer-with-charts"
+}

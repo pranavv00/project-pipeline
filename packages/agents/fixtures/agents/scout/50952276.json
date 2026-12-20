@@ -1,0 +1,4 @@
+{
+  "fit": 8.5,
+  "reason": "Mistral's design choices matter to teams sizing inference servers. Look for a memory comparison at a fixed context length."
+}

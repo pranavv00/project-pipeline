@@ -1,0 +1,27 @@
+{
+  "hook": "Put a type error on line three, then open the file the developer actually wrote. Where did the underline go?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Make one deliberate typo and show both line numbers."
+    },
+    {
+      "name": "rundown",
+      "purpose": "Lead with a tested Content Mapper example and the compiler version. Follow with the India store deadline and one satellite booking result, citing each card."
+    },
+    {
+      "name": "why it matters",
+      "purpose": "Trace the error back to the editable expression. Name the plugin a viewer would need to reproduce the result."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Repeat the corrected line and ask viewers to follow for tomorrow’s editor test."
+    }
+  ],
+  "lengthSec": 54,
+  "titlePattern": "Where should TypeScript underline this? + 2 more | Tech in 24",
+  "thumbnailPattern": "Two stacked code panes with a red squiggle and an arrow back to the original line.",
+  "whyItWorks": "An editor pointing at the wrong line needs no API lecture. The 117 comments suggest developers have questions about the practical effect.",
+  "gap": "Use a tiny template and its generated code to check where a diagnostic lands. Label the exact tool versions and whether the feature is experimental.",
+  "styleSlug": "news-in-24-hours"
+}

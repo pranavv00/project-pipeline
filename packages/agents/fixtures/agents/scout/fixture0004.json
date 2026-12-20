@@ -1,0 +1,4 @@
+{
+  "fit": 9,
+  "reason": "A Python compiler release could shorten a familiar edit and test cycle. Separate compile time from time spent running the program."
+}

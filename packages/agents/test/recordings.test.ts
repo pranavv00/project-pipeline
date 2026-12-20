@@ -39,11 +39,14 @@ describe("demo recordings", () => {
   it("cover the demo slate for every research role", async () => {
     const files = async (role: string) => (await readdir(join(DEFAULT_FIXTURES_DIR, role))).sort();
     const keys = DEMO_SLATE.map((e) => `${fixtureKeyFor(e.item.sourceItemId)}.json`).sort();
-    expect(await files("scout")).toEqual(keys);
-    expect(await files("analyst")).toEqual(keys.filter((k) => !k.startsWith("r-technology")));
-    expect(await files("editor_in_chief")).toEqual([
-      `${editorFixtureKey("demo", DEMO_SLATE)}.json`,
-    ]);
+    // The folders also hold the recordings for the real fixture slate, so this
+    // checks that these are present, not that nothing else is.
+    const has = (wanted: string[]) => expect.arrayContaining(wanted) as unknown;
+    expect(await files("scout")).toEqual(has(keys));
+    expect(await files("analyst")).toEqual(has(keys.filter((k) => !k.startsWith("r-technology"))));
+    expect(await files("editor_in_chief")).toEqual(
+      has([`${editorFixtureKey("demo", DEMO_SLATE)}.json`]),
+    );
   });
 
   it("replay through each role's schema and checks, and the editor's guards", async () => {

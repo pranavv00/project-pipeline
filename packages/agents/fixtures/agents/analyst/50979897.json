@@ -1,0 +1,31 @@
+{
+  "hook": "Can a storage cluster post a huge speed figure and still leave a GPU waiting?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Pause a batch counter while a read request completes."
+    },
+    {
+      "name": "context",
+      "purpose": "Locate 3FS between the dataset and the training worker. Identify the hardware and network in the published test."
+    },
+    {
+      "name": "the numbers",
+      "purpose": "Plot read throughput by request size and tail latency by concurrency on a fixed cluster. Cite each benchmark table and label any missing workload data."
+    },
+    {
+      "name": "what it means",
+      "purpose": "Compare a sequential checkpoint read with sample loading. Explain which measurement a team needs before sizing its own cluster."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Name the missing test if the evidence runs out and invite viewers back for another infrastructure breakdown."
+    }
+  ],
+  "lengthSec": 118,
+  "titlePattern": "Why 3FS throughput needs a workload label, in 2 charts",
+  "thumbnailPattern": "Two equal file piles, one split into tiny blocks. Place a stopwatch between them.",
+  "whyItWorks": "A fast filesystem sounds abstract until an expensive training job is waiting for its next batch.",
+  "gap": "Show whether a headline bandwidth result predicts how quickly a loader can supply many small samples.",
+  "styleSlug": "explainer-with-charts"
+}

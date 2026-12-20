@@ -1,0 +1,4 @@
+{
+  "fit": 8,
+  "reason": "Small models that interpret graphs could make dashboards accessible on modest hardware. We need an accuracy test with awkward labels."
+}

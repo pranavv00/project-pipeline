@@ -1,0 +1,27 @@
+{
+  "hook": "Search for a travel plug in a shop that calls it an adapter. What turns up under ₹1,000?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Put the price ceiling on screen before revealing any results."
+    },
+    {
+      "name": "rundown",
+      "purpose": "Show the count from a reproducible Luxir query, then the TypeScript test version and India store deadline. Give each card its own source."
+    },
+    {
+      "name": "why it matters",
+      "purpose": "Toggle keyword and semantic matching on the same products. Check that every displayed price still meets the filter."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Return to the cheapest qualifying hit if one exists and invite viewers back for tomorrow’s tools."
+    }
+  ],
+  "lengthSec": 59,
+  "titlePattern": "Can Luxir find this charger? + 2 more | Tech in 24",
+  "thumbnailPattern": "A search box reading travel plug above one charger and a price filter.",
+  "whyItWorks": "A shop search makes three database features visible in seconds. The viewer can judge relevance from the first result.",
+  "gap": "Use a small fictional catalogue to see whether a meaning-based match survives a strict rupee ceiling.",
+  "styleSlug": "news-in-24-hours"
+}

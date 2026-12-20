@@ -1,0 +1,27 @@
+{
+  "hook": "Show a lab ready to rerun a benchmark. Can it still get access?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Hold on the first permission the experiment requires."
+    },
+    {
+      "name": "rundown",
+      "purpose": "Date Anthropic’s statement and show one documented access condition. Add a Hindi speech version and a TypeScript build number, with a source on each card."
+    },
+    {
+      "name": "why it matters",
+      "purpose": "Walk through whether an independent lab qualifies under that condition and where it needs written clarification."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Leave the policy link on screen and invite viewers back for tomorrow’s access update."
+    }
+  ],
+  "lengthSec": 55,
+  "titlePattern": "Who can test Anthropic’s models? + 2 more | Tech in 24",
+  "thumbnailPattern": "A research access form with a single highlighted eligibility field.",
+  "whyItWorks": "A fight over motives draws attention, but the practical tension is whether another lab can still reproduce an evaluation.",
+  "gap": "Match a concrete evaluation plan to the published research terms. Mark unanswered eligibility questions explicitly.",
+  "styleSlug": "news-in-24-hours"
+}
