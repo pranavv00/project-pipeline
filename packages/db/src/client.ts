@@ -1,3 +1,4 @@
+import { redact } from "@studio/core";
 import { mkdir } from "node:fs/promises";
 import { PGlite, types } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
@@ -35,7 +36,19 @@ export interface Db extends Queryable {
 }
 
 const toParam = (value: unknown): unknown => (value instanceof Date ? value.toISOString() : value);
-const toParams = (params?: readonly unknown[]) => params?.map(toParam);
+// The review activity writes its JSON checkpoint directly through Queryable.
+// Sanitize before either driver stores it, so replay and routing see the same answer.
+function toParams(sql: string, params?: readonly unknown[]) {
+  const values = params?.map(toParam);
+  if (values && /^\s*insert\s+into\s+review_assessments\b/i.test(sql)) {
+    return values.map((value) =>
+      typeof value === "string" && value.trimStart().startsWith("{")
+        ? JSON.stringify(redact(JSON.parse(value)))
+        : value,
+    );
+  }
+  return values;
+}
 
 /** The pgvector text form of an embedding. Use with a `::vector` cast. */
 export function toVector(values: readonly number[]): string {
@@ -51,7 +64,7 @@ export function connectPostgres(connectionString: string): Db {
 
   const wrap = (conn: pg.Pool | pg.PoolClient): Queryable => ({
     async query<T>(sql: string, params?: readonly unknown[]) {
-      const result = await conn.query(sql, toParams(params));
+      const result = await conn.query(sql, toParams(sql, params));
       return { rows: result.rows as T[], rowCount: result.rowCount ?? 0 };
     },
     async exec(sql) {
@@ -98,7 +111,7 @@ export async function openEmbedded(dataDir?: string): Promise<Db> {
 
   const wrap = (conn: Pick<PGlite, "query" | "exec">): Queryable => ({
     async query<T>(sql: string, params?: readonly unknown[]) {
-      const result = await conn.query<T>(sql, toParams(params));
+      const result = await conn.query<T>(sql, toParams(sql, params));
       return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
     },
     async exec(sql) {

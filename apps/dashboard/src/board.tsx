@@ -34,6 +34,7 @@ const stage: Record<ActiveState, string> = {
   scheduled: "publisher",
 };
 function label(c: Card, t: ActiveState) {
+  if (t === "packaged" && c.hold_reason === "reviewer_unsure") return "Run the review again";
   if (t === c.approve) return c.held_from === "candidate" ? "Approve topic" : "Approve video";
   return (c.held_from === t ? "Retry " : "Return to ") + stage[t];
 }

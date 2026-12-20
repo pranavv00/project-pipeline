@@ -50,3 +50,11 @@ export async function scheduledResearch(brandId: BrandId): Promise<void> {
 }
 export * from "./publishing-workflows";
 export * from "./pipeline-workflows";
+
+const learning = proxyActivities<TemporalActivities>({ startToCloseTimeout: "60m", retry });
+/** Run the hourly learning activity independently for every brand. */
+export async function learningWorkflow() {
+  const brands = await learning.learningBrands();
+  const learnBrand = learning.learnScheduledBrand;
+  return Promise.all(brands.map((id) => learnBrand(id)));
+}

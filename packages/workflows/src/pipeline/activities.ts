@@ -34,7 +34,7 @@ export function pipelineActivities(rt: Runtime, options: PipelineOptions = {}) {
                 CASE WHEN e.from_state='needs_human' THEN
                   (SELECT from_state FROM video_events WHERE video_id=v.id AND id<e.id ORDER BY id DESC LIMIT 1)
                 END,e.from_state,v.state) AS "from",
-              v.hold_reason AS reason,coalesce(v.state_detail,e.detail) AS detail
+              v.hold_reason AS reason,coalesce(v.state_detail,(SELECT detail FROM delivery_holds WHERE video_id=v.id),e.detail) AS detail
          FROM videos v JOIN video_events e ON e.video_id=v.id
          WHERE v.id=$1 ORDER BY e.id DESC LIMIT 1`,
       [id],

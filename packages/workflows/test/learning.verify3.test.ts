@@ -95,7 +95,7 @@ it("ignores a seven-day reading that was not taken at seven days", async () => {
 });
 
 // BUG: the open-experiment unique index is per brand, not per brand and mode, so a simulated experiment blocks a live one.
-it.fails("lets a live experiment start while a dry-run experiment is open", async () => {
+it("lets a live experiment start while a dry-run experiment is open", async () => {
   const videos: VideoId[] = [];
   for (let n = 0; n < 20; n++) videos.push(await createVideoAt(db, "candidate"));
   const plan = (mode: PublishMode, v: VideoId[]): ExperimentPlan => ({
@@ -115,7 +115,7 @@ it.fails("lets a live experiment start while a dry-run experiment is open", asyn
 });
 
 // BUG: nothing runs learning: no Temporal workflow, schedule or CLI command calls runLearning or learnBrand, so no stats are ever collected.
-it.fails("binds learning to the worker or a command", async () => {
+it("binds learning to the worker or a command", async () => {
   const files = [
     "packages/workflows/src/temporal/workflows.ts",
     "packages/workflows/src/temporal/publishing-workflows.ts",

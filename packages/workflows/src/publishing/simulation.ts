@@ -23,6 +23,7 @@ export async function simulatePublishing(days = 14, faults = false) {
     const publisher = bindPublisher(db, clock, new DiskStore(dir), loadConfig({}), {});
     const fake = publisher.fake!;
     const ids: VideoId[] = [];
+    const heldInstagram = new Set<VideoId>();
     const pending = new Set<VideoId>();
     // A quota move displaces subsequent arrivals. Drain one extra day.
     for (let day = 0; day < days + (faults ? 1 : 0); day++) {
@@ -30,13 +31,15 @@ export async function simulatePublishing(days = 14, faults = false) {
       clock.set(new Date(midnight));
       if (faults) {
         if (day === 1) fake.youtube.script.push("timeout_made");
-        if (day === 2) fake.instagram.script.push("timeout_absent");
+        if (day === 2) fake.instagram.script.push("timeout_late");
         if (day === 3) fake.youtube.script.push("quota");
         if (day === 5) fake.instagram.script.push("auth");
-        if (day === 8)
+        if (day === 8) {
+          fake.instagram.finishDelayedUploads();
           await db.query(
             "UPDATE accounts SET status='active',status_reason=NULL WHERE platform='instagram'",
           );
+        }
         if (day === 10 || day === 11) await setPublishingPaused(db, day === 10, clock.now());
       }
       if (day < days) {
@@ -54,7 +57,19 @@ export async function simulatePublishing(days = 14, faults = false) {
           if (next < midnight + DAY) wakes.set(id, next);
           return Promise.resolve(false);
         });
-        if (result.state !== "scheduled") pending.delete(id);
+        if (
+          result.destinations.some(
+            (p) => p.platform === "instagram" && p.status === "held" && p.reason !== "paused",
+          )
+        )
+          heldInstagram.add(id);
+        if (
+          result.state !== "scheduled" &&
+          !result.destinations.some(
+            (d) => d.status === "held" || d.status === "published" || d.status === "scheduled",
+          )
+        )
+          pending.delete(id);
       }
     }
     const rows = await listPublications(db);
@@ -69,11 +84,14 @@ export async function simulatePublishing(days = 14, faults = false) {
         const row = rows.find((p) => p.idempotency_key === key);
         doubled += Math.max(0, n - 1);
         if (row?.status === "held") held++;
-        else if (!n || row?.status !== "confirmed") missed++;
+        if (!n || row?.status !== "confirmed") missed++;
       }
       return { expected: days, posted: posts.length, held, missed, doubled };
     }
-    return { youtube: counts("youtube"), instagram: counts("instagram") };
+    const recovered = [...heldInstagram].filter((id) =>
+      rows.some((p) => p.video_id === id && p.platform === "instagram" && p.status === "confirmed"),
+    ).length;
+    return { recovered, youtube: counts("youtube"), instagram: counts("instagram") };
   } finally {
     await db.close();
     await rm(dir, { recursive: true, force: true });

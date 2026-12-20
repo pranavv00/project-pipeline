@@ -56,7 +56,7 @@ interface VideoRow {
 }
 
 const COLUMNS = `id, brand_id, candidate_id, style_id, topic, angle, state, held_from, hold_reason,
-  rework_count, state_detail, flagged, sensitive, priority, freshness_deadline, created_at, updated_at`;
+  rework_count, coalesce(state_detail,(SELECT detail FROM delivery_holds WHERE video_id=videos.id)) AS state_detail, flagged, sensitive, priority, freshness_deadline, created_at, updated_at`;
 
 function toVideo(row: VideoRow): Video {
   return {
