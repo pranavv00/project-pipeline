@@ -1,0 +1,77 @@
+import { z } from "zod";
+
+export const PublishMode = z.enum(["dry_run", "live"]);
+export type PublishMode = z.infer<typeof PublishMode>;
+
+export const AgentMode = z.enum(["fixture", "live"]);
+export type AgentMode = z.infer<typeof AgentMode>;
+
+/** An env var set to "" means the same as unset. */
+const optional = z
+  .string()
+  .optional()
+  .transform((v) => (v === undefined || v.trim() === "" ? undefined : v.trim()));
+
+const EnvSchema = z.object({
+  // Only the exact word "live" publishes for real. Unset means dry_run, and any
+  // other value is an error at startup, not a guess.
+  PUBLISH_MODE: optional.pipe(PublishMode.default("dry_run")),
+  AGENT_MODE: optional.pipe(AgentMode.default("fixture")),
+  DATABASE_URL: optional,
+  S3_ENDPOINT: optional,
+  S3_REGION: optional.pipe(z.string().default("us-east-1")),
+  S3_BUCKET: optional.pipe(z.string().default("studio")),
+  S3_ACCESS_KEY_ID: optional,
+  S3_SECRET_ACCESS_KEY: optional,
+  TEMPORAL_ADDRESS: optional.pipe(z.string().default("localhost:7233")),
+  TEMPORAL_NAMESPACE: optional.pipe(z.string().default("default")),
+  VOICE_PROVIDER: optional.pipe(z.string().default("fake")),
+  EMBEDDINGS_PROVIDER: optional.pipe(z.string().default("fake")),
+});
+
+/**
+ * Settings shared by every process. Account tokens and the vault key are not
+ * here on purpose: only the publisher reads those.
+ */
+export interface Config {
+  publishMode: PublishMode;
+  agentMode: AgentMode;
+  /** Unset means the embedded database. */
+  databaseUrl: string | undefined;
+  /** Unset means object storage on the local disk. */
+  s3:
+    | {
+        endpoint: string;
+        region: string;
+        bucket: string;
+        accessKeyId: string;
+        secretAccessKey: string;
+      }
+    | undefined;
+  temporal: { address: string; namespace: string };
+  voiceProvider: string;
+  embeddingsProvider: string;
+}
+
+export function loadConfig(env: Record<string, string | undefined>): Config {
+  const e = EnvSchema.parse(env);
+  const s3 =
+    e.S3_ENDPOINT && e.S3_ACCESS_KEY_ID && e.S3_SECRET_ACCESS_KEY
+      ? {
+          endpoint: e.S3_ENDPOINT,
+          region: e.S3_REGION,
+          bucket: e.S3_BUCKET,
+          accessKeyId: e.S3_ACCESS_KEY_ID,
+          secretAccessKey: e.S3_SECRET_ACCESS_KEY,
+        }
+      : undefined;
+  return {
+    publishMode: e.PUBLISH_MODE,
+    agentMode: e.AGENT_MODE,
+    databaseUrl: e.DATABASE_URL,
+    s3,
+    temporal: { address: e.TEMPORAL_ADDRESS, namespace: e.TEMPORAL_NAMESPACE },
+    voiceProvider: e.VOICE_PROVIDER,
+    embeddingsProvider: e.EMBEDDINGS_PROVIDER,
+  };
+}
