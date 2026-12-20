@@ -1,0 +1,162 @@
+{
+  "styleSlug": "news-in-24-hours",
+  "scenes": [
+    {
+      "id": "S1",
+      "component": "headline_card",
+      "props": {
+        "headline": "Your commute just got a little more offline"
+      },
+      "lineIds": [
+        "L1"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S2",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Raasta",
+        "headline": "Save a city"
+      },
+      "lineIds": [
+        "L2"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S3",
+      "component": "stat_callout",
+      "props": {
+        "value": "48 MB",
+        "label": "Bengaluru map pack"
+      },
+      "lineIds": [
+        "L3"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "source_card",
+      "props": {
+        "publisher": "Raasta",
+        "headline": "Search works offline • Traffic needs data"
+      },
+      "lineIds": [
+        "L4"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S5",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Forge",
+        "headline": "Build from the local cache"
+      },
+      "lineIds": [
+        "L5"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S6",
+      "component": "stat_callout",
+      "props": {
+        "value": "30%",
+        "label": "Less data on a repeat build"
+      },
+      "lineIds": [
+        "L6"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S7",
+      "component": "source_card",
+      "props": {
+        "publisher": "Forge",
+        "headline": "Dependencies stay on your laptop"
+      },
+      "lineIds": [
+        "L7"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S8",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Pocket",
+        "headline": "Choose what can wait"
+      },
+      "lineIds": [
+        "L8"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S9",
+      "component": "stat_callout",
+      "props": {
+        "value": "25 MB",
+        "label": "Per file on mobile data"
+      },
+      "lineIds": [
+        "L9"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S10",
+      "component": "source_card",
+      "props": {
+        "publisher": "Pocket",
+        "headline": "Larger files wait for Wi-Fi"
+      },
+      "lineIds": [
+        "L10"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S11",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": []
+      },
+      "lineIds": [
+        "L11"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S12",
+      "component": "bullet_list",
+      "props": {
+        "items": [
+          "Find your stop",
+          "Rebuild your app",
+          "Check pending files"
+        ]
+      },
+      "lineIds": [
+        "L12"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S13",
+      "component": "end_card",
+      "props": {
+        "cta": "Follow Tech in 24",
+        "nextTease": "Tomorrow • Search on the metro"
+      },
+      "lineIds": [
+        "L13"
+      ],
+      "transition": "fade"
+    }
+  ]
+}

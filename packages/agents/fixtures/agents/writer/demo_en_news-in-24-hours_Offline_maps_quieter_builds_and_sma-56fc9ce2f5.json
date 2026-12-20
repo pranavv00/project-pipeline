@@ -1,0 +1,162 @@
+{
+  "language": "en",
+  "styleSlug": "news-in-24-hours",
+  "workingTitle": "Your commute just got a little more offline",
+  "lines": [
+    {
+      "id": "L1",
+      "beat": "hook",
+      "text": "Lost signal? Your map can keep going.",
+      "claims": []
+    },
+    {
+      "id": "L2",
+      "beat": "rundown",
+      "text": "Raasta now lets you save city maps before you leave home.",
+      "claims": [
+        {
+          "text": "Raasta now lets you save city maps before you leave home.",
+          "sourceUrl": "https://raasta.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L3",
+      "beat": "rundown",
+      "text": "The Bengaluru download weighs in at 48 MB.",
+      "claims": [
+        {
+          "text": "The Bengaluru download weighs in at 48 MB.",
+          "sourceUrl": "https://raasta.example/updates",
+          "figure": {
+            "label": "Bengaluru map pack",
+            "value": 48,
+            "unit": "MB"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "beat": "rundown",
+      "text": "You can search saved streets offline, but live traffic still needs data.",
+      "claims": [
+        {
+          "text": "You can search saved streets offline, but live traffic still needs data.",
+          "sourceUrl": "https://raasta.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "beat": "rundown",
+      "text": "Meanwhile, Forge has changed how it builds your app.",
+      "claims": [
+        {
+          "text": "Meanwhile, Forge has changed how it builds your app.",
+          "sourceUrl": "https://forge.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L6",
+      "beat": "rundown",
+      "text": "Its test project downloaded 30% less data on a repeat build.",
+      "claims": [
+        {
+          "text": "Its test project downloaded 30% less data on a repeat build.",
+          "sourceUrl": "https://forge.example/updates",
+          "figure": {
+            "label": "Less data on a repeat build",
+            "value": 30,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L7",
+      "beat": "rundown",
+      "text": "The trick is keeping dependencies on your laptop between runs.",
+      "claims": [
+        {
+          "text": "The trick is keeping dependencies on your laptop between runs.",
+          "sourceUrl": "https://forge.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L8",
+      "beat": "rundown",
+      "text": "And Pocket now lets you cap the size of mobile backups.",
+      "claims": [
+        {
+          "text": "And Pocket now lets you cap the size of mobile backups.",
+          "sourceUrl": "https://pocket.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L9",
+      "beat": "rundown",
+      "text": "Set the limit to 25 MB per file on mobile data.",
+      "claims": [
+        {
+          "text": "Set the limit to 25 MB per file on mobile data.",
+          "sourceUrl": "https://pocket.example/updates",
+          "figure": {
+            "label": "Per file on mobile data",
+            "value": 25,
+            "unit": "MB"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "beat": "rundown",
+      "text": "Larger files wait for Wi-Fi, even when the backup starts automatically.",
+      "claims": [
+        {
+          "text": "Larger files wait for Wi-Fi, even when the backup starts automatically.",
+          "sourceUrl": "https://pocket.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "beat": "why it matters",
+      "text": "Before your next train ride, try a dry run in airplane mode.",
+      "claims": []
+    },
+    {
+      "id": "L12",
+      "beat": "why it matters",
+      "text": "Find your stop, rebuild the app and check which files are still waiting.",
+      "claims": []
+    },
+    {
+      "id": "L13",
+      "beat": "sign-off",
+      "text": "Follow us for tomorrow’s test of offline search on the metro.",
+      "claims": []
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://raasta.example/updates",
+      "title": "Offline map packs",
+      "publisher": "Raasta"
+    },
+    {
+      "url": "https://forge.example/updates",
+      "title": "Local build cache",
+      "publisher": "Forge"
+    },
+    {
+      "url": "https://pocket.example/updates",
+      "title": "Backup options",
+      "publisher": "Pocket"
+    }
+  ]
+}

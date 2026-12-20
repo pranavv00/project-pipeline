@@ -1,0 +1,210 @@
+import { createHash } from "node:crypto";
+import {
+  COMPONENT_NOTES,
+  COMPONENT_PROPS,
+  ScenePlan,
+  validateScenePlan,
+  words,
+  type ComponentId,
+  type FrameCheck,
+  type Scene,
+  type ScenePlanProblem,
+  type Script,
+  type ScriptLine,
+} from "@studio/core";
+import type { Brand, Style } from "@studio/db";
+import { z } from "zod";
+import { renderNotes, type BrainNote } from "../brain/brain";
+import { dataBlock, systemPrompt } from "../runner/prompt";
+import type { AgentRequest, AgentRunner } from "../runner/types";
+import { describeBrand } from "./shared";
+import { numbersIn } from "./write-script";
+
+export interface PlanScenesInput {
+  brand: Brand;
+  style: Style;
+  script: Script;
+  problems?: readonly (ScenePlanProblem | FrameCheck["scenes"][number] | string)[];
+  scope?: AgentRequest<unknown>["scope"];
+  notes?: readonly BrainNote[];
+}
+
+const TASK = `Your task: plan the visuals from the narration. Use only the listed components and their exact props. Write short on-screen copy in the script language. Cover each whole line once, in order, starting with S1. Vary components with the content, never the same component three times running. Finish with exactly one end_card.
+Only show chart values and stats from claim figures, in their original units. Credit chart sources. Fix any previous problems.`;
+
+function checkPlan(plan: ScenePlan, { style, script }: PlanScenesInput): string | undefined {
+  const errors = validateScenePlan(plan, script, style.spec);
+  if (errors.length) return errors.map((e) => [e.sceneId, e.problem].join(" ")).join("\n");
+  const claims = script.lines.flatMap((l) => l.claims);
+  const figures = claims.flatMap((c) => c.figure ?? []);
+  // A label can carry a year or version from the claim text, or another sourced value.
+  const mentioned = new Set([
+    ...claims.flatMap((c) => numbersIn(c.text)),
+    ...figures.flatMap((f) => [f.value, ...numbersIn(f.label)]),
+  ]);
+  const supportedLabels = (...labels: string[]) =>
+    labels.flatMap(numbersIn).every((n) => mentioned.has(n));
+  const backed = (value: number, unit = "") =>
+    figures.some(
+      (f) =>
+        f.value === value &&
+        (f.unit ?? "").replace(/\s/g, "").toLowerCase() === unit.replace(/\s/g, "").toLowerCase(),
+    );
+  for (const scene of plan.scenes) {
+    const problem = `${scene.id} must use only sourced claim figures and their units.`;
+    if (scene.component === "stat_callout") {
+      const stat = COMPONENT_PROPS.stat_callout.parse(scene.props);
+      if (!supportedLabels(stat.label)) return problem;
+      for (const text of [stat.value, stat.delta]) {
+        if (!text) continue;
+        const values = numbersIn(text);
+        const unit = text.replace(/[+−\-\d०-९,.\s]/gu, "");
+        if (values.length !== 1 || !backed(values[0]!, unit)) return problem;
+      }
+    } else if (scene.component === "bar_chart") {
+      const chart = COMPONENT_PROPS.bar_chart.parse(scene.props);
+      if (!supportedLabels(chart.title, ...chart.bars.map((b) => b.label))) return problem;
+      if (chart.bars.some((b) => !backed(b.value, chart.unit))) return problem;
+    } else if (scene.component === "line_chart") {
+      const chart = COMPONENT_PROPS.line_chart.parse(scene.props);
+      if (!supportedLabels(chart.title, ...chart.xLabels, ...chart.series.map((s) => s.name)))
+        return problem;
+      if (chart.series.some((s) => s.values.some((v) => !backed(v, chart.unit)))) return problem;
+    }
+  }
+  return undefined;
+}
+
+/** Choose and validate renderable scenes, including any requested repairs. */
+export async function planScenes(runner: AgentRunner, input: PlanScenesInput): Promise<ScenePlan> {
+  const { brand, style, script, problems } = input;
+  const catalog = style.spec.components.map((id) => [
+    id,
+    COMPONENT_NOTES[id],
+    z.toJSONSchema(COMPONENT_PROPS[id]),
+  ]);
+  const prompt = [
+    `Style ${style.slug}. ${style.spec.pacing} ${style.spec.notes}`,
+    JSON.stringify(catalog),
+    dataBlock("script", JSON.stringify(script)),
+    dataBlock("previous problems", JSON.stringify(problems ?? [])),
+  ].join("\n\n");
+  const { output } = await runner.run({
+    role: "scene_planner",
+    schema: ScenePlan,
+    system: systemPrompt(describeBrand(brand), renderNotes(input.notes ?? []), TASK),
+    prompt,
+    tools: "none",
+    scope: input.scope ?? { brandId: brand.id },
+    fixtureKey: createHash("sha256")
+      .update(JSON.stringify([brand.slug, script, problems ?? []]))
+      .digest("hex")
+      .slice(0, 20),
+    offline: () => offlinePlan(input),
+    check: (plan) => checkPlan(plan, input),
+  });
+  return output;
+}
+
+function shorten(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const prefix = text.slice(0, max - 1);
+  return (prefix.replace(/\s+\S*$/u, "") || prefix).trimEnd() + "…";
+}
+
+type Visual = Pick<Scene, "component" | "props">;
+
+function choices(line: ScriptLine, script: Script): Visual[] {
+  const { text, claims } = line;
+  const visuals: Visual[] = [];
+  const add = (component: ComponentId, props: Scene["props"]) => {
+    if (COMPONENT_PROPS[component].safeParse(props).success) visuals.push({ component, props });
+  };
+  const publisher = script.sources.find((s) => s.url === claims[0]?.sourceUrl)?.publisher;
+  const figures = claims.flatMap((c) => c.figure ?? []);
+  const first = figures[0];
+  if (first) {
+    const { unit, value, label } = first;
+    const bars = figures
+      .filter((f) => f.unit === unit)
+      .slice(0, 6)
+      .map((f) => ({ label: shorten(f.label, 18), value: f.value }));
+    if (bars.length >= 2 && publisher)
+      add("bar_chart", {
+        title: shorten(claims.find((c) => c.figure)?.text ?? text, 60),
+        unit,
+        bars,
+        source: shorten(publisher, 40),
+      });
+    // Avoid truncating or rounding figures that do not fit the stat layout.
+    const amount = value.toLocaleString("en-US", {
+      useGrouping: false,
+      maximumSignificantDigits: 17,
+    });
+    if (Number(amount) === value && !/[0-9०-९.,+-]/.test(unit ?? "")) {
+      const display = unit === "₹" || unit === "$" ? unit + amount : amount + (unit ?? "");
+      add("stat_callout", { value: display, label });
+    }
+  }
+  const quote = /[“"]([^”"]+)[”"]/.exec(text)?.[1];
+  if (quote && publisher) add("quote_card", { quote, attribution: shorten(publisher, 50) });
+  const comparison = text.split(/\s+(?:vs\.?|versus|instead of|बनाम|की जगह)\s+/i);
+  if (comparison.length === 2) {
+    const side = (phrase: string) => {
+      const [heading, ...rest] = phrase.split(/\s+/);
+      return { heading, points: [shorten(rest.join(" ") || phrase, 40)] };
+    };
+    add("comparison", { left: side(comparison[0]!), right: side(comparison[1]!) });
+  }
+  const items = text.split(/[,;]\s+|\s+और\s+/).map((t) => shorten(t, 60));
+  if (items.length >= 3) add("bullet_list", { items: items.slice(0, 5) });
+  const place =
+    /\b(India|Delhi|Mumbai|Bengaluru|Chennai|Hyderabad|Pune|Kolkata|Jaipur)\b|भारत|दिल्ली|मुंबई|बेंगलुरु/i.exec(
+      text,
+    )?.[0];
+  if (place) add("map_callout", { place, region: "india", note: shorten(text, 50) });
+  if (/\b(phone|app|screen|device)\b|फ़ोन|ऐप/i.test(text))
+    add("device_mockup", { device: "phone", lines: [shorten(text, 50)] });
+  if (publisher)
+    add("source_card", { publisher: shorten(publisher, 30), headline: shorten(text, 90) });
+  add("headline_card", { headline: shorten(text, 70) });
+  add("kinetic_captions", {
+    highlight: words(text)
+      .filter((w) => w.length >= 5 && w.length <= 24)
+      .slice(0, 2),
+  });
+  return visuals;
+}
+
+/** Prefer visual evidence and rotate general-purpose layouts for plain narration. */
+export function offlinePlan({ script, style, problems }: PlanScenesInput): ScenePlan {
+  const scenes: Scene[] = [];
+  for (const [index, line] of script.lines.entries()) {
+    const id = `S${index + 1}`;
+    const options = choices(line, script).filter((v) =>
+      style.spec.components.includes(v.component),
+    );
+    const previous = scenes.at(-1)?.component;
+    const repair = problems?.some(
+      (p) => typeof p === "string" || (!("ok" in p && p.ok) && (!p.sceneId || p.sceneId === id)),
+    );
+    if (repair && options.length > 1) options.push(options.shift()!);
+    const visual =
+      index === script.lines.length - 1
+        ? { component: "end_card" as const, props: { cta: shorten(line.text, 50) } }
+        : (options.find((v) => v.component !== previous) ?? options[0]);
+    if (!visual || (visual.component === previous && scenes.at(-2)?.component === previous)) {
+      // A restricted style can hold the same layout across adjacent lines.
+      if (!scenes.length) throw new Error(`No suitable opening component for ${style.slug}`);
+      scenes.at(-1)!.lineIds.push(line.id);
+      continue;
+    }
+    scenes.push({
+      ...visual,
+      id,
+      lineIds: [line.id],
+      transition: visual.component === "end_card" ? "fade" : "cut",
+    });
+  }
+  return { styleSlug: style.slug, scenes };
+}
