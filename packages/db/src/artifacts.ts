@@ -1,5 +1,6 @@
 import { ArtifactId, ArtifactKind, VideoId } from "@studio/core";
 import type { Db, Queryable } from "./client";
+import { assertIdempotencyKey } from "./video-state";
 
 export interface Artifact {
   id: ArtifactId;
@@ -69,13 +70,14 @@ export async function saveArtifact(
   db: Db,
   artifact: NewArtifact,
 ): Promise<{ artifact: Artifact; created: boolean }> {
+  assertIdempotencyKey(artifact.idempotencyKey);
   const variant = artifact.variant ?? "";
   return db.transaction(async (tx) => {
     // Locking the video row makes two saves for one video take turns, so
     // they cannot both read the same latest version.
     await tx.query("SELECT 1 FROM videos WHERE id = $1 FOR UPDATE", [artifact.videoId]);
 
-    if (artifact.idempotencyKey) {
+    if (artifact.idempotencyKey !== undefined) {
       const existing = await tx.query<ArtifactRow>(
         `SELECT ${COLUMNS} FROM artifacts WHERE video_id = $1 AND idempotency_key = $2`,
         [artifact.videoId, artifact.idempotencyKey],

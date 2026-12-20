@@ -81,10 +81,23 @@ export const ReworkStage = z.enum(
 );
 export type ReworkStage = z.infer<typeof ReworkStage>;
 
-/** A video's state plus the two facts the transition rules depend on. */
+/** The facts the transition rules depend on, beyond the state itself. */
+export interface PositionFacts {
+  /** How many times the reviewer has sent this video back. A whole number from 0 to MAX_REWORKS. */
+  reworkCount: number;
+  /**
+   * True when a completed review, with scores, is stored for the package the
+   * video has now. It is the only thing that opens the review gate. It turns
+   * false whenever the video goes back to be remade or gets a new package.
+   */
+  reviewOnFile: boolean;
+}
+
 export type VideoPosition =
-  | { state: Exclude<VideoState, "needs_human">; reworkCount: number }
-  | { state: "needs_human"; heldFrom: ActiveState; holdReason: HoldReason; reworkCount: number };
+  | ({ state: Exclude<VideoState, "needs_human"> } & PositionFacts)
+  | ({ state: "needs_human"; heldFrom: ActiveState; holdReason: HoldReason } & PositionFacts);
+
+export type HeldPosition = Extract<VideoPosition, { state: "needs_human" }>;
 
 export const VideoEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("topic_approved") }),
@@ -94,6 +107,12 @@ export const VideoEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("visual_check_failed") }),
   z.object({ type: z.literal("render_completed") }),
   z.object({ type: z.literal("package_built") }),
+  /**
+   * The reviewer finished and its scores are stored. The video does not move;
+   * this only records that a review now exists for the current package. The
+   * state writer accepts it only if the review row is really there.
+   */
+  z.object({ type: z.literal("review_recorded") }),
   z.object({ type: z.literal("review_passed") }),
   z.object({ type: z.literal("review_sent_back"), to: ReworkStage }),
   z.object({ type: z.literal("slot_assigned") }),
@@ -121,26 +140,21 @@ const STEPS: Partial<Record<SettledState, Partial<Record<VideoEventType, Settled
   scripted: { scenes_planned: "planned" },
   planned: { render_completed: "rendered", visual_check_failed: "scripted" },
   rendered: { package_built: "packaged" },
-  packaged: { review_passed: "reviewed" },
   reviewed: { slot_assigned: "scheduled" },
   scheduled: { publish_confirmed: "published", unscheduled: "reviewed" },
   published: { metrics_collected: "measured" },
 };
 
 /**
- * Hold reasons after which the operator may pass a packaged video through the
- * review gate. Each one means a review was completed, so there are scores and
- * reasons to read before deciding.
- *
- * `reviewer_unavailable`, `budget_exceeded` and `stage_failed` are left out on
- * purpose: no review happened, so the operator can run it again, send the
- * video back or reject it, but an approval click cannot stand in for a review.
+ * States a video is in before it has a package. Entering any of them means the
+ * video is being remade, so a review of the old package no longer counts.
  */
-const REVIEW_GATE_HOLDS: readonly HoldReason[] = [
-  "awaiting_approval",
-  "review_exhausted",
-  "reviewer_unsure",
-  "sensitive_topic",
+const BEFORE_PACKAGE: readonly VideoState[] = [
+  "candidate",
+  "approved",
+  "scripted",
+  "planned",
+  "rendered",
 ];
 
 export function isActive(state: VideoState): state is ActiveState {
@@ -154,13 +168,20 @@ export function isTerminal(state: VideoState): boolean {
 /**
  * Where the operator may release a held video to: the state it was held from
  * (run the stage again), any earlier state (rework), or through the gate that
- * follows it. The topic gate is the operator's editorial call. The review gate
- * opens only when a completed review is there to read.
+ * follows it.
+ *
+ * The topic gate is the operator's editorial call. The review gate opens only
+ * when a review is on file, whatever the hold reason says. With no review the
+ * operator can run it again, send the video back or reject it, but an approval
+ * click cannot stand in for a review.
  */
-export function releaseTargets(heldFrom: ActiveState, holdReason: HoldReason): ActiveState[] {
+export function releaseTargets(
+  held: Pick<HeldPosition, "heldFrom" | "reviewOnFile">,
+): ActiveState[] {
+  const { heldFrom } = held;
   const targets: ActiveState[] = ACTIVE_STATES.slice(0, ACTIVE_STATES.indexOf(heldFrom) + 1);
   if (heldFrom === "candidate") targets.push("approved");
-  if (heldFrom === "packaged" && REVIEW_GATE_HOLDS.includes(holdReason)) targets.push("reviewed");
+  if (heldFrom === "packaged" && held.reviewOnFile) targets.push("reviewed");
   return targets;
 }
 
@@ -169,24 +190,38 @@ function refuse(pos: VideoPosition, event: VideoEvent, why?: string): Transition
   return { ok: false, error: `cannot apply ${event.type} to a video in ${pos.state}${suffix}` };
 }
 
+/** The review on file survives a move unless the video is going back to be remade. */
+function reviewAfter(pos: VideoPosition, next: VideoState): boolean {
+  return BEFORE_PACKAGE.includes(next) ? false : pos.reviewOnFile;
+}
+
+const NO_REVIEW = "no review is on file for this package";
+
 export function transition(pos: VideoPosition, event: VideoEvent): TransitionResult {
-  const { reworkCount } = pos;
+  const { reworkCount, reviewOnFile } = pos;
+  // A count that is not a whole number from 0 up would make the limit below meaningless.
+  if (!Number.isInteger(reworkCount) || reworkCount < 0) {
+    return refuse(pos, event, `the rework count ${reworkCount} is not valid`);
+  }
 
   if (pos.state === "needs_human") {
     switch (event.type) {
       case "human_released":
-        if (!releaseTargets(pos.heldFrom, pos.holdReason).includes(event.to)) {
-          return refuse(
-            pos,
-            event,
-            `held from ${pos.heldFrom} for ${pos.holdReason}, cannot release to ${event.to}`,
-          );
+        if (!releaseTargets(pos).includes(event.to)) {
+          const why =
+            pos.heldFrom === "packaged" && event.to === "reviewed"
+              ? NO_REVIEW
+              : `held from ${pos.heldFrom}, cannot release to ${event.to}`;
+          return refuse(pos, event, why);
         }
         // The operator chose to give it another go, so the reviewer's budget starts over.
-        return { ok: true, next: { state: event.to, reworkCount: 0 } };
+        return {
+          ok: true,
+          next: { state: event.to, reworkCount: 0, reviewOnFile: reviewAfter(pos, event.to) },
+        };
       case "rejected":
       case "failed":
-        return { ok: true, next: { state: "failed", reworkCount } };
+        return { ok: true, next: { state: "failed", reworkCount, reviewOnFile } };
       default:
         return refuse(pos, event);
     }
@@ -197,24 +232,48 @@ export function transition(pos: VideoPosition, event: VideoEvent): TransitionRes
       if (!isActive(pos.state)) return refuse(pos, event);
       return {
         ok: true,
-        next: { state: "needs_human", heldFrom: pos.state, holdReason: event.reason, reworkCount },
+        next: {
+          state: "needs_human",
+          heldFrom: pos.state,
+          holdReason: event.reason,
+          reworkCount,
+          reviewOnFile,
+        },
       };
     case "rejected":
     case "failed":
       if (!isActive(pos.state)) return refuse(pos, event);
-      return { ok: true, next: { state: "failed", reworkCount } };
+      return { ok: true, next: { state: "failed", reworkCount, reviewOnFile } };
+    case "review_recorded":
+      if (pos.state !== "packaged") return refuse(pos, event);
+      return { ok: true, next: { state: "packaged", reworkCount, reviewOnFile: true } };
+    case "review_passed":
+      if (pos.state !== "packaged") return refuse(pos, event);
+      if (!reviewOnFile) return refuse(pos, event, NO_REVIEW);
+      return { ok: true, next: { state: "reviewed", reworkCount, reviewOnFile } };
     case "review_sent_back":
       if (pos.state !== "packaged") return refuse(pos, event);
+      // A send-back is a reviewer's verdict, so it needs a review behind it too.
+      if (!reviewOnFile) return refuse(pos, event, NO_REVIEW);
       if (reworkCount >= MAX_REWORKS) {
         return refuse(pos, event, `already sent back ${MAX_REWORKS} times, escalate instead`);
       }
-      return { ok: true, next: { state: REWORK_TARGETS[event.to], reworkCount: reworkCount + 1 } };
+      return {
+        ok: true,
+        next: {
+          state: REWORK_TARGETS[event.to],
+          reworkCount: reworkCount + 1,
+          reviewOnFile: false,
+        },
+      };
     case "human_released":
       return refuse(pos, event);
     default: {
       const next = STEPS[pos.state]?.[event.type];
       if (!next) return refuse(pos, event);
-      return { ok: true, next: { state: next, reworkCount } };
+      // `rendered` never has a review on file, so a new package starts without one.
+      const kept = reviewAfter(pos, next);
+      return { ok: true, next: { state: next, reworkCount, reviewOnFile: kept } };
     }
   }
 }

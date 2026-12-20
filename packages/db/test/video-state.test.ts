@@ -1,4 +1,4 @@
-import { MAX_REWORKS, VideoId, type VideoState } from "@studio/core";
+import { ACTIVE_STATES, HOLD_REASONS, VideoId, type VideoState } from "@studio/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DEMO_BRAND_ID,
@@ -7,9 +7,10 @@ import {
   applyVideoEvent,
   createVideo,
   getVideoPosition,
+  saveArtifact,
   type Db,
 } from "../src/index";
-import { createTestDb, createVideoAt } from "../src/testing";
+import { createTestDb, createVideoAt, recordTestReview } from "../src/testing";
 
 let db: Db;
 beforeAll(async () => {
@@ -25,6 +26,12 @@ async function history(videoId: VideoId): Promise<(VideoState | null)[][]> {
   return rows.map((r) => [r.from_state, r.to_state]);
 }
 
+const at = (state: Exclude<VideoState, "needs_human">, reworkCount = 0, reviewOnFile = false) => ({
+  state,
+  reworkCount,
+  reviewOnFile,
+});
+
 describe("createVideo", () => {
   it("starts a video in candidate and records it", async () => {
     const { videoId, created } = await createVideo(
@@ -33,7 +40,7 @@ describe("createVideo", () => {
       { actor: "editor_in_chief" },
     );
     expect(created).toBe(true);
-    expect(await getVideoPosition(db, videoId)).toEqual({ state: "candidate", reworkCount: 0 });
+    expect(await getVideoPosition(db, videoId)).toEqual(at("candidate"));
     expect(await history(videoId)).toEqual([[null, "candidate"]]);
   });
 
@@ -44,16 +51,9 @@ describe("createVideo", () => {
       [DEMO_BRAND_ID],
     );
     const candidateId = rows[0]!.id as never;
-    const first = await createVideo(
-      db,
-      { brandId: DEMO_BRAND_ID, candidateId, topic: "A story" },
-      { actor: "t" },
-    );
-    const second = await createVideo(
-      db,
-      { brandId: DEMO_BRAND_ID, candidateId, topic: "A story" },
-      { actor: "t" },
-    );
+    const video = { brandId: DEMO_BRAND_ID, candidateId, topic: "A story" };
+    const first = await createVideo(db, video, { actor: "t" });
+    const second = await createVideo(db, video, { actor: "t" });
     expect(first.created).toBe(true);
     expect(second).toEqual({ videoId: first.videoId, created: false });
   });
@@ -68,7 +68,7 @@ describe("applyVideoEvent", () => {
       { type: "topic_approved" },
       { actor: "operator" },
     );
-    expect(result).toEqual({ position: { state: "approved", reworkCount: 0 }, applied: true });
+    expect(result).toEqual({ position: at("approved"), applied: true });
     expect(await history(videoId)).toEqual([
       [null, "candidate"],
       ["candidate", "approved"],
@@ -91,12 +91,28 @@ describe("applyVideoEvent", () => {
     // A retried activity sends the same event again after the video has moved on.
     const again = await applyVideoEvent(db, videoId, { type: "script_written" }, options);
     expect(first.applied).toBe(true);
-    expect(again).toEqual({ position: { state: "scripted", reworkCount: 0 }, applied: false });
+    expect(again).toEqual({ position: at("scripted"), applied: false });
     expect(await history(videoId)).toHaveLength(3);
   });
 
-  it("holds a video with its reason and detail, and releases it", async () => {
+  it("refuses a blank idempotency key instead of storing it", async () => {
+    const videoId = await createVideoAt(db, "approved");
+    for (const idempotencyKey of ["", "   "]) {
+      await expect(
+        applyVideoEvent(
+          db,
+          videoId,
+          { type: "script_written" },
+          { actor: "writer", idempotencyKey },
+        ),
+      ).rejects.toThrow(/cannot be blank/);
+    }
+    expect((await getVideoPosition(db, videoId)).state).toBe("approved");
+  });
+
+  it("holds a video with its reason and detail, then clears the detail on release", async () => {
     const videoId = await createVideoAt(db, "packaged");
+    await recordTestReview(db, videoId);
     await applyVideoEvent(
       db,
       videoId,
@@ -108,12 +124,16 @@ describe("applyVideoEvent", () => {
       heldFrom: "packaged",
       holdReason: "reviewer_unsure",
       reworkCount: 0,
+      reviewOnFile: true,
     });
-    const held = await db.query<{ state_detail: string }>(
-      "SELECT state_detail FROM videos WHERE id = $1",
-      [videoId],
-    );
-    expect(held.rows[0]!.state_detail).toBe("Two sources disagree on the launch date");
+    const detail = async () =>
+      (
+        await db.query<{ state_detail: string | null }>(
+          "SELECT state_detail FROM videos WHERE id = $1",
+          [videoId],
+        )
+      ).rows[0]!.state_detail;
+    expect(await detail()).toBe("Two sources disagree on the launch date");
 
     await applyVideoEvent(
       db,
@@ -124,49 +144,66 @@ describe("applyVideoEvent", () => {
     const released = await db.query<{
       state: string;
       held_from: string | null;
-      state_detail: string | null;
-    }>("SELECT state, held_from, state_detail FROM videos WHERE id = $1", [videoId]);
-    expect(released.rows[0]).toEqual({ state: "reviewed", held_from: null, state_detail: null });
+      hold_reason: string | null;
+    }>("SELECT state, held_from, hold_reason FROM videos WHERE id = $1", [videoId]);
+    expect(released.rows[0]).toEqual({ state: "reviewed", held_from: null, hold_reason: null });
+    expect(await detail()).toBeNull();
   });
 
-  it("will not approve a video whose review never ran", async () => {
-    const videoId = await createVideoAt(db, "packaged");
+  it("keeps the detail when a video ends in failed", async () => {
+    const videoId = await createVideoAt(db, "candidate");
     await applyVideoEvent(
       db,
       videoId,
-      { type: "escalated", reason: "reviewer_unavailable" },
-      { actor: "reviewer", detail: "The review agent timed out twice" },
+      { type: "rejected" },
+      { actor: "operator", detail: "Off-brand" },
     );
-    await expect(
-      applyVideoEvent(
-        db,
-        videoId,
-        { type: "human_released", to: "reviewed" },
-        { actor: "operator" },
-      ),
-    ).rejects.toBeInstanceOf(IllegalTransitionError);
-    // Running the review again is allowed.
-    const retried = await applyVideoEvent(
-      db,
-      videoId,
-      { type: "human_released", to: "packaged" },
-      { actor: "operator" },
+    const { rows } = await db.query<{ state_detail: string }>(
+      "SELECT state_detail FROM videos WHERE id = $1",
+      [videoId],
     );
-    expect(retried.position.state).toBe("packaged");
+    expect(rows[0]!.state_detail).toBe("Off-brand");
   });
 
-  it(`counts send-backs and refuses the one after ${MAX_REWORKS}`, async () => {
+  it("stores every hold reason from every active state", async () => {
+    // The database lists the allowed values too. This fails if the two lists drift apart.
+    for (const state of ACTIVE_STATES) {
+      const videoId = await createVideoAt(db, state);
+      const reason = HOLD_REASONS[ACTIVE_STATES.indexOf(state) % HOLD_REASONS.length]!;
+      const { position } = await applyVideoEvent(
+        db,
+        videoId,
+        { type: "escalated", reason },
+        { actor: "t" },
+      );
+      expect(position).toMatchObject({ state: "needs_human", heldFrom: state, holdReason: reason });
+    }
+    const videoId = await createVideoAt(db, "approved");
+    for (const reason of HOLD_REASONS) {
+      await applyVideoEvent(db, videoId, { type: "escalated", reason }, { actor: "t" });
+      await applyVideoEvent(
+        db,
+        videoId,
+        { type: "human_released", to: "approved" },
+        { actor: "t" },
+      );
+    }
+  });
+
+  it("counts exactly 3 send-backs and refuses the fourth", async () => {
     const videoId = await createVideoAt(db, "packaged");
-    for (let i = 1; i <= MAX_REWORKS; i++) {
+    for (let i = 1; i <= 3; i++) {
+      await recordTestReview(db, videoId);
       const sent = await applyVideoEvent(
         db,
         videoId,
         { type: "review_sent_back", to: "packager" },
         { actor: "reviewer" },
       );
-      expect(sent.position).toEqual({ state: "rendered", reworkCount: i });
+      expect(sent.position).toEqual(at("rendered", i));
       await applyVideoEvent(db, videoId, { type: "package_built" }, { actor: "packager" });
     }
+    await recordTestReview(db, videoId);
     await expect(
       applyVideoEvent(
         db,
@@ -193,27 +230,154 @@ describe("applyVideoEvent", () => {
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
     expect((await getVideoPosition(db, videoId)).state).toBe("approved");
+    expect(await history(videoId)).toHaveLength(2);
+  });
+});
+
+describe("the review gate, checked against what is stored", () => {
+  it("will not record a review that is not in the reviews table", async () => {
+    const videoId = await createVideoAt(db, "packaged");
+    await expect(
+      applyVideoEvent(db, videoId, { type: "review_recorded" }, { actor: "someone" }),
+    ).rejects.toThrow(/no review is stored/);
+    expect(await getVideoPosition(db, videoId)).toEqual(at("packaged"));
+  });
+
+  it("will not pass or approve a video whose review never ran", async () => {
+    const videoId = await createVideoAt(db, "packaged");
+    await expect(
+      applyVideoEvent(db, videoId, { type: "review_passed" }, { actor: "reviewer" }),
+    ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "escalated", reason: "reviewer_unavailable" },
+      { actor: "reviewer", detail: "The review agent timed out twice" },
+    );
+    await expect(
+      applyVideoEvent(
+        db,
+        videoId,
+        { type: "human_released", to: "reviewed" },
+        { actor: "operator" },
+      ),
+    ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+    // Relabelling the hold does not help: there is still no review.
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "human_released", to: "packaged" },
+      { actor: "operator" },
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "escalated", reason: "sensitive_topic" },
+      { actor: "x" },
+    );
+    await expect(
+      applyVideoEvent(
+        db,
+        videoId,
+        { type: "human_released", to: "reviewed" },
+        { actor: "operator" },
+      ),
+    ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+    // Running the review is the way through.
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "human_released", to: "packaged" },
+      { actor: "operator" },
+    );
+    await recordTestReview(db, videoId);
+    const passed = await applyVideoEvent(
+      db,
+      videoId,
+      { type: "review_passed" },
+      { actor: "reviewer" },
+    );
+    expect(passed.position).toEqual(at("reviewed", 0, true));
+  });
+
+  it("voids a review when the package is replaced after it", async () => {
+    const videoId = await createVideoAt(db, "packaged");
+    await recordTestReview(db, videoId);
+    // A new package version appears without the video going back through the packager.
+    await saveArtifact(db, {
+      videoId,
+      kind: "package",
+      content: { title: "Swapped" },
+      createdBy: "x",
+    });
+    await expect(
+      applyVideoEvent(db, videoId, { type: "review_passed" }, { actor: "reviewer" }),
+    ).rejects.toThrow(/no review is stored for the video's current package/);
+    expect((await getVideoPosition(db, videoId)).state).toBe("packaged");
+  });
+
+  it("forgets the review when the video is sent back", async () => {
+    const videoId = await createVideoAt(db, "packaged");
+    await recordTestReview(db, videoId);
+    const sent = await applyVideoEvent(
+      db,
+      videoId,
+      { type: "review_sent_back", to: "writer" },
+      { actor: "reviewer" },
+    );
+    expect(sent.position).toEqual(at("approved", 1, false));
   });
 });
 
 describe("the database guard", () => {
-  it("rejects a state change made with plain SQL", async () => {
-    const videoId = await createVideoAt(db, "approved");
-    await expect(
-      db.query("UPDATE videos SET state = 'published' WHERE id = $1", [videoId]),
-    ).rejects.toThrow(/applyVideoEvent/);
-    await expect(
-      db.query("UPDATE videos SET rework_count = 0, state = 'reviewed' WHERE id = $1", [videoId]),
-    ).rejects.toThrow(/applyVideoEvent/);
-    expect((await getVideoPosition(db, videoId)).state).toBe("approved");
+  it("rejects a change to any state column made with plain SQL", async () => {
+    // A packaged video, so that no check constraint objects to any of these
+    // values and the trigger is the only thing that can refuse them.
+    const videoId = await createVideoAt(db, "packaged");
+    const attempts = [
+      "UPDATE videos SET state = 'published' WHERE id = $1",
+      "UPDATE videos SET rework_count = 2 WHERE id = $1",
+      "UPDATE videos SET review_on_file = true WHERE id = $1",
+    ];
+    for (const sql of attempts) {
+      // Each statement changes one column, so each proves that column is guarded on its own.
+      await expect(db.query(sql, [videoId]), sql).rejects.toThrow(/applyVideoEvent/);
+    }
+    expect(await getVideoPosition(db, videoId)).toEqual(at("packaged"));
   });
 
-  it("rejects a video inserted in any state but candidate", async () => {
-    await expect(
-      db.query("INSERT INTO videos (brand_id, topic, state) VALUES ($1, 'x', 'reviewed')", [
-        DEMO_BRAND_ID,
-      ]),
-    ).rejects.toThrow(/created in state candidate/);
+  it("rejects a held video's columns being edited one at a time", async () => {
+    const videoId = await createVideoAt(db, "scripted");
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "escalated", reason: "stage_failed" },
+      { actor: "t" },
+    );
+    for (const sql of [
+      "UPDATE videos SET held_from = 'packaged' WHERE id = $1",
+      "UPDATE videos SET hold_reason = 'awaiting_approval' WHERE id = $1",
+    ]) {
+      await expect(db.query(sql, [videoId]), sql).rejects.toThrow(/applyVideoEvent/);
+    }
+  });
+
+  it("rejects a video inserted in any state but a fresh candidate", async () => {
+    for (const [columns, values] of [
+      ["state", "'reviewed'"],
+      ["rework_count", "2"],
+      ["review_on_file", "true"],
+    ]) {
+      await expect(
+        db.query(`INSERT INTO videos (brand_id, topic, ${columns}) VALUES ($1, 'x', ${values})`, [
+          DEMO_BRAND_ID,
+        ]),
+        columns,
+      ).rejects.toThrow(/created in state candidate|violates check/);
+    }
   });
 
   it("still allows other columns to change", async () => {
@@ -226,5 +390,32 @@ describe("the database guard", () => {
       [videoId],
     );
     expect(rows[0]!.flagged).toBe(true);
+  });
+
+  it("does not leave the writer's pass switched on for the next statement", async () => {
+    const videoId = await createVideoAt(db, "candidate");
+    // Run several writes, then try plain SQL on whatever connection comes next.
+    await Promise.all(
+      [1, 2, 3, 4, 5, 6].map(async () => {
+        const id = await createVideoAt(db, "approved");
+        await applyVideoEvent(db, id, { type: "script_written" }, { actor: "t" });
+      }),
+    );
+    for (let i = 0; i < 12; i++) {
+      await expect(
+        db.query("UPDATE videos SET state = 'published' WHERE id = $1", [videoId]),
+      ).rejects.toThrow(/applyVideoEvent/);
+    }
+  });
+
+  it("keeps the audit trail append-only", async () => {
+    const videoId = await createVideoAt(db, "approved");
+    await expect(
+      db.query("DELETE FROM video_events WHERE video_id = $1", [videoId]),
+    ).rejects.toThrow(/append-only/);
+    await expect(
+      db.query("UPDATE video_events SET to_state = 'published' WHERE video_id = $1", [videoId]),
+    ).rejects.toThrow(/append-only/);
+    expect(await history(videoId)).toHaveLength(2);
   });
 });

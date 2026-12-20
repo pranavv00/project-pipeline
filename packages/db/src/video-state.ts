@@ -11,6 +11,7 @@ import {
   type VideoPosition,
 } from "@studio/core";
 import { toVector, type Db, type Queryable } from "./client";
+import { hasReviewOfCurrentPackage } from "./reviews";
 
 /**
  * The only code that writes a video's state.
@@ -45,7 +46,7 @@ export interface ApplyOptions {
   detail?: string;
   /**
    * Set this from anything that can be retried. The same key is applied once;
-   * a repeat returns the current position and changes nothing.
+   * a repeat returns the current position and changes nothing. It cannot be blank.
    */
   idempotencyKey?: string;
   /** Defaults to the database clock. Simulations pass their own time. */
@@ -63,19 +64,23 @@ interface PositionRow {
   held_from: string | null;
   hold_reason: string | null;
   rework_count: number;
+  review_on_file: boolean;
 }
+
+const POSITION_COLUMNS = "state, held_from, hold_reason, rework_count, review_on_file";
 
 function toPosition(row: PositionRow): VideoPosition {
   const state = VideoState.parse(row.state);
+  const facts = { reworkCount: row.rework_count, reviewOnFile: row.review_on_file };
   if (state === "needs_human") {
     return {
       state,
       heldFrom: ActiveState.parse(row.held_from),
       holdReason: HoldReason.parse(row.hold_reason),
-      reworkCount: row.rework_count,
+      ...facts,
     };
   }
-  return { state, reworkCount: row.rework_count };
+  return { state, ...facts };
 }
 
 /** Marks this transaction as the state writer so the trigger lets the write through. */
@@ -83,9 +88,28 @@ async function allowStateWrite(tx: Queryable): Promise<void> {
   await tx.query("SELECT set_config('studio.state_writer', 'state-machine', true)");
 }
 
+/**
+ * Events that claim a review exists: recording one, passing one, and the
+ * operator approving through the review gate.
+ */
+function reliesOnAReview(event: VideoEvent): boolean {
+  return (
+    event.type === "review_recorded" ||
+    event.type === "review_passed" ||
+    (event.type === "human_released" && event.to === "reviewed")
+  );
+}
+
+/** A blank key would be stored as a real value and collide with itself on the next retry. */
+export function assertIdempotencyKey(key: string | undefined): void {
+  if (key !== undefined && key.trim() === "") {
+    throw new Error("an idempotency key cannot be blank; leave it out or give it a value");
+  }
+}
+
 export async function getVideoPosition(db: Queryable, videoId: VideoId): Promise<VideoPosition> {
   const { rows } = await db.query<PositionRow>(
-    "SELECT state, held_from, hold_reason, rework_count FROM videos WHERE id = $1",
+    `SELECT ${POSITION_COLUMNS} FROM videos WHERE id = $1`,
     [videoId],
   );
   if (!rows[0]) throw new VideoNotFoundError(videoId);
@@ -98,16 +122,17 @@ export async function applyVideoEvent(
   event: VideoEvent,
   options: ApplyOptions,
 ): Promise<ApplyResult> {
+  assertIdempotencyKey(options.idempotencyKey);
   return db.transaction(async (tx) => {
     // The row lock makes two concurrent events on one video run one after the other.
     const { rows } = await tx.query<PositionRow>(
-      "SELECT state, held_from, hold_reason, rework_count FROM videos WHERE id = $1 FOR UPDATE",
+      `SELECT ${POSITION_COLUMNS} FROM videos WHERE id = $1 FOR UPDATE`,
       [videoId],
     );
     if (!rows[0]) throw new VideoNotFoundError(videoId);
     const current = toPosition(rows[0]);
 
-    if (options.idempotencyKey) {
+    if (options.idempotencyKey !== undefined) {
       const seen = await tx.query(
         "SELECT 1 FROM video_events WHERE video_id = $1 AND idempotency_key = $2",
         [videoId, options.idempotencyKey],
@@ -117,6 +142,17 @@ export async function applyVideoEvent(
 
     const result = transition(current, event);
     if (!result.ok) throw new IllegalTransitionError(videoId, result.error);
+
+    // The state machine trusts `reviewOnFile`. This is where that fact is
+    // checked against what is really stored, so no caller can simply claim a
+    // review happened, and a package swapped after its review does not count.
+    if (reliesOnAReview(event) && !(await hasReviewOfCurrentPackage(tx, videoId))) {
+      throw new IllegalTransitionError(
+        videoId,
+        `cannot apply ${event.type}: no review is stored for the video's current package`,
+      );
+    }
+
     const next = result.next;
     const held = next.state === "needs_human" ? next : undefined;
     // The detail is kept on the row only while it explains where the video sits.
@@ -126,7 +162,8 @@ export async function applyVideoEvent(
     await tx.query(
       `UPDATE videos
           SET state = $2, held_from = $3, hold_reason = $4, rework_count = $5,
-              state_detail = $6, updated_at = coalesce($7::timestamptz, now())
+              review_on_file = $6, state_detail = $7,
+              updated_at = coalesce($8::timestamptz, now())
         WHERE id = $1`,
       [
         videoId,
@@ -134,6 +171,7 @@ export async function applyVideoEvent(
         held?.heldFrom ?? null,
         held?.holdReason ?? null,
         next.reworkCount,
+        next.reviewOnFile,
         detail,
         options.at ?? null,
       ],

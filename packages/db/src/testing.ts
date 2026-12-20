@@ -1,13 +1,17 @@
+import { randomUUID } from "node:crypto";
 import {
   ACTIVE_STATES,
+  REVIEW_CHECKS,
   type ActiveState,
   type BrandId,
+  type ReviewScores,
   type VideoEvent,
   type VideoId,
 } from "@studio/core";
-import { randomUUID } from "node:crypto";
+import { saveArtifact } from "./artifacts";
 import { connectPostgres, openEmbedded, type Db } from "./client";
 import { migrate } from "./migrate";
+import { listReviews, saveReview } from "./reviews";
 import { DEMO_BRAND_ID, seedDemo } from "./seed";
 import { applyVideoEvent, createVideo } from "./video-state";
 
@@ -49,6 +53,40 @@ async function createThrowawayPostgres(serverUrl: string): Promise<Db> {
   };
 }
 
+/** Scores that pass every check. */
+export const PASSING_SCORES: ReviewScores = Object.fromEntries(
+  REVIEW_CHECKS.map((check) => [check, { score: 5, reason: "" }]),
+) as ReviewScores;
+
+/**
+ * Does what the review stage does for a packaged video: saves a package,
+ * stores a review of it, and tells the state machine the review is on file.
+ * The video stays in `packaged`.
+ */
+export async function recordTestReview(
+  db: Db,
+  videoId: VideoId,
+  scores: ReviewScores = PASSING_SCORES,
+): Promise<void> {
+  const { artifact } = await saveArtifact(db, {
+    videoId,
+    kind: "package",
+    content: { title: "A test package" },
+    createdBy: "test",
+  });
+  const attempt = (await listReviews(db, videoId)).length + 1;
+  await saveReview(db, {
+    videoId,
+    attempt,
+    packageArtifactId: artifact.id,
+    scores,
+    verdict: "pass",
+    summary: "",
+    reviewer: "test",
+  });
+  await applyVideoEvent(db, videoId, { type: "review_recorded" }, { actor: "test" });
+}
+
 const STEP_INTO: Record<Exclude<ActiveState, "candidate">, VideoEvent> = {
   approved: { type: "topic_approved" },
   scripted: { type: "script_written" },
@@ -61,8 +99,9 @@ const STEP_INTO: Record<Exclude<ActiveState, "candidate">, VideoEvent> = {
 
 /**
  * Creates a video and walks it to `state` through the state machine, the same
- * way the pipeline would. Tests use this instead of writing a state directly,
- * which the database refuses anyway.
+ * way the pipeline would, storing a real review on the way past the review
+ * gate. Tests use this instead of writing a state directly, which the
+ * database refuses anyway.
  */
 export async function createVideoAt(
   db: Db,
@@ -75,6 +114,7 @@ export async function createVideoAt(
     { actor: "test" },
   );
   for (const next of ACTIVE_STATES.slice(1, ACTIVE_STATES.indexOf(state) + 1)) {
+    if (next === "reviewed") await recordTestReview(db, videoId);
     await applyVideoEvent(db, videoId, STEP_INTO[next as keyof typeof STEP_INTO], {
       actor: "test",
     });

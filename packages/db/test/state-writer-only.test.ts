@@ -2,6 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { offends } from "./support/state-scan";
 
 /**
  * "No code outside the state machine may change a video's state."
@@ -17,10 +18,13 @@ const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const ALLOWED = new Set([
   "packages/db/src/video-state.ts",
   "packages/db/migrations/0001_init.sql",
+  "packages/db/migrations/0005_review_gate.sql",
   // These tests name the forbidden patterns in order to prove they fail.
   "packages/db/test/state-writer-only.test.ts",
   "packages/db/test/video-state.test.ts",
   "packages/db/test/schema.test.ts",
+  "packages/db/test/db.verify.test.ts",
+  "packages/db/test/support/state-scan.ts",
 ]);
 
 // Hidden folders are never our source. Agent worktrees under .claude hold whole
@@ -28,19 +32,6 @@ const ALLOWED = new Set([
 const SKIP_DIRS = new Set(["node_modules", "dist", "out", "coverage"]);
 const skipped = (name: string) => name.startsWith(".") || SKIP_DIRS.has(name);
 const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|mjs|cjs|sql)$/;
-
-const STATE_COLUMNS = "(?:state|held_from|hold_reason|rework_count)";
-const FORBIDDEN: { name: string; pattern: RegExp }[] = [
-  {
-    name: "UPDATE of a video state column",
-    pattern: new RegExp(`update\\s+videos\\b[^;]*?\\bset\\b[^;]*?\\b${STATE_COLUMNS}\\s*=`, "is"),
-  },
-  {
-    name: "INSERT into videos that names a state column",
-    pattern: new RegExp(`insert\\s+into\\s+videos\\s*\\([^)]*\\b${STATE_COLUMNS}\\b[^)]*\\)`, "is"),
-  },
-  { name: "posing as the state writer", pattern: /studio\.state_writer/ },
-];
 
 async function sourceFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -64,30 +55,34 @@ describe("video state writes", () => {
       const path = relative(REPO_ROOT, file);
       if (ALLOWED.has(path)) continue;
       const text = await readFile(file, "utf8");
-      for (const { name, pattern } of FORBIDDEN) {
-        if (pattern.test(text)) offences.push(`${path}: ${name}`);
-      }
+      for (const name of offends(text)) offences.push(`${path}: ${name}`);
     }
     expect(offences).toEqual([]);
   });
 
-  it("would catch an offender", () => {
+  it("would catch an offender, however the SQL is spelled", () => {
     const samples = [
       "await db.query(`UPDATE videos SET state = 'published' WHERE id = $1`)",
       "UPDATE videos\n   SET updated_at = now(),\n       rework_count = 0\n WHERE id = $1",
+      "UPDATE videos SET review_on_file = true WHERE id = $1",
+      "UPDATE public.videos SET state = 'published'",
+      "UPDATE ONLY videos SET state = 'published'",
+      'UPDATE "videos" SET "state" = \'published\'',
+      "UPDATE videos SET (state, updated_at) = ('published', now())",
       "INSERT INTO videos (brand_id, topic, state) VALUES ($1, $2, 'reviewed')",
+      "INSERT INTO public.videos (brand_id, topic, state) VALUES ($1, $2, 'reviewed')",
+      "MERGE INTO videos v USING incoming i ON v.id = i.id WHEN MATCHED THEN UPDATE SET state = i.state",
       "SELECT set_config('studio.state_writer', 'state-machine', true)",
     ];
-    for (const sample of samples) {
-      expect(FORBIDDEN.some(({ pattern }) => pattern.test(sample))).toBe(true);
-    }
+    for (const sample of samples) expect(offends(sample), sample).not.toEqual([]);
+
     const harmless = [
       "UPDATE videos SET flagged = true WHERE id = $1",
+      "UPDATE videos SET state_detail = 'note' WHERE id = $1",
       "SELECT state FROM videos WHERE brand_id = $1 AND state = 'scheduled'",
       "UPDATE publications SET status = 'published' WHERE video_id = $1",
+      "INSERT INTO videos (brand_id, topic) VALUES ($1, $2)",
     ];
-    for (const sample of harmless) {
-      expect(FORBIDDEN.some(({ pattern }) => pattern.test(sample))).toBe(false);
-    }
+    for (const sample of harmless) expect(offends(sample), sample).toEqual([]);
   });
 });

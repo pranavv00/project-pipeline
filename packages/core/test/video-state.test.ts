@@ -16,15 +16,23 @@ import {
   type VideoState,
 } from "../src/video-state";
 
-const at = (state: Exclude<VideoState, "needs_human">, reworkCount = 0): VideoPosition => ({
+type Settled = Exclude<VideoState, "needs_human">;
+
+const at = (state: Settled, reworkCount = 0, reviewOnFile = false): VideoPosition => ({
   state,
   reworkCount,
+  reviewOnFile,
 });
 const held = (
   heldFrom: ActiveState,
-  reworkCount = 0,
-  holdReason: HoldReason = "awaiting_approval",
-): VideoPosition => ({ state: "needs_human", heldFrom, holdReason, reworkCount });
+  options: { reason?: HoldReason; reworkCount?: number; reviewOnFile?: boolean } = {},
+): VideoPosition => ({
+  state: "needs_human",
+  heldFrom,
+  holdReason: options.reason ?? "awaiting_approval",
+  reworkCount: options.reworkCount ?? 0,
+  reviewOnFile: options.reviewOnFile ?? false,
+});
 
 function apply(pos: VideoPosition, event: VideoEvent): VideoPosition {
   const result = transition(pos, event);
@@ -40,6 +48,7 @@ const ALL_EVENTS: VideoEvent[] = [
   { type: "visual_check_failed" },
   { type: "render_completed" },
   { type: "package_built" },
+  { type: "review_recorded" },
   { type: "review_passed" },
   ...(Object.keys(REWORK_TARGETS) as ReworkStage[]).map((to): VideoEvent => ({
     type: "review_sent_back",
@@ -55,10 +64,30 @@ const ALL_EVENTS: VideoEvent[] = [
   { type: "failed" },
 ];
 
-const ALL_POSITIONS: VideoPosition[] = [
-  ...VIDEO_STATES.filter((s) => s !== "needs_human").map((s) => at(s)),
-  ...ACTIVE_STATES.flatMap((s) => HOLD_REASONS.map((reason) => held(s, 0, reason))),
-];
+/**
+ * Every event except the one that says a review was stored. Exploring with
+ * these models a world where the reviewer never ran.
+ */
+const EVENTS_WITHOUT_A_REVIEW = ALL_EVENTS.filter((event) => event.type !== "review_recorded");
+
+/** Every position reachable from `start` using `events`. */
+function explore(start: VideoPosition, events: VideoEvent[]): VideoPosition[] {
+  const seen = new Map<string, VideoPosition>();
+  const queue = [start];
+  while (queue.length > 0) {
+    const pos = queue.pop()!;
+    const key = JSON.stringify(pos);
+    if (seen.has(key)) continue;
+    seen.set(key, pos);
+    for (const event of events) {
+      const r = transition(pos, event);
+      if (r.ok) queue.push(r.next);
+    }
+  }
+  return [...seen.values()];
+}
+
+const EVERY_POSITION = explore(at("candidate"), ALL_EVENTS);
 
 describe("the happy path", () => {
   it("walks a video from candidate to measured", () => {
@@ -68,6 +97,7 @@ describe("the happy path", () => {
       [{ type: "scenes_planned" }, "planned"],
       [{ type: "render_completed" }, "rendered"],
       [{ type: "package_built" }, "packaged"],
+      [{ type: "review_recorded" }, "packaged"],
       [{ type: "review_passed" }, "reviewed"],
       [{ type: "slot_assigned" }, "scheduled"],
       [{ type: "publish_confirmed" }, "published"],
@@ -84,70 +114,147 @@ describe("the happy path", () => {
     expect(transition(at("candidate"), { type: "script_written" }).ok).toBe(false);
     expect(transition(at("approved"), { type: "render_completed" }).ok).toBe(false);
     expect(transition(at("rendered"), { type: "review_passed" }).ok).toBe(false);
-    expect(transition(at("packaged"), { type: "slot_assigned" }).ok).toBe(false);
-    expect(transition(at("reviewed"), { type: "publish_confirmed" }).ok).toBe(false);
+    expect(transition(at("packaged", 0, true), { type: "slot_assigned" }).ok).toBe(false);
+    expect(transition(at("reviewed", 0, true), { type: "publish_confirmed" }).ok).toBe(false);
+  });
+});
+
+describe("the review gate", () => {
+  it("lets nothing reach reviewed, scheduled or published when no review was ever stored", () => {
+    // Start from every position a never-reviewed video can be in, and try
+    // every event except the one that records a review. Escalating with any
+    // reason and releasing to any target are all in play.
+    const starts = EVERY_POSITION.filter((pos) => !pos.reviewOnFile);
+    expect(starts.length).toBeGreaterThan(50);
+    for (const start of starts) {
+      for (const pos of explore(start, EVENTS_WITHOUT_A_REVIEW)) {
+        expect(["reviewed", "scheduled", "published", "measured"]).not.toContain(pos.state);
+      }
+    }
   });
 
-  it("cannot publish a video that has not been reviewed", () => {
-    // The only way into `scheduled` is from `reviewed`, and the only ways into
-    // `reviewed` are a reviewer pass or the operator's release.
-    const intoScheduled = ALL_POSITIONS.flatMap((pos) =>
-      ALL_EVENTS.filter((event) => {
-        const r = transition(pos, event);
-        return r.ok && r.next.state === "scheduled" && pos.state !== "scheduled";
-      }).map((event) => `${pos.state}:${event.type}`),
+  it("is passed by the reviewer only with a review on file", () => {
+    expect(transition(at("packaged"), { type: "review_passed" })).toEqual({
+      ok: false,
+      error: expect.stringContaining("no review is on file") as string,
+    });
+    expect(apply(at("packaged", 0, true), { type: "review_passed" })).toEqual(
+      at("reviewed", 0, true),
     );
-    expect(new Set(intoScheduled)).toEqual(
-      new Set(["reviewed:slot_assigned", "needs_human:human_released"]),
-    );
+  });
 
-    const intoReviewed = ALL_POSITIONS.flatMap((pos) =>
-      ALL_EVENTS.filter((event) => {
-        const r = transition(pos, event);
-        return r.ok && r.next.state === "reviewed" && pos.state !== "reviewed";
-      }).map((event) => `${pos.state}:${event.type}`),
+  it("is passed by the operator only with a review on file, whatever the hold reason", () => {
+    const approve: VideoEvent = { type: "human_released", to: "reviewed" };
+    for (const reason of HOLD_REASONS) {
+      expect(transition(held("packaged", { reason }), approve).ok, reason).toBe(false);
+      expect(transition(held("packaged", { reason, reviewOnFile: true }), approve).ok, reason).toBe(
+        true,
+      );
+    }
+  });
+
+  it("still lets the operator rerun the review, send the video back or reject it", () => {
+    const pos = held("packaged", { reason: "reviewer_unavailable" });
+    expect(apply(pos, { type: "human_released", to: "packaged" }).state).toBe("packaged");
+    expect(apply(pos, { type: "human_released", to: "approved" }).state).toBe("approved");
+    expect(apply(pos, { type: "rejected" }).state).toBe("failed");
+  });
+
+  it("cannot be opened by releasing and then escalating again under another reason", () => {
+    // The attack: a reviewer that never ran, then a relabelled hold.
+    let pos = held("packaged", { reason: "reviewer_unavailable" });
+    pos = apply(pos, { type: "human_released", to: "packaged" });
+    pos = apply(pos, { type: "escalated", reason: "sensitive_topic" });
+    expect(transition(pos, { type: "human_released", to: "reviewed" }).ok).toBe(false);
+  });
+
+  it("records a review only while the video is packaged", () => {
+    expect(apply(at("packaged"), { type: "review_recorded" })).toEqual(at("packaged", 0, true));
+    for (const state of VIDEO_STATES.filter((s) => s !== "packaged" && s !== "needs_human")) {
+      expect(transition(at(state), { type: "review_recorded" }).ok, state).toBe(false);
+    }
+    expect(transition(held("packaged"), { type: "review_recorded" }).ok).toBe(false);
+  });
+
+  it("forgets the review when the video gets a new package or goes back to be remade", () => {
+    const reviewed = at("packaged", 0, true);
+    const sentBack = apply(reviewed, { type: "review_sent_back", to: "packager" });
+    expect(sentBack).toEqual(at("rendered", 1, false));
+    expect(apply(sentBack, { type: "package_built" })).toEqual(at("packaged", 1, false));
+
+    const heldWithReview = held("packaged", { reason: "review_exhausted", reviewOnFile: true });
+    expect(apply(heldWithReview, { type: "human_released", to: "scripted" }).reviewOnFile).toBe(
+      false,
     );
-    expect(new Set(intoReviewed)).toEqual(
-      new Set(["packaged:review_passed", "scheduled:unscheduled", "needs_human:human_released"]),
+    // Releasing to packaged reruns the review of the same package, so the old one still counts.
+    expect(apply(heldWithReview, { type: "human_released", to: "packaged" }).reviewOnFile).toBe(
+      true,
     );
+  });
+
+  it("keeps the review on file once the video is past the gate", () => {
+    let pos = apply(at("packaged", 0, true), { type: "review_passed" });
+    pos = apply(pos, { type: "slot_assigned" });
+    pos = apply(pos, { type: "unscheduled" });
+    pos = apply(pos, { type: "escalated", reason: "stale_topic" });
+    expect(pos.reviewOnFile).toBe(true);
+    expect(apply(pos, { type: "human_released", to: "reviewed" }).reviewOnFile).toBe(true);
   });
 });
 
 describe("the review loop", () => {
-  it("sends a packaged video back to the state its stage consumes", () => {
+  it("sends a reviewed video back to the state its stage consumes", () => {
     for (const [stage, state] of Object.entries(REWORK_TARGETS)) {
-      const next = apply(at("packaged"), { type: "review_sent_back", to: stage as ReworkStage });
-      expect(next).toEqual({ state, reworkCount: 1 });
+      const next = apply(at("packaged", 0, true), {
+        type: "review_sent_back",
+        to: stage as ReworkStage,
+      });
+      expect(next).toEqual({ state, reworkCount: 1, reviewOnFile: false });
     }
   });
 
-  it("only sends back from packaged", () => {
-    for (const pos of ALL_POSITIONS.filter((p) => p.state !== "packaged")) {
+  it("only sends back from packaged, and only with a review on file", () => {
+    for (const pos of EVERY_POSITION.filter((p) => p.state !== "packaged")) {
       expect(transition(pos, { type: "review_sent_back", to: "writer" }).ok).toBe(false);
     }
+    expect(transition(at("packaged"), { type: "review_sent_back", to: "writer" }).ok).toBe(false);
   });
 
-  it(`refuses a send-back after ${MAX_REWORKS}, so the only moves left are pass, escalate or fail`, () => {
-    const exhausted = at("packaged", MAX_REWORKS);
-    expect(
-      transition(at("packaged", MAX_REWORKS - 1), { type: "review_sent_back", to: "writer" }).ok,
-    ).toBe(true);
-    expect(transition(exhausted, { type: "review_sent_back", to: "writer" })).toEqual({
+  it("allows exactly 3 send-backs, then only pass, escalate or fail", () => {
+    // The number is written out here on purpose: changing the limit should be a decision.
+    expect(MAX_REWORKS).toBe(3);
+    let pos = at("packaged", 0, true);
+    for (let i = 1; i <= 3; i++) {
+      pos = apply(pos, { type: "review_sent_back", to: "packager" });
+      expect(pos.reworkCount).toBe(i);
+      pos = apply(pos, { type: "package_built" });
+      pos = apply(pos, { type: "review_recorded" });
+    }
+    expect(transition(pos, { type: "review_sent_back", to: "packager" })).toEqual({
       ok: false,
       error: expect.stringContaining("escalate instead") as string,
     });
-    expect(apply(exhausted, { type: "escalated", reason: "review_exhausted" }).state).toBe(
-      "needs_human",
-    );
+    expect(apply(pos, { type: "escalated", reason: "review_exhausted" }).state).toBe("needs_human");
+    expect(apply(pos, { type: "review_passed" }).state).toBe("reviewed");
   });
 
   it("keeps the rework count while the video is remade", () => {
-    let pos = apply(at("packaged"), { type: "review_sent_back", to: "writer" });
-    pos = apply(pos, { type: "script_written" });
-    pos = apply(pos, { type: "scenes_planned" });
-    pos = apply(pos, { type: "render_completed" });
-    pos = apply(pos, { type: "package_built" });
-    expect(pos).toEqual({ state: "packaged", reworkCount: 1 });
+    let pos = apply(at("packaged", 0, true), { type: "review_sent_back", to: "writer" });
+    for (const type of ["script_written", "scenes_planned", "render_completed", "package_built"]) {
+      pos = apply(pos, { type } as VideoEvent);
+    }
+    expect(pos).toEqual(at("packaged", 1, false));
+  });
+
+  it("never lets the rework count pass the limit, on any path", () => {
+    for (const pos of EVERY_POSITION) expect(pos.reworkCount).toBeLessThanOrEqual(3);
+  });
+
+  it("refuses to act on a rework count that is not a whole number from 0 up", () => {
+    for (const reworkCount of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY]) {
+      const pos: VideoPosition = { state: "packaged", reworkCount, reviewOnFile: true };
+      for (const event of ALL_EVENTS) expect(transition(pos, event).ok).toBe(false);
+    }
   });
 
   it("lets the frame check send a planned video back to the scene planner", () => {
@@ -156,14 +263,17 @@ describe("the review loop", () => {
 });
 
 describe("needs_human", () => {
-  it("can be reached from every active state and remembers where from", () => {
+  it("can be reached from every active state and keeps where from, why, and the facts", () => {
     for (const state of ACTIVE_STATES) {
-      expect(apply(at(state, 2), { type: "escalated", reason: "sensitive_topic" })).toEqual({
-        state: "needs_human",
-        heldFrom: state,
-        holdReason: "sensitive_topic",
-        reworkCount: 2,
-      });
+      for (const reason of HOLD_REASONS) {
+        expect(apply(at(state, 2, true), { type: "escalated", reason })).toEqual({
+          state: "needs_human",
+          heldFrom: state,
+          holdReason: reason,
+          reworkCount: 2,
+          reviewOnFile: true,
+        });
+      }
     }
   });
 
@@ -176,18 +286,26 @@ describe("needs_human", () => {
   it("accepts nothing but the operator's release or rejection", () => {
     for (const event of ALL_EVENTS) {
       const allowed = ["human_released", "rejected", "failed"].includes(event.type);
-      if (!allowed) expect(transition(held("packaged"), event).ok).toBe(false);
+      if (!allowed) {
+        expect(transition(held("packaged", { reviewOnFile: true }), event).ok).toBe(false);
+      }
     }
   });
 
   it("releases to the held state, an earlier state, or through the gate that follows", () => {
-    expect(releaseTargets("candidate", "awaiting_approval")).toEqual(["candidate", "approved"]);
-    expect(releaseTargets("scripted", "stage_failed")).toEqual([
+    const targets = (heldFrom: ActiveState, reviewOnFile = false) =>
+      releaseTargets({ heldFrom, reviewOnFile });
+    expect(targets("candidate")).toEqual(["candidate", "approved"]);
+    expect(targets("scripted")).toEqual(["candidate", "approved", "scripted"]);
+    expect(targets("packaged")).toEqual([
       "candidate",
       "approved",
       "scripted",
+      "planned",
+      "rendered",
+      "packaged",
     ]);
-    expect(releaseTargets("packaged", "awaiting_approval")).toEqual([
+    expect(targets("packaged", true)).toEqual([
       "candidate",
       "approved",
       "scripted",
@@ -196,74 +314,46 @@ describe("needs_human", () => {
       "packaged",
       "reviewed",
     ]);
-    expect(releaseTargets("scheduled", "stale_topic")).toContain("reviewed");
+    expect(targets("scheduled", true)).toContain("reviewed");
   });
 
-  it("opens the review gate only when a completed review is there to read", () => {
-    const approve: VideoEvent = { type: "human_released", to: "reviewed" };
-    for (const reason of [
-      "awaiting_approval",
-      "review_exhausted",
-      "reviewer_unsure",
-      "sensitive_topic",
-    ] as const) {
-      expect(transition(held("packaged", 0, reason), approve).ok, reason).toBe(true);
-    }
-    // Fail closed: with no review, an approval click cannot stand in for one.
-    for (const reason of ["reviewer_unavailable", "budget_exceeded", "stage_failed"] as const) {
-      const pos = held("packaged", 0, reason);
-      expect(transition(pos, approve).ok, reason).toBe(false);
-      // The operator can still run the review again, send it back, or reject it.
-      expect(transition(pos, { type: "human_released", to: "packaged" }).ok).toBe(true);
-      expect(transition(pos, { type: "human_released", to: "approved" }).ok).toBe(true);
-      expect(transition(pos, { type: "rejected" }).ok).toBe(true);
-    }
-  });
-
-  it("gives an unreviewed video no path to scheduled that skips the reviewer", () => {
-    // From a hold where no review happened, explore every move except a
-    // reviewer pass. Scheduled must stay out of reach.
-    for (const reason of ["reviewer_unavailable", "budget_exceeded", "stage_failed"] as const) {
-      const seen = new Set<string>();
-      const queue: VideoPosition[] = [held("packaged", 0, reason)];
-      while (queue.length > 0) {
-        const pos = queue.pop()!;
-        const key = JSON.stringify(pos);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        expect(pos.state, `${reason} reached ${pos.state}`).not.toBe("scheduled");
-        for (const event of ALL_EVENTS) {
-          // A reviewer pass is the legitimate way through, and a fresh hold
-          // after a completed review is the operator's to approve.
-          if (event.type === "review_passed" || event.type === "escalated") continue;
-          const r = transition(pos, event);
-          if (r.ok) queue.push(r.next);
-        }
+  it("never releases forward past work that has not been done", () => {
+    for (const heldFrom of ACTIVE_STATES) {
+      for (const reviewOnFile of [false, true]) {
+        const targets = releaseTargets({ heldFrom, reviewOnFile });
+        const furthest = Math.max(...targets.map((t) => ACTIVE_STATES.indexOf(t)));
+        // At most one step forward, and only through the two gates.
+        const gate = heldFrom === "candidate" || (heldFrom === "packaged" && reviewOnFile);
+        expect(furthest).toBe(ACTIVE_STATES.indexOf(heldFrom) + (gate ? 1 : 0));
       }
     }
+    expect(transition(held("approved"), { type: "human_released", to: "scripted" }).ok).toBe(false);
+    expect(
+      transition(held("packaged", { reviewOnFile: true }), {
+        type: "human_released",
+        to: "scheduled",
+      }).ok,
+    ).toBe(false);
   });
 
-  it("refuses a release that would skip work", () => {
-    expect(transition(held("approved"), { type: "human_released", to: "scripted" }).ok).toBe(false);
-    expect(transition(held("candidate"), { type: "human_released", to: "reviewed" }).ok).toBe(
-      false,
-    );
-    expect(transition(held("rendered"), { type: "human_released", to: "reviewed" }).ok).toBe(false);
-    expect(transition(held("packaged"), { type: "human_released", to: "scheduled" }).ok).toBe(
-      false,
-    );
+  it("refuses a release to a state that is not active, even if forced past the types", () => {
+    const bad = { type: "human_released", to: "published" } as unknown as VideoEvent;
+    for (const from of ACTIVE_STATES) {
+      expect(transition(held(from, { reviewOnFile: true }), bad).ok).toBe(false);
+    }
   });
 
   it("resets the rework count when the operator releases", () => {
     expect(
-      apply(held("packaged", MAX_REWORKS), { type: "human_released", to: "approved" }),
+      apply(held("packaged", { reworkCount: 3 }), { type: "human_released", to: "approved" }),
     ).toEqual(at("approved", 0));
   });
 
   it("is not a way out of a state the video was never held in", () => {
     for (const state of VIDEO_STATES.filter((s) => s !== "needs_human")) {
-      const pos = at(state);
-      expect(transition(pos, { type: "human_released", to: "reviewed" }).ok).toBe(false);
+      expect(transition(at(state, 0, true), { type: "human_released", to: "reviewed" }).ok).toBe(
+        false,
+      );
     }
   });
 });
@@ -272,17 +362,19 @@ describe("terminal states", () => {
   it("accept no event at all", () => {
     for (const state of ["measured", "failed"] as const) {
       expect(isTerminal(state)).toBe(true);
-      for (const event of ALL_EVENTS) expect(transition(at(state), event).ok).toBe(false);
+      for (const event of ALL_EVENTS) {
+        expect(transition(at(state, 0, true), event).ok).toBe(false);
+      }
     }
   });
 
   it("a published video can only be measured", () => {
-    const accepted = ALL_EVENTS.filter((event) => transition(at("published"), event).ok);
+    const accepted = ALL_EVENTS.filter((event) => transition(at("published", 0, true), event).ok);
     expect(accepted).toEqual([{ type: "metrics_collected" }]);
   });
 
   it("every active or held video can be rejected or failed", () => {
-    for (const pos of ALL_POSITIONS) {
+    for (const pos of EVERY_POSITION) {
       const expected = pos.state !== "published" && !isTerminal(pos.state);
       expect(transition(pos, { type: "rejected" }).ok).toBe(expected);
       expect(transition(pos, { type: "failed" }).ok).toBe(expected);
@@ -291,45 +383,32 @@ describe("terminal states", () => {
 });
 
 describe("the machine as a whole", () => {
-  function reachableFrom(start: VideoPosition): Set<VideoState> {
-    const seen = new Map<string, VideoPosition>();
-    const queue = [start];
-    while (queue.length > 0) {
-      const pos = queue.pop()!;
-      const key = JSON.stringify(pos);
-      if (seen.has(key)) continue;
-      seen.set(key, pos);
-      for (const event of ALL_EVENTS) {
-        const r = transition(pos, event);
-        if (r.ok) queue.push(r.next);
-      }
-    }
-    return new Set([...seen.values()].map((p) => p.state));
-  }
-
   it("can reach every state from candidate", () => {
-    expect(reachableFrom(at("candidate"))).toEqual(new Set(VIDEO_STATES));
+    expect(new Set(EVERY_POSITION.map((pos) => pos.state))).toEqual(new Set(VIDEO_STATES));
   });
 
   it("never leaves a video stuck: every position can still reach a terminal state", () => {
-    for (const pos of ALL_POSITIONS) {
-      const reachable = reachableFrom(pos);
+    for (const pos of EVERY_POSITION) {
+      const reachable = new Set(explore(pos, ALL_EVENTS).map((p) => p.state));
       expect(reachable.has("measured") || reachable.has("failed")).toBe(true);
     }
   });
 
-  it("never lets the rework count pass the limit", () => {
-    const seen = new Set<string>();
-    const queue: VideoPosition[] = [at("candidate")];
-    while (queue.length > 0) {
-      const pos = queue.pop()!;
-      const key = JSON.stringify(pos);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      expect(pos.reworkCount).toBeLessThanOrEqual(MAX_REWORKS);
-      for (const event of ALL_EVENTS) {
-        const r = transition(pos, event);
-        if (r.ok) queue.push(r.next);
+  it("only ever has a review on file from packaged onward", () => {
+    for (const pos of EVERY_POSITION) {
+      if (!pos.reviewOnFile) continue;
+      const where = pos.state === "needs_human" ? pos.heldFrom : pos.state;
+      expect(["packaged", "reviewed", "scheduled", "published", "measured", "failed"]).toContain(
+        where,
+      );
+    }
+  });
+
+  it("every video past the gate has a review on file", () => {
+    for (const pos of EVERY_POSITION) {
+      const where = pos.state === "needs_human" ? pos.heldFrom : pos.state;
+      if (["reviewed", "scheduled", "published", "measured"].includes(where)) {
+        expect(pos.reviewOnFile).toBe(true);
       }
     }
   });

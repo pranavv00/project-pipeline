@@ -2,11 +2,7 @@
   "by": "kordlessagain",
   "descendants": 4,
   "id": 50979538,
-  "kids": [
-    50980656,
-    50980697,
-    50980663
-  ],
+  "kids": [50980656, 50980697, 50980663],
   "score": 35,
   "time": 1797789264,
   "title": "Luxir: Open-source, Full-text, vector and faceted search with analytics engine",
