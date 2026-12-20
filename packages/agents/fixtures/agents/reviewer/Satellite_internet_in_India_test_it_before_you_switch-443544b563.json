@@ -1,0 +1,32 @@
+{
+  "scores": {
+    "facts": {
+      "score": 3,
+      "reason": "No line says anything checkable about the satellite service: no operator, coverage, waitlist or kit price, and no claim cites a source. The only source is a YouTube video about the launch, not the operator's coverage tool or price list."
+    },
+    "originality": {
+      "score": 4,
+      "reason": "The narration is in our own words and shares no phrasing with the YouTube video's title."
+    },
+    "policy": {
+      "score": 3,
+      "reason": "The title and covers promise a satellite internet test, but after the opening line the video never mentions satellites, coverage or broadband. Its 'patchy connection on the train' is not a satellite test, so the headline oversells it."
+    },
+    "brand_fit": {
+      "score": 2,
+      "reason": "Tech in 24 is a daily news slot, but seventeen of the eighteen lines are a generic productivity checklist. It skips the agreed angle of checking one PIN code outside a fibre footprint and showing what a household can book today."
+    },
+    "quality": {
+      "score": 3,
+      "reason": "Type is legible, but most scenes are one headline on a dark background with no picture of a dish, a map or a booking screen to anchor the story. The opening card cuts its own title off with an ellipsis."
+    },
+    "sameness": {
+      "score": 2,
+      "reason": "The same checklist lines, from 'Start with a task you already do every morning' to 'Follow us for the next hands-on test', run in the same order in this brand's other videos from today's slate."
+    }
+  },
+  "summary": "Blocked: a generic checklist with the satellite launch only in its first line. It needs a dated availability check and sourced prices.",
+  "confident": true,
+  "originalityIn": "script",
+  "thumbnail": 2
+}
