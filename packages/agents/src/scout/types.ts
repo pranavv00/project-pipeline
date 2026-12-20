@@ -8,9 +8,7 @@ import type {
   SourceItem,
   SourceKind,
 } from "@studio/core";
-import type { Brand, Db } from "@studio/db";
-
-/** The contract for the scout stage: poll every source, score, rank. */
+import type { Brand, Db, ScoutPoll } from "@studio/db";
 
 export interface HttpResponse {
   status: number;
@@ -39,9 +37,11 @@ export interface ResearchSource {
   poll(brand: Brand): Promise<SourceItem[]>;
 }
 
-export interface SourceReport {
-  source: SourceKind;
-  status: "ok" | "failed" | "skipped_breaker_open" | "not_configured";
+export interface SourceReport extends Pick<
+  ScoutPoll,
+  "source" | "status" | "newItems" | "refreshedItems" | "errorCategory"
+> {
+  /** Raw fetch count. New and refreshed counts cover distinct candidate writes. */
   itemsRead: number;
   error?: string;
 }
@@ -72,10 +72,12 @@ export interface ScoutReport {
   polledAt: string;
   /** One entry per source, including the ones that failed or were skipped. */
   sources: SourceReport[];
-  /** New and updated candidates, best first, with near-repeats of the brand's past topics removed. */
+  /** Pending candidates only, best first, after removing past repeats and duplicates. */
   ranked: ScoredCandidate[];
   /** Candidates dropped because the brand already covered or queued the topic. */
   repeatsDropped: number;
+  /** Pending candidates rejected in favor of a higher-ranked item in this run. */
+  duplicatesFolded: number;
 }
 
 /** Implemented in `./scout.ts`. Safe to run twice: the second run updates, never duplicates. */

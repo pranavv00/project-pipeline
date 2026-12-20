@@ -7,3 +7,4 @@ export * from "./artifacts";
 export * from "./videos";
 export * from "./alerts";
 export * from "./agent-runs";
+export * from "./candidates";

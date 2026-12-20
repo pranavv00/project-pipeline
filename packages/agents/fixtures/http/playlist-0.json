@@ -1,0 +1,37 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "pageInfo": {
+    "totalResults": 4,
+    "resultsPerPage": 50
+  },
+  "items": [
+    {
+      "kind": "youtube#playlistItem",
+      "id": "playfixture0000",
+      "contentDetails": {
+        "videoId": "fixture0000"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "id": "playfixture0001",
+      "contentDetails": {
+        "videoId": "fixture0001"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "id": "playfixture0002",
+      "contentDetails": {
+        "videoId": "fixture0002"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "id": "playfixture0003",
+      "contentDetails": {
+        "videoId": "fixture0003"
+      }
+    }
+  ]
+}

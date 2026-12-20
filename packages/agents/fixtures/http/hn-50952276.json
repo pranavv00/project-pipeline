@@ -1,0 +1,20 @@
+{
+  "by": "ModelForge",
+  "descendants": 8,
+  "id": 50952276,
+  "kids": [
+    50980314,
+    50980691,
+    50981039,
+    50980604,
+    50980333,
+    50980784,
+    50980677,
+    50980622
+  ],
+  "score": 160,
+  "time": 1797605484,
+  "title": "Mistral 5 Architecture Notes",
+  "type": "story",
+  "url": "https://sebastianraschka.com/blog/2026/mistral-5-architecture-notes.html"
+}

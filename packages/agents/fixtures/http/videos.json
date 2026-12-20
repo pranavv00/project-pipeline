@@ -1,0 +1,199 @@
+{
+  "kind": "youtube#videoListResponse",
+  "pageInfo": {
+    "totalResults": 10,
+    "resultsPerPage": 50
+  },
+  "items": [
+    {
+      "kind": "youtube#video",
+      "id": "fixture0000",
+      "snippet": {
+        "publishedAt": "2026-12-20T08:00:00Z",
+        "title": "India launches a satellite internet network",
+        "description": "",
+        "channelId": "UCfixtureTechDaily0000001",
+        "channelTitle": "Fixture Tech Daily"
+      },
+      "statistics": {
+        "viewCount": "970000",
+        "likeCount": "27714",
+        "commentCount": "6830"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0001",
+      "snippet": {
+        "publishedAt": "2026-12-19T08:00:00Z",
+        "title": "Phone makers extend security updates",
+        "description": "",
+        "channelId": "UCfixtureTechDaily0000001",
+        "channelTitle": "Fixture Tech Daily"
+      },
+      "statistics": {
+        "viewCount": "11000",
+        "likeCount": "314",
+        "commentCount": "77"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0002",
+      "snippet": {
+        "publishedAt": "2026-12-18T08:00:00Z",
+        "title": "New laptop chips cut power use",
+        "description": "",
+        "channelId": "UCfixtureTechDaily0000001",
+        "channelTitle": "Fixture Tech Daily"
+      },
+      "statistics": {
+        "viewCount": "12000",
+        "likeCount": "342",
+        "commentCount": "84"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0003",
+      "snippet": {
+        "publishedAt": "2026-12-17T08:00:00Z",
+        "title": "USB charging standards explained",
+        "description": "",
+        "channelId": "UCfixtureTechDaily0000001",
+        "channelTitle": "Fixture Tech Daily"
+      },
+      "statistics": {
+        "viewCount": "13000",
+        "likeCount": "371",
+        "commentCount": "91"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0004",
+      "snippet": {
+        "publishedAt": "2026-12-20T08:00:00Z",
+        "title": "Python releases a faster compiler",
+        "description": "",
+        "channelId": "UCfixtureDevWeekly0000002",
+        "channelTitle": "Fixture Dev Weekly"
+      },
+      "statistics": {
+        "viewCount": "10000",
+        "likeCount": "285",
+        "commentCount": "70"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0005",
+      "snippet": {
+        "publishedAt": "2026-12-19T08:00:00Z",
+        "title": "Rust gets a new package manager",
+        "description": "",
+        "channelId": "UCfixtureDevWeekly0000002",
+        "channelTitle": "Fixture Dev Weekly"
+      },
+      "statistics": {
+        "viewCount": "11000",
+        "likeCount": "314",
+        "commentCount": "77"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0006",
+      "snippet": {
+        "publishedAt": "2026-12-18T08:00:00Z",
+        "title": "Local AI runs on budget phones",
+        "description": "",
+        "channelId": "UCfixtureAIExplained00003",
+        "channelTitle": "Fixture AI Explained"
+      },
+      "statistics": {
+        "viewCount": "10000",
+        "likeCount": "285",
+        "commentCount": "70"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0007",
+      "snippet": {
+        "publishedAt": "2026-12-17T08:00:00Z",
+        "title": "AI tools for election monitoring",
+        "description": "",
+        "channelId": "UCfixtureAIExplained00003",
+        "channelTitle": "Fixture AI Explained"
+      },
+      "statistics": {
+        "viewCount": "11000",
+        "likeCount": "314",
+        "commentCount": "77"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0008",
+      "snippet": {
+        "publishedAt": "2026-12-20T08:00:00Z",
+        "title": "Repairable tablets arrive in India",
+        "description": "",
+        "channelId": "UCfixtureGadgetDesk000004",
+        "channelTitle": "Fixture Gadget Desk"
+      },
+      "statistics": {
+        "viewCount": "10000",
+        "likeCount": "285",
+        "commentCount": "70"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0009",
+      "snippet": {
+        "publishedAt": "2026-12-19T08:00:00Z",
+        "title": "A guide to mechanical keyboards",
+        "description": "",
+        "channelId": "UCfixtureGadgetDesk000004",
+        "channelTitle": "Fixture Gadget Desk"
+      },
+      "statistics": {
+        "viewCount": "11000",
+        "likeCount": "314",
+        "commentCount": "77"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    }
+  ]
+}

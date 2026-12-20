@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+<channel>
+	<title>TechCrunch</title>
+	<atom:link href="https://techcrunch.com/feed/" rel="self" type="application/rss+xml" />
+	<link>https://techcrunch.com/</link>
+	<description>Startup and Technology News</description>
+	<lastBuildDate>Sun, 20 Dec 2026 19:11:42 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.1.5</generator>
+<image>
+	<url>https://techcrunch.com/wp-content/uploads/2015/02/cropped-cropped-favicon-gradient.png?w=32</url>
+	<title>TechCrunch</title>
+	<link>https://techcrunch.com/</link>
+	<width>32</width>
+	<height>32</height>
+</image>
+	<item>
+		<title>The underrated pleasures of an internet radio</title>
+		<link>https://techcrunch.com/2026/12/20/the-underrated-pleasures-of-an-internet-radio/</link>
+		<dc:creator><![CDATA[Lucas Ropek]]></dc:creator>
+		<pubDate>Sun, 20 Dec 2026 18:34:00 +0000</pubDate>
+				<category><![CDATA[TC]]></category>
+		<category><![CDATA[Hardware]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3196608</guid>
+					<description><![CDATA[For anyone suffering digital burnout, an internet radio offers a screenless way to listen to thousands of stations worldwide]]></description>
+			</item>
+		<item>
+		<title>Timothée Chalamet closes SNL with a plea for AI guardrails</title>
+		<link>https://techcrunch.com/2026/12/20/timothee-chalamet-closes-snl-with-a-plea-for-ai-guardrails/</link>
+		<dc:creator><![CDATA[Anthony Ha]]></dc:creator>
+		<pubDate>Sun, 20 Dec 2026 17:26:34 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[Media & Entertainment]]></category>
+		<category><![CDATA[ai safety]]></category>
+		<category><![CDATA[Saturday night live]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3201781</guid>
+					<description><![CDATA[Timothée Chalamet ended his fourth stint hosting “Saturday NIght Live” with an F-bomb and a plea to the AI industry.]]></description>
+			</item>
+		<item>
+		<title>TechCrunch Mobility: From a beer run to a driverless truck business</title>
+		<link>https://techcrunch.com/2026/12/20/techcrunch-mobility-from-a-beer-run-to-a-driverless-truck-business/</link>
+		<dc:creator><![CDATA[Kirsten Korosec]]></dc:creator>
+		<pubDate>Sun, 20 Dec 2026 17:05:00 +0000</pubDate>
+				<category><![CDATA[Transportation]]></category>
+		<category><![CDATA[techcrunch mobility]]></category>
+		<category><![CDATA[kodiak ai]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3201352</guid>
+					<description><![CDATA[Welcome back to TechCrunch Mobility, your hub for the future of transportation and, now more than ever, the role AI is playing in it. ]]></description>
+			</item>
+		<item>
+		<title>a16z&#8217;s Martin Casado has been so successful in AI, he&#8217;s building his own Westworld</title>
+		<link>https://techcrunch.com/2026/12/20/a16zs-martin-casado-has-been-so-successful-in-ai-hes-building-his-own-westworld/</link>
+		<dc:creator><![CDATA[Julie Bort]]></dc:creator>
+		<pubDate>Sun, 20 Dec 2026 16:10:00 +0000</pubDate>
+				<category><![CDATA[TC]]></category>
+		<category><![CDATA[Venture]]></category>
+		<category><![CDATA[AI]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3201327</guid>
+					<description><![CDATA[Martin Casado has gone so all-in on AI that he's building a persistent world inspired by Westworld, and he's turned his house over to Grokbot and letting it build a "Weird Science" home.]]></description>
+			</item>
+		<item>
+		<title>Kathy Hochul’s veto looks like good news for NYC surveillance pricing ban</title>
+		<link>https://techcrunch.com/2026/12/19/kathy-hochuls-veto-looks-like-good-news-for-nyc-surveillance-pricing-ban/</link>
+		<dc:creator><![CDATA[Anthony Ha]]></dc:creator>
+		<pubDate>Sat, 19 Dec 2026 21:26:42 +0000</pubDate>
+				<category><![CDATA[Government & Policy]]></category>
+		<category><![CDATA[kathy hochul]]></category>
+		<category><![CDATA[new york city]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3201753</guid>
+					<description><![CDATA[NYC passed a separate ban on December 12.]]></description>
+			</item>
+		<item>
+		<title>FAA whistleblower says AI rollout is leaving air traffic controllers ‘confused and frustrated’</title>
+		<link>https://techcrunch.com/2026/12/19/faa-whistleblower-says-ai-rollout-is-leaving-air-traffic-controllers-confused-and-frustrated/</link>
+		<dc:creator><![CDATA[Anthony Ha]]></dc:creator>
+		<pubDate>Sat, 19 Dec 2026 20:43:28 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[Government & Policy]]></category>
+		<category><![CDATA[FAA]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3201744</guid>
+					<description><![CDATA[An air traffic controller with the Federal Aviation Administration said the “hasty integration” of an AI tool called the SMART system has left his colleagues “confused and frustrated.”]]></description>
+			</item>
+		<item>
+		<title>Is Anthropic restricting AI research for safety — or to ‘kneecap’ its competitors?</title>
+		<link>https://techcrunch.com/2026/12/19/is-anthropic-restricting-ai-research-for-safety-or-to-kneecap-its-competitors/</link>
+		<dc:creator><![CDATA[Anthony Ha]]></dc:creator>
+		<pubDate>Sat, 19 Dec 2026 20:05:57 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[Government & Policy]]></category>
+		<category><![CDATA[Anthropic]]></category>
+		<category><![CDATA[Claude]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3201736</guid>
+					<description><![CDATA[Anthropic said, "We expect this approach to be unpopular."]]></description>
+			</item>
+		<item>
+		<title>The Xteink X4 Classic is a great mini-reader, but it&#8217;s not really distraction-free</title>
+		<link>https://techcrunch.com/2026/12/19/the-xteink-x4-classic-is-a-great-mini-reader-but-its-not-really-distraction-free/</link>
+		<dc:creator><![CDATA[Ram Iyer]]></dc:creator>
+		<pubDate>Sat, 19 Dec 2026 18:00:00 +0000</pubDate>
+				<category><![CDATA[Hardware]]></category>
+		<category><![CDATA[Gadgets]]></category>
+		<category><![CDATA[ebooks]]></category>
+		<category><![CDATA[ereader]]></category>
+		<category><![CDATA[Reviews]]></category>
+		<category><![CDATA[product reviews]]></category>
+		<category><![CDATA[xteink]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3199470</guid>
+					<description><![CDATA[For the $59 it's selling for right now, the X4 Classic packs quite the punch, but beware the allure of its app store.]]></description>
+			</item>
+		<item>
+		<title>The best gadgets to make traveling easier this holiday season</title>
+		<link>https://techcrunch.com/2026/12/19/the-best-gadgets-to-make-traveling-easier-this-holiday-season/</link>
+		<dc:creator><![CDATA[Aisha Malik]]></dc:creator>
+		<pubDate>Sat, 19 Dec 2026 17:23:18 +0000</pubDate>
+				<category><![CDATA[Gadgets]]></category>
+		<category><![CDATA[Hardware]]></category>
+		<category><![CDATA[Traveling]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3201220</guid>
+					<description><![CDATA[Traveling can be stressful and exhausting, especially long-haul flights or roadtrips, but having the right gadgets and accessories can make any journey more comfortable and convenient.  ]]></description>
+			</item>
+		<item>
+		<title>Cybersecurity leaders are not alright</title>
+		<link>https://techcrunch.com/2026/12/18/cybersecurity-leaders-are-not-alright/</link>
+		<dc:creator><![CDATA[Zack Whittaker]]></dc:creator>
+		<pubDate>Sat, 19 Dec 2026 02:45:00 +0000</pubDate>
+				<category><![CDATA[Security]]></category>
+		<category><![CDATA[cybersecurity]]></category>
+		<category><![CDATA[data breaches]]></category>
+		<category><![CDATA[national security]]></category>
+		<guid isPermaLink="false">https://techcrunch.com/?p=3199956</guid>
+					<description><![CDATA[A massive uptick in AI-driven cyberattacks has CISOs on notice, alarmed, and freaked out about their ability to defend against cybercriminal and government attackers. Some believe the worst is yet to come.]]></description>
+			</item>
+	</channel>
+</rss>

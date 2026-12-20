@@ -1,0 +1,23 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "pageInfo": {
+    "totalResults": 2,
+    "resultsPerPage": 50
+  },
+  "items": [
+    {
+      "kind": "youtube#playlistItem",
+      "id": "playfixture0006",
+      "contentDetails": {
+        "videoId": "fixture0006"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "id": "playfixture0007",
+      "contentDetails": {
+        "videoId": "fixture0007"
+      }
+    }
+  ]
+}

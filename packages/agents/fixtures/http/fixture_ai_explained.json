@@ -1,0 +1,19 @@
+{
+  "id": "17840000000000000",
+  "business_discovery": {
+    "id": "17840000000000002",
+    "username": "fixture_ai_explained",
+    "media": {
+      "data": [
+        {
+          "id": "17940000000000002",
+          "caption": "Smaller language models learn to read charts",
+          "permalink": "https://www.instagram.com/p/Fixture1/",
+          "timestamp": "2026-12-20T10:00:00+0000",
+          "like_count": 390,
+          "comments_count": 14
+        }
+      ]
+    }
+  }
+}
