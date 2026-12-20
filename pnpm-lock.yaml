@@ -301,6 +301,15 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
 
+  packages/media:
+    dependencies:
+      '@studio/core':
+        specifier: workspace:*
+        version: link:../core
+      '@studio/storage':
+        specifier: workspace:*
+        version: link:../storage
+
   packages/storage:
     dependencies:
       '@aws-sdk/client-s3':
