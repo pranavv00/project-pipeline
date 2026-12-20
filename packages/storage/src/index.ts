@@ -1,6 +1,6 @@
-import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rm, stat, writeFile, copyFile } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { constants, createReadStream, createWriteStream } from "node:fs";
+import { lstat, mkdir, open, rm } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
@@ -50,11 +50,22 @@ export function assertSafeKey(key: string): void {
   const safe =
     key.length > 0 &&
     key.length <= 512 &&
-    !key.startsWith("/") &&
     !key.includes("\\") &&
-    !key.includes("\0") &&
+    !/\p{Cc}/u.test(key) &&
+    // Keys are raw names. Reject encoded path syntax, including nested escapes.
+    !/%(?:25|2e|2f|5c|3a|[01][a-f\d]|7f|[89][a-f\d])/i.test(key) &&
+    !/(?:^|\/)[a-z]:/i.test(key) &&
     key.split("/").every((part) => part.length > 0 && part !== "." && part !== "..");
   if (!safe) throw new Error(`unsafe object key: ${JSON.stringify(key)}`);
+}
+
+// lstat also exposes dangling links, which would otherwise create an outside file on write.
+async function rejectLink(path: string) {
+  try {
+    if ((await lstat(path)).isSymbolicLink()) throw new Error("unsafe object key: symbolic link");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
 }
 
 export class DiskStore implements ObjectStore {
@@ -65,40 +76,75 @@ export class DiskStore implements ObjectStore {
     this.root = resolve(root);
   }
 
-  private path(key: string): string {
+  private async path(key: string, createParents = false): Promise<string> {
     assertSafeKey(key);
-    const path = join(this.root, ...key.split("/"));
-    // Belt and braces after assertSafeKey: the resolved path must sit inside the root.
-    if (!path.startsWith(this.root + sep))
-      throw new Error(`unsafe object key: ${JSON.stringify(key)}`);
+    let path = this.root;
+    // Only the configured parent of the store is trusted. Recursive mkdir
+    // below the root could create directories through an unchecked link.
+    if (createParents) await mkdir(dirname(path), { recursive: true });
+    for (const part of key.split("/")) {
+      if (createParents) {
+        try {
+          await mkdir(path);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+        }
+      }
+      await rejectLink(path);
+      path = join(path, part);
+    }
+    await rejectLink(path);
     return path;
   }
 
+  private async openObject(key: string, write = false) {
+    const path = await this.path(key, write);
+    const flags = write
+      ? constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC
+      : constants.O_RDONLY;
+    // Enforce the leaf check again atomically when opening the file.
+    return open(path, flags | constants.O_NOFOLLOW);
+  }
+
   async put(key: string, body: Uint8Array): Promise<void> {
-    const path = this.path(key);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, body);
+    const file = await this.openObject(key, true);
+    try {
+      await file.writeFile(body);
+    } finally {
+      await file.close();
+    }
   }
 
   async putFile(key: string, filePath: string): Promise<void> {
-    const path = this.path(key);
-    await mkdir(dirname(path), { recursive: true });
-    await copyFile(filePath, path);
+    assertSafeKey(key);
+    const source = await open(filePath, constants.O_RDONLY);
+    try {
+      const target = await this.openObject(key, true);
+      await pipeline(source.createReadStream(), target.createWriteStream());
+    } finally {
+      await source.close();
+    }
   }
 
-  // async, so a bad key rejects the promise like every other method does.
   async get(key: string): Promise<Buffer> {
-    return readFile(this.path(key));
+    const file = await this.openObject(key);
+    try {
+      return await file.readFile();
+    } finally {
+      await file.close();
+    }
   }
 
   async getToFile(key: string, filePath: string): Promise<void> {
+    const path = await this.path(key);
     await mkdir(dirname(filePath), { recursive: true });
-    await copyFile(this.path(key), filePath);
+    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    await pipeline(file.createReadStream(), createWriteStream(filePath));
   }
 
   async head(key: string): Promise<{ sizeBytes: number } | undefined> {
     try {
-      const info = await stat(this.path(key));
+      const info = await lstat(await this.path(key));
       return info.isFile() ? { sizeBytes: info.size } : undefined;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -106,13 +152,12 @@ export class DiskStore implements ObjectStore {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- async so a bad key rejects
   async signedUrl(key: string): Promise<string> {
-    return pathToFileURL(this.path(key)).href;
+    return pathToFileURL(await this.path(key)).href;
   }
 
   async delete(key: string): Promise<void> {
-    await rm(this.path(key), { force: true });
+    await rm(await this.path(key), { force: true });
   }
 }
 
@@ -168,14 +213,19 @@ export class S3Store implements ObjectStore {
 
   private async upload(
     key: string,
-    body: Uint8Array | Readable,
+    body: Uint8Array | string,
     options?: PutOptions,
   ): Promise<void> {
     assertSafeKey(key);
     await this.ensureBucket();
     await new Upload({
       client: this.client,
-      params: { Bucket: this.bucket, Key: key, Body: body, ContentType: options?.contentType },
+      params: {
+        Bucket: this.bucket,
+        Key: key,
+        Body: typeof body === "string" ? createReadStream(body) : body,
+        ContentType: options?.contentType,
+      },
     }).done();
   }
 
@@ -184,7 +234,7 @@ export class S3Store implements ObjectStore {
   }
 
   putFile(key: string, filePath: string, options?: PutOptions): Promise<void> {
-    return this.upload(key, createReadStream(filePath), options);
+    return this.upload(key, filePath, options);
   }
 
   async get(key: string): Promise<Buffer> {

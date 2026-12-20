@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -113,4 +113,57 @@ describe("assertSafeKey", () => {
       expect(() => assertSafeKey(key)).not.toThrow();
     }
   });
+});
+
+it.each([
+  "/absolute",
+  "..",
+  "ok\0bad",
+  "k".repeat(513),
+  "nested/D:drive",
+  "%252e%252e/a",
+  "a%5Cb",
+  "a\tb",
+  "a\u007fb",
+])("rejects unsafe key %# before any filesystem or SDK call", (key) =>
+  expect(() => assertSafeKey(key)).toThrow(/unsafe object key/),
+);
+
+it.each(["leaf", "directory", "root"])(
+  "blocks a symlink at the %s on every disk operation",
+  async (where) => {
+    const root = join(workDir, where);
+    const store = new DiskStore(root);
+    const outside = join(workDir, where + ".txt");
+    await writeFile(outside, "untouched");
+    if (where !== "root") await store.put("safe", Buffer.from("ok"));
+    const link = where === "root" ? root : join(root, "link");
+    await symlink(where === "leaf" ? outside : workDir, link);
+    const prefix = where === "root" ? "" : "link/";
+    const key = where === "leaf" ? "link" : prefix + where + ".txt";
+    await expect(store.put(key, Buffer.from("bad"))).rejects.toThrow(/symbolic link/);
+    await expect(store.putFile(key, outside)).rejects.toThrow(/symbolic link/);
+    await expect(store.get(key)).rejects.toThrow(/symbolic link/);
+    await expect(store.getToFile(key, join(workDir, "copy"))).rejects.toThrow(/symbolic link/);
+    await expect(store.head(key)).rejects.toThrow(/symbolic link/);
+    await expect(store.signedUrl(key)).rejects.toThrow(/symbolic link/);
+    await expect(store.delete(key)).rejects.toThrow(/symbolic link/);
+    if (where !== "leaf") {
+      await expect(store.put(prefix + "nested-escape/new", Buffer.from("bad"))).rejects.toThrow();
+      await expect(readFile(join(workDir, "nested-escape"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    }
+    expect(await readFile(outside, "utf8")).toBe("untouched");
+  },
+);
+
+it("does not create the target of a dangling object link", async () => {
+  const root = join(workDir, "dangling");
+  const store = new DiskStore(root);
+  const outside = join(workDir, "absent");
+  await store.put("safe", Buffer.from("ok"));
+  await symlink(outside, join(root, "link"));
+  await expect(store.put("link", Buffer.from("bad"))).rejects.toThrow(/symbolic link/);
+  await expect(readFile(outside)).rejects.toMatchObject({ code: "ENOENT" });
 });

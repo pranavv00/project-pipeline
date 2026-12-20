@@ -58,6 +58,10 @@ function ordinal(n: number, words: string, hi: boolean) {
 }
 
 const units: Record<string, [string, string]> = {
+  "lakh crore": ["lakh crore", "लाख करोड़"],
+  ghz: ["gigahertz", "गीगाहर्ट्ज़"],
+  mhz: ["megahertz", "मेगाहर्ट्ज़"],
+  hz: ["hertz", "हर्ट्ज़"],
   gb: ["gigabyte", "गीगाबाइट"],
   mb: ["megabyte", "मेगाबाइट"],
   tb: ["terabyte", "टेराबाइट"],
@@ -71,53 +75,136 @@ const units: Record<string, [string, string]> = {
   करोड़: ["करोड़", "करोड़"],
 };
 
-function readValue(raw: string, hi: boolean, year: boolean) {
-  const [whole, decimal] = raw.replaceAll(",", "").split(".");
+function spellDigits(raw: string, hi: boolean) {
+  return [...raw].map((d) => cardinal(Number(d), hi)).join(" ");
+}
+
+function readValue(raw: string, hi: boolean, bare = false) {
+  const [whole = "", decimal] = raw.replaceAll(",", "").split(".");
   const n = Number(whole);
-  if (decimal) {
-    const digits = [...decimal].map((d) => cardinal(Number(d), hi));
-    return [cardinal(n, hi), hi ? "दशमलव" : "point", ...digits].join(" ");
-  }
-  if (year && !hi && ((n >= 1100 && n < 2000) || (n >= 2010 && n < 2100))) {
+  // Keep identifiers and unsafe integers lossless, including leading zeroes.
+  const identifier = bare && /^(?:0\d+|\d{10,})$/.test(raw);
+  const words = identifier || !Number.isSafeInteger(n) ? spellDigits(whole, hi) : cardinal(n, hi);
+  if (decimal) return [words, hi ? "दशमलव" : "point", spellDigits(decimal, hi)].join(" ");
+  if (bare && /^\d{4}$/.test(raw) && !hi && ((n >= 1100 && n < 2000) || (n >= 2010 && n < 2100))) {
     const tail = n % 100;
     const end = tail ? (tail < 10 ? "oh " : "") + cardinal(tail, false) : "hundred";
     return cardinal(Math.floor(n / 100), false) + " " + end;
   }
-  return cardinal(n, hi);
+  return words;
 }
 
-/** Expand a matched numeric expression, retaining explicitly written Western scales. */
-export function expandNumber(groups: Record<string, string>, language: Language): string {
-  // Hinglish tech scripts use English quantities alongside Hindi grammar, including lakh and crore.
-  const hi = language === "hi";
-  const { currency, amount, upper, suffix, minutes, meridiem, sign } = groups;
-  const n = Number(amount);
-  if (minutes) {
-    const minute = Number(minutes);
-    const hour = cardinal(n, hi);
-    const clock = hi
-      ? hour + " बजकर " + cardinal(minute, true) + " मिनट"
-      : hour + (minute < 10 ? " oh " : " ") + cardinal(minute, false);
-    const exact = hi ? hour + " बजे" : hour + (meridiem ? "" : " o'clock");
-    return [minute ? clock : exact, meridiem?.toUpperCase()].filter(Boolean).join(" ");
+const months = [
+  "January February March April May June July August September October November December",
+  "जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर",
+].map((row) => row.split(" "));
+
+function readDate(date: string, hi: boolean) {
+  const [year, month, day] = date.split("-");
+  const name = months[hi ? 1 : 0]![Number(month) - 1];
+  const dayWords = cardinal(Number(day), hi);
+  const dateWords = hi ? dayWords : ordinal(Number(day), dayWords, false);
+  return [dateWords, name, readValue(year!, hi, true)].join(" ");
+}
+
+type Groups = Record<string, string | undefined>;
+
+function readClock({ hour, minutes, seconds, meridiem }: Groups, hi: boolean) {
+  const start = cardinal(Number(hour), hi);
+  const minute = Number(minutes);
+  let clock: string;
+  if (hi) {
+    clock = minute || seconds ? start + " बजकर " + cardinal(minute, true) + " मिनट" : start + " बजे";
+    if (seconds) clock += " " + cardinal(Number(seconds), true) + " सेकंड";
+  } else if (seconds) {
+    const pair = (value: number) => (value < 10 ? "oh " : "") + cardinal(value, false);
+    clock = [start, pair(minute), pair(Number(seconds))].join(" ");
+  } else {
+    clock =
+      start +
+      (minute
+        ? (minute < 10 ? " oh " : " ") + cardinal(minute, false)
+        : meridiem
+          ? ""
+          : " o'clock");
   }
-  const unit = suffix?.toLowerCase();
-  const year = !currency && !suffix && !amount!.includes(",");
-  let words = readValue(amount!, hi, year);
-  if (upper) words += (hi ? " से " : " to ") + readValue(upper, hi, year && !upper.includes(","));
-  if (sign) words = (hi ? "ऋण " : "minus ") + words;
-  const plural = n !== 1 || !!upper;
-  if (unit && /^(st|nd|rd|th)$/.test(unit)) return ordinal(n, words, hi);
+  return [clock, meridiem?.toUpperCase()].filter(Boolean).join(" ");
+}
+
+function readFraction(top: string, bottom: string, hi: boolean) {
+  const numerator = readValue(top, hi);
+  const denominator = readValue(bottom, hi);
+  if (hi) {
+    if (bottom === "2" && top === "1") return "आधा";
+    if (bottom === "4" && top === "1") return "एक चौथाई";
+    if (bottom === "4" && top === "3") return "तीन चौथाई";
+    return numerator + " बटा " + denominator;
+  }
+  const n = Number(bottom);
+  if (n < 2 || !Number.isSafeInteger(n)) return numerator + " over " + denominator;
+  if (n === 2) return numerator + (top === "1" ? " half" : " halves");
+  const name = n === 4 ? "quarter" : ordinal(n, denominator, false);
+  return numerator + " " + name + (top === "1" ? "" : "s");
+}
+
+function currencyName(symbol: string, hi: boolean, plural: boolean) {
+  if (symbol === "$") return hi ? " डॉलर" : plural ? " dollars" : " dollar";
+  return hi ? (plural ? " रुपये" : " रुपया") : plural ? " rupees" : " rupee";
+}
+
+function hindiOrdinal(n: number, words: string, suffix: string) {
+  const base = ordinal(n, words, true);
+  if (/ी$/.test(suffix) || suffix === "वीं") return base.replace(/ा$/, "ी").replace(/वाँ$/, "वीं");
+  if (/े$/.test(suffix) || suffix === "वें") return base.replace(/ा$/, "े").replace(/वाँ$/, "वें");
+  return base;
+}
+
+/** Expand one numeric expression while preserving explicit scales and currency boundaries. */
+export function expandNumber(groups: Groups, language: Language): string {
+  // Hinglish scripts use English quantities alongside Hindi grammar.
+  const hi = language === "hi";
+  const { date, version, phone, currency, upperCurrency, upper, suffix, denominator, numerator } =
+    groups;
+  if (date) return readDate(date, hi);
+  if (groups.identifier) return spellDigits(groups.identifier, hi);
+  if (phone)
+    return (
+      (phone.startsWith("+") ? (hi ? "प्लस " : "plus ") : "") +
+      spellDigits(phone.replace(/\D/g, ""), hi)
+    );
+  if (version)
+    return version
+      .split(".")
+      .map((part) => (/^0\d/.test(part) ? spellDigits(part, hi) : readValue(part, hi)))
+      .join(hi ? " दशमलव " : " point ");
+  if (groups.hour) return readClock(groups, hi);
+
+  const amount = groups.amount!;
+  const unit = suffix?.toLowerCase().replace(/\s+/g, " ");
+  const bare = !currency && !upperCurrency && !unit && !denominator;
+  const minus = hi ? "ऋण " : "minus ";
+  let words = readValue(amount, hi, bare);
+  if (denominator) {
+    const fraction = readFraction(numerator ?? amount, denominator, hi);
+    words = numerator ? words + (hi ? " और " : " and ") + fraction : fraction;
+  }
+  if (groups.sign || groups.innerSign) words = minus + words;
+  const mixed = currency && upperCurrency && (currency === "$") !== (upperCurrency === "$");
+  if (upper) {
+    if (mixed) words += currencyName(currency, hi, amount !== "1");
+    words += (hi ? " से " : " to ") + (groups.upperSign ? minus : "") + readValue(upper, hi, bare);
+  }
+  const plural = amount !== "1" || !!upper || !!denominator;
   if (unit && suffix) {
-    const names = units[unit];
-    const name = names ? names[hi ? 1 : 0] : suffix;
+    const n = Number(amount.replaceAll(",", ""));
+    if (/^(st|nd|rd|th)$/.test(unit)) return ordinal(n, words, hi);
+    if (/^(वाँ|वां|वीं|वें|[लरथ][ाीे])$/.test(unit))
+      return hindiOrdinal(n, readValue(amount, true), unit);
+    const name = units[unit]?.[hi ? 1 : 0] ?? suffix;
     const inflect = !hi && plural && /^(gb|mb|tb|km|kg|ms)$/.test(unit);
     words += " " + name + (inflect ? "s" : "");
   }
-  if (currency) {
-    const many = plural || !!unit;
-    if (currency === "$") words += hi ? " डॉलर" : many ? " dollars" : " dollar";
-    else words += hi ? (many ? " रुपये" : " रुपया") : many ? " rupees" : " rupee";
-  }
+  const symbol = upperCurrency ?? currency;
+  if (symbol) words += currencyName(symbol, hi, !!unit || (mixed ? upper !== "1" : plural));
   return words;
 }
