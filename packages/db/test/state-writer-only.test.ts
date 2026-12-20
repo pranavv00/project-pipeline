@@ -23,7 +23,10 @@ const ALLOWED = new Set([
   "packages/db/test/schema.test.ts",
 ]);
 
-const SKIP_DIRS = new Set(["node_modules", ".git", ".next", "dist", "out", ".studio", "coverage"]);
+// Hidden folders are never our source. Agent worktrees under .claude hold whole
+// copies of the repo, which would otherwise be reported as offenders.
+const SKIP_DIRS = new Set(["node_modules", "dist", "out", "coverage"]);
+const skipped = (name: string) => name.startsWith(".") || SKIP_DIRS.has(name);
 const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|mjs|cjs|sql)$/;
 
 const STATE_COLUMNS = "(?:state|held_from|hold_reason|rework_count)";
@@ -42,7 +45,7 @@ const FORBIDDEN: { name: string; pattern: RegExp }[] = [
 async function sourceFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(entry.name)) continue;
+    if (skipped(entry.name)) continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...(await sourceFiles(path)));
     else if (SOURCE_FILE.test(entry.name)) out.push(path);

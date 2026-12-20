@@ -14,3 +14,6 @@ coverage/
 .studio/
 
 .DS_Store
+
+# Agent worktrees made during the build.
+.claude/worktrees/

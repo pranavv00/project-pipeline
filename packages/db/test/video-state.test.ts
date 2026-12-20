@@ -100,20 +100,20 @@ describe("applyVideoEvent", () => {
     await applyVideoEvent(
       db,
       videoId,
-      { type: "escalated", reason: "reviewer_unavailable" },
-      { actor: "reviewer", detail: "The review agent timed out twice" },
+      { type: "escalated", reason: "reviewer_unsure" },
+      { actor: "reviewer", detail: "Two sources disagree on the launch date" },
     );
     expect(await getVideoPosition(db, videoId)).toEqual({
       state: "needs_human",
       heldFrom: "packaged",
-      holdReason: "reviewer_unavailable",
+      holdReason: "reviewer_unsure",
       reworkCount: 0,
     });
     const held = await db.query<{ state_detail: string }>(
       "SELECT state_detail FROM videos WHERE id = $1",
       [videoId],
     );
-    expect(held.rows[0]!.state_detail).toBe("The review agent timed out twice");
+    expect(held.rows[0]!.state_detail).toBe("Two sources disagree on the launch date");
 
     await applyVideoEvent(
       db,
@@ -127,6 +127,32 @@ describe("applyVideoEvent", () => {
       state_detail: string | null;
     }>("SELECT state, held_from, state_detail FROM videos WHERE id = $1", [videoId]);
     expect(released.rows[0]).toEqual({ state: "reviewed", held_from: null, state_detail: null });
+  });
+
+  it("will not approve a video whose review never ran", async () => {
+    const videoId = await createVideoAt(db, "packaged");
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "escalated", reason: "reviewer_unavailable" },
+      { actor: "reviewer", detail: "The review agent timed out twice" },
+    );
+    await expect(
+      applyVideoEvent(
+        db,
+        videoId,
+        { type: "human_released", to: "reviewed" },
+        { actor: "operator" },
+      ),
+    ).rejects.toBeInstanceOf(IllegalTransitionError);
+    // Running the review again is allowed.
+    const retried = await applyVideoEvent(
+      db,
+      videoId,
+      { type: "human_released", to: "packaged" },
+      { actor: "operator" },
+    );
+    expect(retried.position.state).toBe("packaged");
   });
 
   it(`counts send-backs and refuses the one after ${MAX_REWORKS}`, async () => {

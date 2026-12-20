@@ -9,6 +9,7 @@ export default tseslint.config(
       "**/.next/**",
       "**/out/**",
       "**/.studio/**",
+      "**/.claude/**",
       "**/coverage/**",
       "**/next-env.d.ts",
     ],
