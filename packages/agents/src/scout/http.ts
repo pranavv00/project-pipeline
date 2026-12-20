@@ -14,11 +14,16 @@ export function fetchHttp(timeoutMs = 8000): PostClient {
   async function request(url: string, headers?: Record<string, string>, body?: string) {
     const response = await fetch(url, {
       headers,
+      redirect: "error",
       method: body === undefined ? "GET" : "POST",
       body,
       signal: AbortSignal.timeout(timeoutMs),
     });
-    return { status: response.status, body: await response.text() };
+    return {
+      headers: Object.fromEntries(response.headers),
+      status: response.status,
+      body: await response.text(),
+    };
   }
   return {
     get: (url, options) => request(url, options?.headers),

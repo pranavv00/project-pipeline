@@ -1,0 +1,13 @@
+{
+  "kind": "customsearch#search",
+  "queries": {},
+  "searchInformation": {
+    "totalResults": "11"
+  },
+  "items": [
+    {
+      "link": "https://example.org/research/1",
+      "title": "Assistive reading tools on budget phones"
+    }
+  ]
+}
