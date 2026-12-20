@@ -1,4 +1,12 @@
-import { condition, defineSignal, proxyActivities, setHandler, sleep } from "@temporalio/workflow";
+import { launchVideos } from "../daily/orchestration";
+import {
+  condition,
+  defineSignal,
+  proxyActivities,
+  setHandler,
+  sleep,
+  workflowInfo,
+} from "@temporalio/workflow";
 import type { VideoId } from "@studio/core";
 import { publishVideo, checkAccountHealth } from "../publishing/orchestration";
 import type { TemporalActivities } from "./activities";
@@ -58,6 +66,16 @@ export function accountHealthWorkflow() {
 }
 
 /** Pick up reviewed arrivals and operator releases on the worker queue. */
-export function dispatchPublishingWorkflow() {
-  return activities.dispatchPublishing();
+export async function dispatchPublishingWorkflow() {
+  async function resumeVideos() {
+    const released = await activities.claimReleases();
+    await launchVideos(
+      {
+        launchVideo: activities.launchVideo,
+        stopVideo: (id, detail) => durable.stopVideo(id, detail, workflowInfo().runId),
+      },
+      released,
+    );
+  }
+  await Promise.all([activities.dispatchPublishing(), resumeVideos()]);
 }

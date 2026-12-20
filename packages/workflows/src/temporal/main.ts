@@ -1,3 +1,4 @@
+import { syncResearchSchedules } from "./client";
 import { Client, Connection } from "@temporalio/client";
 import { syncPublishingSchedules } from "./publishing-client";
 import { NativeConnection } from "@temporalio/worker";
@@ -14,9 +15,9 @@ try {
     // https://typescript.temporal.io/api/classes/client.Connection#connect
     const schedules = await Connection.connect({ address: rt.config.temporal.address });
     try {
-      await syncPublishingSchedules(
-        new Client({ connection: schedules, namespace: rt.config.temporal.namespace }),
-      );
+      const client = new Client({ connection: schedules, namespace: rt.config.temporal.namespace });
+      await syncPublishingSchedules(client);
+      await syncResearchSchedules(client, rt.db);
     } finally {
       await schedules.close();
     }
