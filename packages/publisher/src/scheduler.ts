@@ -13,6 +13,7 @@ import {
   type Account,
 } from "@studio/db";
 import { approved, marker, type Context } from "./contracts";
+import { storedDigest } from "./digest";
 import { remaining } from "./budget";
 
 interface Slot {
@@ -93,7 +94,13 @@ async function shift(tx: Db, p: Publication, slot: Slot, reason: string, at: Dat
 }
 
 /** Schedule both destinations atomically, preserving the first dispatch keys on replay. */
-export function schedule(c: Context, id: VideoId) {
+export async function schedule(c: Context, id: VideoId) {
+  const reviewed = await approved(c.db, id);
+  if (!reviewed) throw new Error("Current review required");
+  const digests = new Map<string, string>();
+  for (const { storageKey } of Object.values(reviewed.media)) {
+    if (!digests.has(storageKey)) digests.set(storageKey, await storedDigest(c.store, storageKey));
+  }
   return queueTransaction(c.db, async (tx) => {
     await tx.query(
       `SELECT id
@@ -104,7 +111,12 @@ export function schedule(c: Context, id: VideoId) {
     );
     const video = await getVideo(tx, id);
     const pkg = await approved(tx, id);
-    if (!video || !pkg || !["reviewed", "scheduled"].includes(video.state))
+    if (
+      !video ||
+      !pkg ||
+      pkg.id !== reviewed.id ||
+      !["reviewed", "scheduled"].includes(video.state)
+    )
       throw new Error("Current review required");
     const at = c.clock.now();
     for (const platform of ["youtube", "instagram"] as const) {
@@ -117,13 +129,27 @@ export function schedule(c: Context, id: VideoId) {
       const existing = await publication(tx, key);
       if (existing && existing.mode !== c.mode) throw new Error("Publication mode mismatch");
       if (existing && existing.status !== "cancelled") continue;
+      const digest = digests.get(pkg.media[platform].storageKey)!;
+      await tx.query(
+        "INSERT INTO media_owners(digest,brand_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+        [digest, video.brandId],
+      );
+      if (
+        !(
+          await tx.query("SELECT 1 FROM media_owners WHERE digest=$1 AND brand_id=$2", [
+            digest,
+            video.brandId,
+          ])
+        ).rows.length
+      )
+        throw new Error("Media already reserved by another brand");
       const slot = await choose(c, tx, a, at, video.priority);
       await tx.query(
         `INSERT INTO publications (video_id, account_id, platform, idempotency_key, slot_at, weekday,
-           slot_reason, style_version, mode, package_id, render_id, project, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)
+           slot_reason, style_version, mode, package_id, render_id, project, created_at, updated_at,media_digest)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13,$14)
          ON CONFLICT (video_id, platform) DO UPDATE
-         SET status = 'scheduled', slot_at = excluded.slot_at, weekday = excluded.weekday,
+         SET media_digest=excluded.media_digest,status = 'scheduled', slot_at = excluded.slot_at, weekday = excluded.weekday,
            slot_reason = excluded.slot_reason, style_version = excluded.style_version, package_id = excluded.package_id,
            render_id = excluded.render_id, updated_at = excluded.updated_at, status_reason = NULL, check_at = NULL
          WHERE publications.status = 'cancelled'`,
@@ -141,6 +167,7 @@ export function schedule(c: Context, id: VideoId) {
           pkg.data.renders[platform].id,
           c.project,
           at,
+          digest,
         ],
       );
     }
@@ -166,7 +193,9 @@ export function move(c: Context, key: string, exact?: Date, attempt?: number) {
     if (
       !p ||
       p.mode !== c.mode ||
-      (await getVideo(tx, p.video_id))?.state !== "scheduled" ||
+      !["scheduled", "published", "measured"].includes(
+        (await getVideo(tx, p.video_id))?.state ?? "",
+      ) ||
       (attempt === undefined
         ? !(
             p.status === "scheduled" ||

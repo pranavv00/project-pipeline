@@ -6,7 +6,6 @@ import {
 import type { VideoId } from "@studio/core";
 import {
   publishingWorkflowId,
-  START_ONCE,
   STUDIO_QUEUE,
   HEALTH_SCHEDULE_ID,
   LEARNING_SCHEDULE_ID,
@@ -15,15 +14,16 @@ import {
 import type { publishingWorkflow } from "./publishing-workflows";
 
 // https://typescript.temporal.io/api/interfaces/client.WorkflowOptions
-/** Join an open video or read its closed execution without repeating a delivery. */
-export async function startPublishing(client: Client, id: VideoId) {
+/** Join open runs, retry failures, and reopen completed work only on a dispatcher request. */
+export async function startPublishing(client: Client, id: VideoId, resume = false) {
   const workflowId = publishingWorkflowId(id);
   try {
     return await client.workflow.start<typeof publishingWorkflow>("publishingWorkflow", {
       workflowId,
       taskQueue: STUDIO_QUEUE,
       args: [id],
-      ...START_ONCE,
+      workflowIdConflictPolicy: "USE_EXISTING",
+      workflowIdReusePolicy: resume ? "ALLOW_DUPLICATE" : "ALLOW_DUPLICATE_FAILED_ONLY",
     });
   } catch (error) {
     if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;

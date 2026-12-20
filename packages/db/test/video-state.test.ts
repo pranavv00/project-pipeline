@@ -430,6 +430,18 @@ describe("the review gate, checked against what is stored", () => {
       { actor: "operator" },
     );
     expect(approved.position.state).toBe("reviewed");
+    await expect(
+      applyVideoEvent(db, videoId, { type: "slot_assigned" }, { actor: "scheduler" }),
+    ).rejects.toThrow(/review/);
+    await saveReview(db, {
+      videoId,
+      attempt: 2,
+      packageArtifactId: artifact.id,
+      scores: PASSING_SCORES,
+      verdict: "pass",
+      reviewer: "operator",
+      summary: "Reviewed and approved",
+    });
     const scheduled = await applyVideoEvent(
       db,
       videoId,

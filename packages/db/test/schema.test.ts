@@ -130,7 +130,7 @@ describe("rules the schema enforces", () => {
         [DEMO_BRAND_ID, count],
       );
     await expect(insert(9)).rejects.toThrow(/check/i);
-    await insert(10);
+    await expect(insert(10)).rejects.toThrow(/evidence/i);
   });
 
   it("keeps needs_human and its hold fields in step", async () => {

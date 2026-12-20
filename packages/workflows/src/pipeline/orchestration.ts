@@ -39,7 +39,7 @@ export async function videoPipeline(
     });
     switch (state) {
       case "measured":
-        return { videoId, state };
+        return detail ? stop("publishing", detail) : { videoId, state };
       case "failed":
       case "needs_human": {
         const stage = stopStage(from, actor);
@@ -86,7 +86,9 @@ export async function videoPipeline(
       case "published": {
         const { now, next } = await acts.nextMeasurement(videoId);
         if (next && next.at > now && !(await wait(next.at, next.at - now, false)))
-          return stop("learning", "Waiting for " + next.checkpoint);
+          return detail
+            ? stop("publishing", detail)
+            : stop("learning", "Waiting for " + next.checkpoint);
         report("learning " + (next?.checkpoint ?? "settlement"));
         const statuses = await acts.measureStage(videoId);
         position = await acts.pipelinePosition(videoId);
@@ -94,7 +96,9 @@ export async function videoPipeline(
           position.state === "published" &&
           (!next || (await acts.nextMeasurement(videoId)).next?.at === next.at)
         )
-          return stop("learning", statuses.join(", ") || "Metrics unavailable");
+          return position.detail
+            ? stop("publishing", position.detail)
+            : stop("learning", statuses.join(", ") || "Metrics unavailable");
         continue;
       }
     }

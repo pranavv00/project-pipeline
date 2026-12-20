@@ -73,7 +73,7 @@ export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
   const rows = (
     await db.query<BoardRow>(
       `
- SELECT v.id,v.brand_id,v.topic,v.state,v.held_from,v.hold_reason,v.state_detail,v.updated_at,v.freshness_deadline,
+ SELECT v.id,v.brand_id,v.topic,v.state,v.held_from,v.hold_reason,coalesce(v.state_detail,(SELECT detail FROM delivery_holds WHERE video_id=v.id)) AS state_detail,v.updated_at,v.freshness_deadline,
  c.source,c.verdict_reason,c.velocity,c.outlier_score,g.activity,g.detail,g.updated_at AS progress_at,
  (SELECT max(id) FROM video_events WHERE video_id=v.id) AS revision,
  pkg.id AS package_id,v.review_on_file AND EXISTS(SELECT FROM reviews r WHERE r.video_id=v.id AND r.package_artifact_id=pkg.id) AS reviewed,

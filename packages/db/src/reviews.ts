@@ -1,4 +1,12 @@
-import { ArtifactId, ReviewScores, VideoId, minScore, type ReworkStage } from "@studio/core";
+import {
+  redact,
+  ArtifactId,
+  ReviewScores,
+  VideoId,
+  minScore,
+  PASS_SCORE,
+  type ReworkStage,
+} from "@studio/core";
 import type { Queryable } from "./client";
 
 /**
@@ -61,12 +69,12 @@ export async function saveReview(db: Queryable, review: NewReview): Promise<bool
       review.videoId,
       review.attempt,
       review.packageArtifactId,
-      JSON.stringify(scores),
+      JSON.stringify(redact(scores)),
       minScore(scores),
       review.verdict,
       review.sendBackTo ?? null,
-      review.summary,
-      review.reviewer,
+      redact(review.summary),
+      redact(review.reviewer),
       review.at ?? null,
     ],
   );
@@ -129,15 +137,25 @@ export async function hasReviewOfCurrentPackage(
   const { rows } = await db.query<{ found: boolean }>(
     `SELECT EXISTS (
        SELECT 1
-         FROM reviews r
+         FROM reviews r JOIN artifacts pkg ON pkg.id=r.package_artifact_id
         WHERE r.video_id = $1
-          AND ($2::boolean IS NOT TRUE OR r.verdict = 'pass')
+          AND NOT pkg.invalidated
+          AND r.attempt=(SELECT max(attempt) FROM reviews WHERE video_id=$1)
+          AND ($2::boolean IS NOT TRUE OR (r.verdict = 'pass' AND (r.min_score >= $3 OR r.reviewer='operator')))
+          AND NOT EXISTS (
+            SELECT 1 FROM jsonb_each(pkg.content->'renders') ref
+            WHERE (ref.value->>'id') IS DISTINCT FROM (
+              SELECT a.id::text FROM artifacts a
+              WHERE a.video_id=$1 AND a.kind='render' AND a.variant=ref.value->>'aspect'
+              ORDER BY a.version DESC LIMIT 1)
+              OR EXISTS (SELECT 1 FROM artifacts a WHERE a.id::text=ref.value->>'id' AND a.invalidated)
+          )
           AND r.package_artifact_id = (
                 SELECT a.id FROM artifacts a
                  WHERE a.video_id = $1 AND a.kind = 'package' AND a.variant = ''
                  ORDER BY a.version DESC LIMIT 1)
      ) AS found`,
-    [videoId, options.passing ?? false],
+    [videoId, options.passing ?? false, PASS_SCORE],
   );
   return rows[0]?.found ?? false;
 }

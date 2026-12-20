@@ -195,7 +195,7 @@ for (const reserved of [false, true]) {
 }
 
 // The state writer compares only the package ID at slot assignment.
-it.fails.each(["deleted", "superseded", "render"])(
+it.each(["deleted", "superseded", "render"])(
   "rejects direct slot assignment after %s evidence",
   async (reason) => {
     const id = await arrival(rt.db, clock, size);
@@ -212,7 +212,7 @@ it.fails.each(["deleted", "superseded", "render"])(
 );
 
 // Operator sign-off can currently turn unsure scores into a publishable pass.
-it.fails("keeps an unsure verdict closed even after operator approval", async () => {
+it("keeps an unsure verdict closed even after operator approval", async () => {
   const id = await rendered();
   rt.agents = createOfflineRunner({ db: rt.db, clock, script: { reviewer: [unsure] } });
   await runReview(rt, id, options);
@@ -221,18 +221,15 @@ it.fails("keeps an unsure verdict closed even after operator approval", async ()
 });
 
 // Updating a package in place preserves the ID used as review evidence.
-it.fails.each([false, true])(
-  "blocks an in-place title change with reserved=%s",
-  async (reserved) => {
-    const id = await arrival(rt.db, clock, size);
-    if (reserved) await rt.publisher.schedule(id);
-    await rt.db.query(
-      "UPDATE artifacts SET content=jsonb_set(content,'{title}',to_jsonb('Unreviewed'::text)) WHERE video_id=$1 AND kind='package'",
-      [id],
-    );
-    await blocked(id, reserved);
-  },
-);
+it.each([false, true])("blocks an in-place title change with reserved=%s", async (reserved) => {
+  const id = await arrival(rt.db, clock, size);
+  if (reserved) await rt.publisher.schedule(id);
+  await rt.db.query(
+    "UPDATE artifacts SET content=jsonb_set(content,'{title}',to_jsonb('Unreviewed'::text)) WHERE video_id=$1 AND kind='package'",
+    [id],
+  );
+  await blocked(id, reserved);
+});
 
 // The workflow marks the video published if the other platform succeeds.
 it.fails("holds the video itself when one destination loses authorization", async () => {
@@ -243,7 +240,7 @@ it.fails("holds the video itself when one destination loses authorization", asyn
 });
 
 // The scheduled release path skips the state writer's slot_assigned check.
-it.fails.each(["deleted", "superseded", "package", "render"])(
+it.each(["deleted", "superseded", "package", "render"])(
   "rejects a direct release to scheduled after %s evidence",
   async (reason) => {
     const id = await arrival(rt.db, clock, size);
@@ -258,7 +255,7 @@ it.fails.each(["deleted", "superseded", "package", "render"])(
 );
 
 // Ownership is enforced per video ID. A second video ID can reference the very same MP4.
-it.fails("prevents identical media reaching a second brand under another video ID", async () => {
+it("prevents identical media reaching a second brand under another video ID", async () => {
   const first = await arrival(rt.db, clock, size);
   const second = await arrival(rt.db, clock, size, 2);
   await rt.db.exec(`INSERT INTO brands(slug,name,language,profile)
@@ -274,7 +271,7 @@ it.fails("prevents identical media reaching a second brand under another video I
 });
 
 // A valid review summary bypasses the agent_runs redactor on its way to durable review records.
-it.fails("does not persist token-shaped reviewer prose outside the vault", async () => {
+it("does not persist token-shaped reviewer prose outside the vault", async () => {
   const id = await rendered();
   const token = "ya29.syntheticReviewerSecret123456789";
   rt.agents = createOfflineRunner({

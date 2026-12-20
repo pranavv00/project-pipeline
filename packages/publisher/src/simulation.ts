@@ -52,7 +52,14 @@ export async function fixture(dir: string) {
 }
 
 /** Produce a version-bound pass using the ordinary video event and review writers. */
-export async function arrival(db: Db, clock: Clock, size: number, day = 1, priority = 0) {
+export async function arrival(
+  db: Db,
+  clock: Clock,
+  size: number,
+  day = 1,
+  priority = 0,
+  dimensions = { width: 270, height: 480 },
+) {
   const options = { actor: "simulation", at: clock.now() };
   const { videoId } = await createVideo(
     db,
@@ -70,8 +77,7 @@ export async function arrival(db: Db, clock: Clock, size: number, day = 1, prior
     content: {
       aspect: "9:16",
       storageKey: "demo.mp4",
-      width: 270,
-      height: 480,
+      ...dimensions,
       fps: 30,
       durationMs: 4000,
       videoCodec: "h264",
@@ -129,13 +135,15 @@ export async function simulate(faults = false) {
       clock.set(new Date(start + day * DAY));
       if (faults) {
         if (day === 1) fake.youtube.script.push("timeout_made");
-        if (day === 2) fake.instagram.script.push("timeout_absent");
+        if (day === 2) fake.instagram.script.push("timeout_late");
         if (day === 3) fake.youtube.script.push("quota");
         if (day === 5) fake.instagram.script.push("auth");
-        if (day === 8)
+        if (day === 8) {
+          fake.instagram.finishDelayedUploads();
           await db.query(`UPDATE accounts
              SET status = 'active', status_reason = NULL
              WHERE platform = 'instagram'`);
+        }
         if (day === 10 || day === 11) await setPublishingPaused(db, day === 10, clock.now());
       }
       if (day < 14) {
@@ -166,7 +174,7 @@ export async function simulate(faults = false) {
         double += Math.max(0, n - 1);
         if (row?.status === "held" && row.status_reason)
           held[row.status_reason] = (held[row.status_reason] ?? 0) + 1;
-        else if (n === 0 || row?.status !== "confirmed") missed++;
+        if (n === 0 || row?.status !== "confirmed") missed++;
         if (row?.status === "confirmed") confirmed++;
       }
       return { expected: arrivals.length, made: posts.length, confirmed, missed, double, held };
