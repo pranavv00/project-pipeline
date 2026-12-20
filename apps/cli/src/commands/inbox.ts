@@ -10,6 +10,16 @@ export const inboxCommand: Command = {
     const lines: string[] = [];
     for (const video of await listVideos(rt.db, { states: ["needs_human"] })) {
       const { approve, targets } = await operatorActions(rt.db, video.id);
+      if (video.holdReason === "reviewer_unsure" && targets.includes("packaged")) {
+        lines.push(
+          `${video.id}  ${video.topic}  The reviewer was unsure. Approval is unavailable.`,
+          ...(video.stateDetail ? ["  " + video.stateDetail] : []),
+          `  Run the review again with pnpm studio release ${video.id} --to packaged && pnpm studio review --video ${video.id}`,
+          `  Send back with pnpm studio release ${video.id} --to <stage> (choose ${targets.filter((t) => t !== "packaged").join(", ")})`,
+          `  Reject with pnpm studio reject ${video.id} --reason "<reason>"`,
+        );
+        continue;
+      }
       lines.push(
         `${video.id}  ${video.topic}  ${video.heldFrom} / ${video.holdReason}  ${video.stateDetail ?? ""}`,
         [

@@ -4,6 +4,7 @@ import {
   type ActiveState,
   type AutonomyMode,
   type BrandId,
+  type HoldReason,
   type Platform,
   type PublishMode,
   type ReviewScores,
@@ -22,7 +23,7 @@ interface BoardRow {
   topic: string;
   state: VideoState;
   held_from: ActiveState | null;
-  hold_reason: string | null;
+  hold_reason: HoldReason | null;
   state_detail: string | null;
   updated_at: Date;
   freshness_deadline: Date | null;
@@ -96,7 +97,11 @@ export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
     posts: outcomes.filter((p) => p.video_id === row.id),
     reviews: reviews.filter((r) => r.video_id === row.id),
     targets: row.held_from
-      ? releaseTargets({ heldFrom: row.held_from, reviewOnFile: row.reviewed })
+      ? releaseTargets({
+          heldFrom: row.held_from,
+          holdReason: row.hold_reason,
+          reviewOnFile: row.reviewed,
+        })
       : [],
   }));
 }

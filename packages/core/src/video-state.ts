@@ -171,17 +171,18 @@ export function isTerminal(state: VideoState): boolean {
  * follows it.
  *
  * The topic gate is the operator's editorial call. The review gate opens only
- * when a review is on file, whatever the hold reason says. With no review the
+ * with a review on file. If the reviewer was unsure or no review exists, the
  * operator can run it again, send the video back or reject it, but an approval
  * click cannot stand in for a review.
  */
 export function releaseTargets(
-  held: Pick<HeldPosition, "heldFrom" | "reviewOnFile">,
+  held: Pick<HeldPosition, "heldFrom" | "reviewOnFile"> & { holdReason?: HoldReason | null },
 ): ActiveState[] {
   const { heldFrom } = held;
   const targets: ActiveState[] = ACTIVE_STATES.slice(0, ACTIVE_STATES.indexOf(heldFrom) + 1);
   if (heldFrom === "candidate") targets.push("approved");
-  if (heldFrom === "packaged" && held.reviewOnFile) targets.push("reviewed");
+  if (heldFrom === "packaged" && held.reviewOnFile && held.holdReason !== "reviewer_unsure")
+    targets.push("reviewed");
   return targets;
 }
 

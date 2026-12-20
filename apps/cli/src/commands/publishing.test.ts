@@ -57,7 +57,7 @@ it("lists exact actions, enforces the review gate and audits every operator tran
   const topic = await hold("candidate");
   const blocked = await hold("packaged", "reviewer_unavailable");
   const rejected = await hold("candidate");
-  const packaged = await hold("packaged", "reviewer_unsure", true);
+  const packaged = await hold("packaged", "review_exhausted", true);
   const inbox = await command("inbox");
   expect(inbox).toContain("approve " + topic);
   expect(inbox).toContain("Read the evidence");

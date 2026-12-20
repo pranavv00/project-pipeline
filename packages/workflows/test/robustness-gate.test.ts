@@ -150,10 +150,9 @@ it.each([
         ? "reviewer_unavailable"
         : "reviewer_unsure",
     });
-    if (reason !== "unsure")
-      await expect(decideVideo(rt.db, id, { type: "approve" }, clock.now())).rejects.toThrow(
-        /unavailable/,
-      );
+    await expect(decideVideo(rt.db, id, { type: "approve" }, clock.now())).rejects.toThrow(
+      outcome.hold === "reviewer_unsure" ? /reviewer was unsure/ : /unavailable/,
+    );
   }
   await blocked(id);
 });
@@ -211,12 +210,21 @@ it.each(["deleted", "superseded", "render"])(
   },
 );
 
-it("keeps an unsure verdict closed even after operator approval", async () => {
+it("requires a fresh review after an unsure verdict", async () => {
   const id = await rendered();
   rt.agents = createOfflineRunner({ db: rt.db, clock, script: { reviewer: [unsure] } });
   await runReview(rt, id, options);
-  await decideVideo(rt.db, id, { type: "approve" }, clock.now()).catch(() => undefined);
+  await expect(decideVideo(rt.db, id, { type: "approve" }, clock.now())).rejects.toThrow(
+    /reviewer was unsure/,
+  );
   await blocked(id);
+  await decideVideo(rt.db, id, { type: "release", to: "packaged" }, clock.now());
+  rt.agents = createOfflineRunner({
+    db: rt.db,
+    clock,
+    script: { reviewer: [{ output: recording }] },
+  });
+  expect(await runReview(rt, id, options)).toMatchObject({ state: "reviewed", attempt: 2 });
 });
 
 // Updating a package in place preserves the ID used as review evidence.

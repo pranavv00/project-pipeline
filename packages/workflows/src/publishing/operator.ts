@@ -1,6 +1,7 @@
 import {
   releaseTargets,
   type Platform,
+  type HoldReason,
   type PublishMode,
   type ActiveState,
   type VideoId,
@@ -30,8 +31,9 @@ export async function operatorActions(db: Queryable, id: VideoId) {
   const canReview =
     pos.reviewOnFile &&
     pos.holdReason !== "reviewer_unavailable" &&
+    pos.holdReason !== "reviewer_unsure" &&
     (await hasReviewOfCurrentPackage(db, id, {
-      passing: pos.holdReason === "reviewer_unsure" || pos.heldFrom === "scheduled",
+      passing: pos.heldFrom === "scheduled",
     }));
   const approve: ActiveState | null =
     pos.heldFrom === "candidate"
@@ -52,7 +54,10 @@ type Decision =
 export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
   return queueTransaction(db, async (tx) => {
     // saveArtifact takes the same lock. https://www.postgresql.org/docs/current/sql-select.html
-    await tx.query("SELECT id FROM videos WHERE id=$1 FOR UPDATE", [id]);
+    const { rows } = await tx.query<{ hold_reason: HoldReason | null }>(
+      "SELECT hold_reason FROM videos WHERE id=$1 FOR UPDATE",
+      [id],
+    );
     const actions = await operatorActions(tx, id);
     const options = { actor: "operator", at };
     if (decision.type === "reject") {
@@ -60,6 +65,13 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
       return applyVideoEvent(tx, id, { type: "rejected" }, { ...options, detail: decision.reason });
     }
     const to = decision.type === "approve" ? actions.approve : decision.to;
+    if (
+      rows[0]?.hold_reason === "reviewer_unsure" &&
+      (decision.type === "approve" || to === "reviewed")
+    )
+      throw new Error(
+        "Approval refused. The reviewer was unsure. Run the review again, send the video back, or reject it.",
+      );
     if (!to || !actions.targets.includes(to))
       throw new Error("Release unavailable. Check the current review and inbox targets.");
     if (to === "reviewed" && actions.approve === "reviewed") {

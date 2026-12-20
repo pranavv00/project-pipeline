@@ -200,8 +200,7 @@ export async function applyVideoEvent(
       current.state === "needs_human" &&
       current.holdReason === "reviewer_unsure" &&
       event.type === "human_released" &&
-      event.to === "reviewed" &&
-      !(await hasReviewOfCurrentPackage(tx, videoId, { passing: true }))
+      event.to === "reviewed"
     )
       throw new IllegalTransitionError(videoId, "A confident review is required");
     const result = transition(current, event);

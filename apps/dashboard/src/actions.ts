@@ -34,6 +34,7 @@ const STALE =
 // Messages from the shared operator helpers that are safe and useful to show as they are.
 const explained = [
   "Release unavailable",
+  "Approval refused.",
   "A reason is required",
   "Review changed",
   "Video is not in needs_human",
