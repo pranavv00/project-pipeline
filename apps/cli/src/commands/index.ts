@@ -1,3 +1,4 @@
+import { scheduleCommand } from "./schedule";
 import type { Command } from "../command";
 import { accountsCommand } from "./accounts";
 import { approveCommand } from "./approve";
@@ -17,6 +18,7 @@ import { simulateCommand } from "./simulate";
 export const COMMANDS: readonly Command[] = [
   researchCommand,
   runDayCommand,
+  scheduleCommand,
   produceCommand,
   reviewCommand,
   reviewDemoCommand,

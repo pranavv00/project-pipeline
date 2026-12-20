@@ -1,3 +1,6 @@
+import { dailyActivities } from "../daily/activities";
+import { startPipeline } from "./pipeline-client";
+import { claimReleases } from "../daily/releases";
 import { Context, heartbeat } from "@temporalio/activity";
 import type { BrandId, VideoId } from "@studio/core";
 import { finishResearchRun, getBrand, listBrands, startResearchRun } from "@studio/db";
@@ -29,6 +32,11 @@ export function temporalActivities(rt: Runtime) {
   const stages = createResearchActivities(rt);
   return {
     ...stages,
+    ...dailyActivities(rt),
+    async launchVideo(id: VideoId) {
+      await startPipeline(Context.current().client, id, rt.db);
+    },
+    claimReleases: () => claimReleases(rt),
     ...pipelineActivities(rt),
     async requestDelivery(id: VideoId) {
       await startPublishing(Context.current().client, id);

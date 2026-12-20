@@ -1,6 +1,7 @@
 import { defineSearchAttributeKey } from "@temporalio/common";
 import { proxyActivities, workflowInfo } from "@temporalio/workflow";
-import type { BrandId } from "@studio/core";
+import { runDaily } from "../daily/orchestration";
+import type { BrandId, VideoId } from "@studio/core";
 import { researchBrandDay } from "../research/orchestration";
 import type { ResearchInput, ResearchResult } from "../research/types";
 import type { TemporalActivities } from "./activities";
@@ -21,13 +22,41 @@ const agents = proxyActivities<TemporalActivities>({
 });
 const admission = proxyActivities<TemporalActivities>({ startToCloseTimeout: "2m", retry });
 
-/** Run the shared research orchestration and persist its dashboard result. */
-export async function researchWorkflow(input: ResearchInput): Promise<ResearchResult> {
+const durable = proxyActivities<TemporalActivities>({
+  startToCloseTimeout: "1m",
+  retry: { maximumAttempts: 0 },
+});
+
+/** Extend the existing brand-day execution so every trigger joins the same handoff. */
+export function researchWorkflow(input: ResearchInput): Promise<ResearchResult> {
+  const shortlist: VideoId[] = [];
+  return runDaily(
+    {
+      research: (day) => researchStage(day, shortlist),
+      dailyCapacity: records.dailyCapacity,
+      registerSlate: records.registerSlate,
+      launchVideo: records.launchVideo,
+      stopDay: durable.stopDay,
+      stopVideo: (id, detail) => durable.stopVideo(id, detail, workflowInfo().runId),
+    },
+    input,
+    shortlist,
+  );
+}
+
+async function researchStage(input: ResearchInput, shortlist: VideoId[]): Promise<ResearchResult> {
   const previous = await records.beginResearch(input);
-  if (previous) return previous;
+  if (previous) {
+    shortlist.push(...previous.ideas.map((i) => i.videoId));
+    return previous;
+  }
   const result = await researchBrandDay(
     {
-      scout: scout.scout,
+      async scout(day) {
+        const result = await scout.scout(day);
+        shortlist.push(...result.shortlist.map((i) => i.videoId));
+        return result;
+      },
       writeBrief: agents.writeBrief,
       decideTopics: agents.decideTopics,
       admitIdea: admission.admitIdea,

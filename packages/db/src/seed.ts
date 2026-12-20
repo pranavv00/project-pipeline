@@ -183,7 +183,11 @@ export async function seedDemo(db: Db): Promise<void> {
       `INSERT INTO brands (id, slug, name, language, autonomy_mode, profile)
        VALUES ($1, 'demo', 'Tech in 24', $2, $3, $4::jsonb)
        ON CONFLICT (id) DO UPDATE
-         SET name = EXCLUDED.name, language = EXCLUDED.language, profile = EXCLUDED.profile,
+         SET name = EXCLUDED.name, language = EXCLUDED.language,
+             profile = EXCLUDED.profile || jsonb_strip_nulls(jsonb_build_object(
+               'dailyStartTime', brands.profile->'dailyStartTime',
+               'dailyVideos', brands.profile->'dailyVideos',
+               'timezone', brands.profile->'timezone')),
              updated_at = now()`,
       [DEMO_BRAND_ID, DEMO_LANGUAGE, DEFAULT_AUTONOMY_MODE, JSON.stringify(demoProfile)],
     );
