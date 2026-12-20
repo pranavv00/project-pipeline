@@ -165,7 +165,15 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
           scores: candidate.scores,
         });
       }
-      shortlist.sort((a, b) => b.scores.total - a.scores.total);
+      // Ties are broken by the source item, never by a random id, so the same
+      // inputs always give the editor the same slate in the same order.
+      const itemKey = (idea: Idea) => {
+        const item = candidates.get(idea.candidateId)!.item;
+        return `${item.source}:${item.sourceItemId}`;
+      };
+      shortlist.sort(
+        (a, b) => b.scores.total - a.scores.total || itemKey(a).localeCompare(itemKey(b)),
+      );
       return {
         sources: report.sources.map((s) => ({
           source: s.source,
