@@ -1,0 +1,469 @@
+import {
+  AgentOutputError,
+  OverBudgetError,
+  decideTopics,
+  notesForRole,
+  rateFit,
+  runScout,
+  writeFormatBrief,
+  type RateFit,
+  type ShortlistEntry,
+} from "@studio/agents";
+import {
+  FormatBrief,
+  HOUR,
+  detectSensitive,
+  type BrandId,
+  type CandidateId,
+  type EditorDecision,
+  type VideoId,
+} from "@studio/core";
+import {
+  REPEAT_DISTANCE,
+  applyVideoEvent,
+  createVideo,
+  getBrand,
+  getLatestArtifact,
+  getVideo,
+  getVideoPosition,
+  listBrandStyles,
+  listCandidates,
+  listVideos,
+  nearestTopics,
+  raiseAlert,
+  saveArtifact,
+  setCandidateVerdict,
+  setVideoProgress,
+  tryLockTopic,
+  updateVideoEditorial,
+  type Brand,
+} from "@studio/db";
+import type { Runtime } from "../runtime";
+import type {
+  AgentStop,
+  Idea,
+  IdeaOutcome,
+  IdeaStatus,
+  ResearchActivities,
+  ResearchInput,
+} from "./types";
+
+/** How far back the editor looks for topics the brand has already covered. */
+const TOPIC_MEMORY_DAYS = 30;
+
+/**
+ * The real research activities. Each one can be run again after a crash or a
+ * retry and end in the same place: rows are upserted, artifacts and state
+ * events carry idempotency keys, and nothing is created twice.
+ */
+export function createResearchActivities(rt: Runtime): ResearchActivities {
+  const { db, agents, clock, log } = rt;
+
+  async function brandOf(brandId: BrandId): Promise<Brand> {
+    const brand = await getBrand(db, brandId);
+    if (!brand) throw new Error(`brand ${brandId} does not exist`);
+    return brand;
+  }
+
+  /** An agent error that a retry will not fix, as a value the orchestration can branch on. */
+  function stopOf(err: unknown): { ok: false; stop: AgentStop; detail: string } | undefined {
+    if (err instanceof OverBudgetError)
+      return { ok: false, stop: "over_budget", detail: err.message };
+    if (err instanceof AgentOutputError) {
+      return { ok: false, stop: "invalid_output", detail: err.message };
+    }
+    return undefined;
+  }
+
+  async function videoOfCandidate(candidateId: CandidateId): Promise<VideoId> {
+    const { rows } = await db.query<{ id: VideoId }>(
+      "SELECT id FROM videos WHERE candidate_id = $1",
+      [candidateId],
+    );
+    if (!rows[0]) throw new Error(`candidate ${candidateId} has no video`);
+    return rows[0].id;
+  }
+
+  /** Ends an idea, unless a retry already did. */
+  async function endIdea(videoId: VideoId, key: string, actor: string, reason: string) {
+    const position = await getVideoPosition(db, videoId);
+    if (position.state === "failed") return;
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "rejected" },
+      { actor, detail: reason, idempotencyKey: key, at: clock.now() },
+    );
+  }
+
+  return {
+    async scout(input: ResearchInput) {
+      const brand = await brandOf(input.brandId);
+      if (brand.paused) {
+        log.info("research skipped: the brand is paused", { brand: brand.slug });
+        return { sources: [], shortlist: [], repeatsDropped: 0 };
+      }
+
+      const rate = rateFit(agents, { notes: await notesForRole("scout", brand.slug) });
+      // Fit is one signal of four. If the agent is out of budget or keeps
+      // answering badly, the scout still ranks on the other three.
+      const safeRate: RateFit = async (b, candidates) => {
+        try {
+          return await rate(b, candidates);
+        } catch (err) {
+          const stop = stopOf(err);
+          if (!stop) throw err;
+          log.warn("fit ratings unavailable, ranking without them", { reason: stop.stop });
+          return [];
+        }
+      };
+
+      const report = await runScout(
+        { db, sources: rt.sources, embedder: rt.embedder, clock, log, rateFit: safeRate },
+        brand,
+      );
+
+      // Twice the daily maximum gives the editor real choices without briefing
+      // everything. Ideas already open count toward it, so if this activity is
+      // retried after opening some, it tops up to the same size and never
+      // moves on to a second batch.
+      const wanted = brand.profile.dailyTopics.max * 2;
+      const alreadyOpen = await listVideos(db, { brandId: brand.id, states: ["candidate"] });
+      const picked = report.ranked.slice(0, Math.max(0, wanted - alreadyOpen.length));
+      const at = clock.now();
+      for (const [index, candidate] of picked.entries()) {
+        await createVideo(
+          db,
+          { brandId: brand.id, candidateId: candidate.candidateId, topic: candidate.item.title },
+          { actor: "scout", at },
+        );
+        await setCandidateVerdict(
+          db,
+          candidate.candidateId,
+          "shortlisted",
+          `Ranked ${index + 1} of ${report.ranked.length} with a score of ${candidate.scores.total}`,
+          "shortlist",
+          at,
+        );
+      }
+
+      // The shortlist is every idea still waiting for a ruling: the ones just
+      // opened, plus any left over from a run that stopped before the editor.
+      const candidates = new Map(
+        (await listCandidates(db, brand.id)).map((c) => [c.candidateId, c]),
+      );
+      const shortlist: Idea[] = [];
+      for (const video of await listVideos(db, { brandId: brand.id, states: ["candidate"] })) {
+        const candidate = video.candidateId ? candidates.get(video.candidateId) : undefined;
+        if (!candidate?.scores) continue;
+        shortlist.push({
+          videoId: video.id,
+          candidateId: candidate.candidateId,
+          title: candidate.item.title,
+          url: candidate.item.url,
+          source: candidate.item.source,
+          scores: candidate.scores,
+        });
+      }
+      shortlist.sort((a, b) => b.scores.total - a.scores.total);
+      return {
+        sources: report.sources.map((s) => ({
+          source: s.source,
+          status: s.status,
+          itemsRead: s.itemsRead,
+          newItems: s.newItems,
+          refreshedItems: s.refreshedItems,
+          ...(s.error ? { error: s.error } : {}),
+        })),
+        shortlist,
+        repeatsDropped: report.repeatsDropped + report.duplicatesFolded,
+      };
+    },
+
+    async writeBrief({ brandId, videoId }) {
+      if (await getLatestArtifact(db, videoId, "brief")) return { ok: true };
+      const brand = await brandOf(brandId);
+      const video = await getVideo(db, videoId);
+      const candidate = (await listCandidates(db, brandId)).find(
+        (c) => c.candidateId === video?.candidateId,
+      );
+      if (!video || !candidate) throw new Error(`video ${videoId} has no candidate to brief`);
+
+      const styles = await listBrandStyles(db, brandId);
+      await setVideoProgress(db, {
+        videoId,
+        stage: "analyst",
+        activity: "Working out why the source did well",
+        at: clock.now(),
+      });
+      let brief: FormatBrief;
+      try {
+        brief = await writeFormatBrief(agents, {
+          brand,
+          styles,
+          item: candidate.item,
+          scope: { brandId, videoId },
+          notes: await notesForRole("analyst", brand.slug),
+        });
+      } catch (err) {
+        const stop = stopOf(err);
+        if (stop) return stop;
+        throw err;
+      }
+      await saveArtifact(db, {
+        videoId,
+        kind: "brief",
+        content: brief,
+        createdBy: "analyst",
+        idempotencyKey: "brief:1",
+      });
+      const style = styles.find((s) => s.slug === brief.styleSlug);
+      if (style) await updateVideoEditorial(db, videoId, { styleId: style.id });
+      return { ok: true };
+    },
+
+    async decideTopics({ brandId, videoIds }) {
+      const brand = await brandOf(brandId);
+      const candidates = new Map(
+        (await listCandidates(db, brandId)).map((c) => [c.candidateId, c]),
+      );
+
+      const shortlist: ShortlistEntry[] = [];
+      for (const videoId of videoIds) {
+        const video = await getVideo(db, videoId);
+        const candidate = video?.candidateId ? candidates.get(video.candidateId) : undefined;
+        const brief = await getLatestArtifact(db, videoId, "brief");
+        if (!candidate?.scores || !brief) continue;
+        shortlist.push({
+          candidateId: candidate.candidateId,
+          item: candidate.item,
+          scores: candidate.scores,
+          brief: FormatBrief.parse(brief.content),
+        });
+      }
+
+      const since = new Date(clock.now().getTime() - TOPIC_MEMORY_DAYS * 24 * HOUR);
+      const past = await listVideos(db, { brandId, createdSince: since });
+      const settled = past.filter((v) => v.state !== "candidate" && v.state !== "failed");
+      const today = settled.filter((v) => v.createdAt >= startOfDay(clock.now(), brand));
+      const lessons = await db.query<{ statement: string }>(
+        "SELECT statement FROM lessons WHERE brand_id = $1 AND status = 'active' ORDER BY created_at",
+        [brandId],
+      );
+
+      try {
+        const decisions = await decideTopics(agents, {
+          brand,
+          shortlist,
+          recentTopics: settled.map((v) => v.topic),
+          lessons: lessons.rows.map((l) => l.statement),
+          approvedToday: today.length,
+          scope: { brandId },
+          notes: await notesForRole("editor_in_chief", brand.slug),
+        });
+        return { ok: true, decisions };
+      } catch (err) {
+        const stop = stopOf(err);
+        if (stop) return stop;
+        throw err;
+      }
+    },
+
+    async admitIdea({ brandId, decision }) {
+      const brand = await brandOf(brandId);
+      const videoId = await videoOfCandidate(decision.candidateId);
+      const at = clock.now();
+      const outcome = (status: IdeaStatus, topic: string, reason: string, angle?: string) =>
+        ({
+          videoId,
+          candidateId: decision.candidateId,
+          status,
+          topic,
+          reason,
+          angle,
+        }) satisfies IdeaOutcome;
+
+      const reject = async (topic: string, reason: string) => {
+        await endIdea(videoId, "admit:reject", "editor_in_chief", reason);
+        await setCandidateVerdict(
+          db,
+          decision.candidateId,
+          "rejected",
+          reason,
+          "editor_in_chief",
+          at,
+        );
+        return outcome("rejected", topic, reason);
+      };
+
+      const video = await getVideo(db, videoId);
+      if (!video) throw new Error(`video ${videoId} does not exist`);
+      if (decision.verdict === "reject") return reject(video.topic, decision.reason);
+
+      const approved = approvedDetails(decision);
+      // The topic alone, as the scout embeds titles alone. An angle is our framing,
+      // and two different stories framed the same way are still different stories.
+      const [embedding] = await rt.embedder.embed([approved.topic]);
+      if (!embedding) throw new Error("the embedder returned nothing");
+
+      // The same story can reach the shortlist twice under different wording.
+      // Whichever is admitted first is in the brand's memory by now.
+      const near = (await nearestTopics(db, brandId, embedding, 3)).find((n) => n.id !== videoId);
+      if (near && near.distance <= REPEAT_DISTANCE) {
+        return reject(approved.topic, `We already have this topic: "${near.topic}".`);
+      }
+
+      const topicKey = slugOf(approved.topic);
+      const lock = await tryLockTopic(db, {
+        brandId,
+        topicKey,
+        embedding,
+        now: at,
+        expiresAt: new Date(at.getTime() + approved.freshnessHours * HOUR),
+        videoId,
+      });
+      // A retry of this activity finds its own lock; that is not a refusal.
+      const ours = !lock.acquired && lock.holder.sameBrand && lock.holder.topicKey === topicKey;
+      if (!lock.acquired && !ours) {
+        return reject(
+          approved.topic,
+          lock.holder.sameBrand
+            ? "We already hold this topic for another video."
+            : "Another of our brands has already taken this topic.",
+        );
+      }
+
+      const candidate = (await listCandidates(db, brandId)).find(
+        (c) => c.candidateId === decision.candidateId,
+      );
+      // The keyword floor can add a flag the editor missed. Nothing can remove one.
+      const sensitive =
+        approved.sensitive ||
+        detectSensitive(
+          approved.topic,
+          approved.angle,
+          candidate?.item.title,
+          candidate?.item.summary,
+        ).length > 0;
+
+      await updateVideoEditorial(db, videoId, {
+        topic: approved.topic,
+        angle: approved.angle,
+        sensitive,
+        priority: approved.breaking ? 1 : 0,
+        freshnessDeadline: new Date(at.getTime() + approved.freshnessHours * HOUR),
+        topicEmbedding: embedding,
+      });
+      await setCandidateVerdict(
+        db,
+        decision.candidateId,
+        "approved",
+        approved.reason,
+        "editor_in_chief",
+        at,
+      );
+
+      const position = await getVideoPosition(db, videoId);
+      if (position.state === "candidate") {
+        if (sensitive) {
+          await applyVideoEvent(
+            db,
+            videoId,
+            { type: "escalated", reason: "sensitive_topic" },
+            {
+              actor: "editor_in_chief",
+              detail: `Sensitive topic, so it needs you. ${approved.reason}`,
+              idempotencyKey: "admit:hold",
+              at,
+            },
+          );
+        } else if (brand.autonomyMode === "approve_all") {
+          await applyVideoEvent(
+            db,
+            videoId,
+            { type: "escalated", reason: "awaiting_approval" },
+            { actor: "editor_in_chief", detail: approved.reason, idempotencyKey: "admit:hold", at },
+          );
+        } else {
+          await applyVideoEvent(
+            db,
+            videoId,
+            { type: "topic_approved" },
+            {
+              actor: "editor_in_chief",
+              detail: approved.reason,
+              idempotencyKey: "admit:approve",
+              at,
+            },
+          );
+        }
+      }
+
+      const status: IdeaStatus = sensitive
+        ? "held_sensitive"
+        : brand.autonomyMode === "approve_all"
+          ? "awaiting_operator"
+          : "approved";
+      return outcome(status, approved.topic, approved.reason, approved.angle);
+    },
+
+    async dropIdea({ videoId, reason }) {
+      await endIdea(videoId, "research:drop", "analyst", reason);
+      const video = await getVideo(db, videoId);
+      if (video?.candidateId) {
+        await setCandidateVerdict(
+          db,
+          video.candidateId,
+          "rejected",
+          reason,
+          "analyst",
+          clock.now(),
+        );
+      }
+    },
+
+    async alertResearchStopped({ brandId, day, stage, detail }) {
+      const brand = await brandOf(brandId);
+      await raiseAlert(db, {
+        level: "warning",
+        kind: "research_stopped",
+        message: `Research for ${brand.name} stopped at the ${stage.replaceAll("_", " ")}: ${detail}`,
+        brandId,
+        payload: { day, stage },
+        dedupeKey: `research_stopped:${brandId}:${day}:${stage}`,
+        at: clock.now(),
+      });
+    },
+  };
+}
+
+type Approval = Extract<EditorDecision, { verdict: "approve" }>;
+const approvedDetails = (decision: Approval): Approval => decision;
+
+function slugOf(topic: string): string {
+  return topic
+    .toLowerCase()
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+/** Midnight at the start of `now`'s calendar day in the brand's timezone. */
+export function startOfDay(now: Date, brand: Pick<Brand, "profile">): Date {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: brand.profile.timezone,
+    hourCycle: "h23",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const sinceMidnightMs = ((get("hour") * 60 + get("minute")) * 60 + get("second")) * 1000;
+  return new Date(now.getTime() - sinceMidnightMs - now.getMilliseconds());
+}
+
+/** The calendar day of `now` in the brand's timezone, as YYYY-MM-DD. */
+export function brandDay(now: Date, brand: Pick<Brand, "profile">): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: brand.profile.timezone }).format(now);
+}
