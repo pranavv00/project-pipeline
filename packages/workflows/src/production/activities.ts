@@ -1,0 +1,389 @@
+import { join } from "node:path";
+import {
+  AgentOutputError,
+  OverBudgetError,
+  writeScript,
+  planScenes,
+  checkFrames,
+  notesForRole,
+} from "@studio/agents";
+import {
+  Script,
+  ScenePlan,
+  StyleSpec,
+  DesignTokens,
+  RenderedVideo,
+  RenderInput,
+  RENDER_FPS,
+  timeScenes,
+  VoiceTrack,
+  FrameCheck,
+  FormatBrief,
+  detectSensitive,
+  type VideoId,
+  type VideoEvent,
+} from "@studio/core";
+import {
+  getVideo,
+  getBrand,
+  listBrandStyles,
+  listCandidates,
+  getLatestArtifact,
+  applyVideoEvent,
+  saveArtifact,
+  setVideoProgress,
+  getVideoProgress,
+  type Style,
+} from "@studio/db";
+import { buildVoiceTrack, FakeVoice, SayVoice, ElevenLabsVoice } from "../../../media/src/index";
+import { temporary } from "../../../media/src/ffmpeg/run";
+import { renderProduction, type Delivery } from "../../../render/src/driver/index";
+import { loadTokens } from "../../../render/src/tokens";
+import type { Runtime } from "../runtime";
+import type { ProductionActivities, Outcome, Problem } from "./types";
+
+export interface ProductionOptions {
+  driver?: typeof renderProduction;
+  cacheDir?: string;
+  onStage?: (line: string) => void;
+}
+
+// An operator prompt has no research item. Use the style outline and label
+// the prompt explicitly so the writer knows to research its own sources.
+function outline(style: Style): FormatBrief {
+  const { beats, lengthSec, titlePattern } = style.spec;
+  return {
+    hook: beats[0]!.purpose,
+    beats,
+    lengthSec: lengthSec.min + 5,
+    titlePattern,
+    thumbnailPattern: "Feature the main subject",
+    whyItWorks: style.description,
+    gap: "Verify the operator's topic against primary sources",
+    styleSlug: style.slug,
+  };
+}
+
+/** Bind JSON activities to the runtime, keeping files, agents and SQL out of orchestration. */
+export function createProductionActivities(
+  rt: Runtime,
+  options: ProductionOptions = {},
+): ProductionActivities {
+  const { db, store, agents, clock } = rt;
+  const done = options.onStage ?? (() => {});
+  async function context(videoId: VideoId) {
+    const video = await getVideo(db, videoId);
+    if (!video) throw new Error("Unknown video " + videoId);
+    const brand = await getBrand(db, video.brandId);
+    if (!brand) throw new Error("Unknown brand " + video.brandId);
+    const styles = await listBrandStyles(db, brand.id);
+    const style = video.styleId
+      ? styles.find((s) => s.id === video.styleId)
+      : (styles.find((s) => s.spec.format === "short") ?? styles[0]);
+    if (!style) throw new Error("No matching style for " + brand.slug);
+    return { video, brand, style, scope: { brandId: brand.id, videoId } };
+  }
+  // Read by the exact attempt key. Latest would replay a later revision's
+  // verdict against an earlier plan after an interrupted repair loop.
+  async function saved(videoId: VideoId, key: string) {
+    const { rows } = await db.query<{ content: unknown; meta: Record<string, unknown> }>(
+      "SELECT content, meta FROM artifacts WHERE video_id=$1 AND idempotency_key=$2",
+      [videoId, "production:" + key],
+    );
+    return rows[0];
+  }
+  async function progress(videoId: VideoId, stage: string, activity: string) {
+    const previous = await getVideoProgress(db, videoId);
+    if (previous?.stage !== stage || previous.activity !== activity)
+      await setVideoProgress(db, { videoId, stage, activity, at: clock.now() });
+  }
+  async function event(
+    videoId: VideoId,
+    action: VideoEvent,
+    key: string,
+    actor: string,
+    detail?: string,
+  ) {
+    await applyVideoEvent(db, videoId, action, {
+      actor,
+      detail,
+      idempotencyKey: "production:" + key,
+      at: clock.now(),
+    });
+  }
+  async function agent<T extends object>(work: () => Promise<T>): Promise<Outcome<T>> {
+    try {
+      return { ok: true, ...(await work()) };
+    } catch (error) {
+      if (error instanceof OverBudgetError)
+        return { ok: false, reason: "budget_exceeded", detail: error.message };
+      if (error instanceof AgentOutputError)
+        return { ok: false, reason: "stage_failed", detail: error.message };
+      throw error;
+    }
+  }
+  async function planFor(videoId: VideoId, revision: number) {
+    const row = await saved(videoId, "plan:" + revision);
+    return {
+      plan: ScenePlan.parse(row?.content),
+      spec: StyleSpec.parse(row?.meta.spec),
+      tokens: DesignTokens.parse(row?.meta.tokens),
+    };
+  }
+  return {
+    async write({ videoId }) {
+      if (!(await saved(videoId, "script"))) {
+        const { brand, video, style, scope } = await context(videoId);
+        if (video.sensitive || detectSensitive(video.topic, video.angle).length)
+          return {
+            ok: false,
+            reason: "sensitive_topic",
+            detail: "Sensitive topic requires operator review",
+          };
+        await progress(videoId, "writer", "Writing the script");
+        const brief = await getLatestArtifact(db, videoId, "brief");
+        const candidate = video.candidateId
+          ? (await listCandidates(db, brand.id)).find((c) => c.candidateId === video.candidateId)
+          : undefined;
+        const result = await agent(async () => {
+          const script = await writeScript(agents, {
+            brand,
+            style,
+            scope,
+            topic: video.topic,
+            angle: video.angle ?? video.topic,
+            brief: brief ? FormatBrief.parse(brief.content) : outline(style),
+            lessons: [],
+            lead: candidate
+              ? { url: candidate.item.url, title: candidate.item.title }
+              : {
+                  url: "https://operator.invalid/topics/" + videoId,
+                  // The offline writer treats figures in a lead title as sourced.
+                  title: "Operator prompt (unverified)",
+                },
+            notes: await notesForRole("writer", brand.slug),
+          });
+          await saveArtifact(db, {
+            videoId,
+            kind: "script",
+            createdBy: "writer",
+            content: script,
+            idempotencyKey: "production:script",
+          });
+          return {};
+        });
+        if (!result.ok) return result;
+      }
+      await event(videoId, { type: "script_written" }, "written", "writer");
+      done("Script written");
+      return { ok: true };
+    },
+    async plan({ videoId, revision, problems }) {
+      const key = "plan:" + revision;
+      if (!(await saved(videoId, key))) {
+        await progress(videoId, "scene_planner", revision ? "Repairing scenes" : "Planning scenes");
+        const { brand, style, scope } = await context(videoId);
+        const result = await agent(async () => {
+          const script = Script.parse((await saved(videoId, "script"))?.content);
+          const plan = await planScenes(agents, {
+            brand,
+            scope,
+            style,
+            script,
+            problems,
+            notes: await notesForRole("scene_planner", brand.slug),
+          });
+          await saveArtifact(db, {
+            videoId,
+            kind: "scene_plan",
+            createdBy: "scene_planner",
+            content: plan,
+            meta: {
+              styleId: style.id,
+              spec: style.spec,
+              tokens: loadTokens(brand.profile.designTokens),
+            },
+            idempotencyKey: "production:" + key,
+          });
+          return {};
+        });
+        if (!result.ok) return result;
+      }
+      await event(videoId, { type: "scenes_planned" }, key, "scene_planner");
+      done("Scenes planned");
+      return { ok: true };
+    },
+    async voice({ videoId }) {
+      let track = (await saved(videoId, "voice"))?.content;
+      if (!track) {
+        await progress(videoId, "producer", "Voicing the script and timing captions");
+        const { brand } = await context(videoId);
+        const script = Script.parse((await saved(videoId, "script"))?.content);
+        const provider = {
+          fake: new FakeVoice(),
+          say: new SayVoice(),
+          elevenlabs: new ElevenLabsVoice(),
+        }[rt.config.voiceProvider];
+        if (!provider)
+          return {
+            ok: false,
+            reason: "stage_failed",
+            detail: "Unknown voice provider " + rt.config.voiceProvider,
+          };
+        const { voice, pronunciation } = brand.profile;
+        const voiceId =
+          provider.name === "say" && voice.voiceId === "demo-en" ? "Samantha" : voice.voiceId;
+        const audio = await buildVoiceTrack({ script, provider, voiceId, pronunciation, store });
+        await saveArtifact(db, {
+          videoId,
+          kind: "voice",
+          createdBy: "producer",
+          content: audio,
+          storageKey: audio.audioKey,
+          idempotencyKey: "production:voice",
+        });
+        track = audio;
+      }
+      await saveArtifact(db, {
+        videoId,
+        kind: "captions",
+        createdBy: "producer",
+        content: VoiceTrack.parse(track).lines.map(({ lineId, captions }) => ({
+          lineId,
+          captions,
+        })),
+        idempotencyKey: "production:captions",
+      });
+      done("Voice and captions ready");
+      return { ok: true };
+    },
+    async render({ videoId, revision }) {
+      const { plan, spec, tokens } = await planFor(videoId, revision);
+      const voice = VoiceTrack.parse((await saved(videoId, "voice"))?.content);
+      const script = Script.parse((await saved(videoId, "script"))?.content);
+      const files: RenderedVideo[] = [];
+      const inputs: RenderInput[] = [];
+      for (const aspect of new Set(spec.aspects)) {
+        const row = await saved(videoId, `render:${revision}:${aspect}`);
+        if (row) files.push(RenderedVideo.parse(row.content));
+        else
+          inputs.push(
+            RenderInput.parse({
+              aspect,
+              tokens,
+              language: script.language,
+              captionStyle: spec.captionStyle,
+              fps: RENDER_FPS,
+              durationMs: voice.durationMs,
+              lines: voice.lines,
+              scenes: timeScenes(plan, voice),
+            }),
+          );
+      }
+      if (inputs.length) {
+        const report = (line: string) => progress(videoId, "producer", line);
+        await report("Preparing the music and render");
+        const deliveries = await (options.driver ?? renderProduction)({
+          inputs,
+          store,
+          audioKey: voice.audioKey,
+          prefix: `videos/${videoId}/production/${revision}`,
+          progress: report,
+          cacheDir: options.cacheDir,
+        });
+        for (const { video, stills } of deliveries) {
+          await saveArtifact(db, {
+            videoId,
+            kind: "render",
+            variant: video.aspect,
+            createdBy: "producer",
+            content: video,
+            storageKey: video.storageKey,
+            meta: { stills },
+            idempotencyKey: `production:render:${revision}:${video.aspect}`,
+          });
+          files.push(video);
+        }
+      }
+      done("Rendered " + files.map((f) => f.aspect).join(" and "));
+      return { ok: true, files };
+    },
+    async check({ videoId, revision }) {
+      const { plan, spec } = await planFor(videoId, revision);
+      const { brand, scope } = await context(videoId);
+      const script = Script.parse((await saved(videoId, "script"))?.content);
+      return agent(async () => {
+        const problems: Problem[] = [];
+        for (const aspect of new Set(spec.aspects)) {
+          const key = `check:${revision}:${aspect}`;
+          let content = (await saved(videoId, key))?.content;
+          if (!content) {
+            await progress(videoId, "vision_check", "Checking every scene in " + aspect);
+            const render = await saved(videoId, `render:${revision}:${aspect}`);
+            const stills = render?.meta.stills as Delivery["stills"];
+            content = await temporary(async (dir) => {
+              const frames = [];
+              for (const [index, scene] of plan.scenes.entries()) {
+                const still = stills.find((s) => s.sceneId === scene.id);
+                if (!still) throw new Error("Missing still for " + scene.id);
+                const path = join(dir, index + ".png");
+                await store.getToFile(still.storageKey, path);
+                frames.push({
+                  path,
+                  sceneId: scene.id,
+                  component: scene.component,
+                  text: script.lines
+                    .filter((l) => scene.lineIds.includes(l.id))
+                    .map((l) => l.text)
+                    .join(" "),
+                });
+              }
+              return checkFrames(agents, {
+                frames,
+                aspect,
+                scope,
+                notes: await notesForRole("vision_check", brand.slug),
+              });
+            });
+            await saveArtifact(db, {
+              videoId,
+              kind: "frame_check",
+              variant: aspect,
+              createdBy: "vision_check",
+              content,
+              idempotencyKey: "production:" + key,
+            });
+          }
+          for (const scene of FrameCheck.parse(content).scenes)
+            if (!scene.ok || scene.issues.length)
+              problems.push({
+                ...scene,
+                issues: scene.issues.map((issue) => ({
+                  ...issue,
+                  detail: aspect + " " + issue.detail,
+                })),
+              });
+        }
+        done(problems.length ? "Frame check found problems" : "Frame check passed");
+        return { problems };
+      });
+    },
+    async replan({ videoId, revision, detail }) {
+      await event(
+        videoId,
+        { type: "visual_check_failed" },
+        "repair:" + revision,
+        "vision_check",
+        detail,
+      );
+    },
+    async complete({ videoId, revision }) {
+      await event(videoId, { type: "render_completed" }, "complete:" + revision, "producer");
+      await progress(videoId, "rendered", "Render and frame check complete");
+    },
+    async hold({ videoId, reason, detail }) {
+      await event(videoId, { type: "escalated", reason }, "hold", "producer", detail);
+      await progress(videoId, "needs_human", detail);
+    },
+  };
+}
