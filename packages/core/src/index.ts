@@ -5,3 +5,6 @@ export * from "./video-state";
 export * from "./config";
 export * from "./log";
 export * from "./clock";
+export * from "./research";
+export * from "./sensitive";
+export * from "./text";
