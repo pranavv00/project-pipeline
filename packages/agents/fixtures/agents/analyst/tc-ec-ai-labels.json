@@ -1,0 +1,25 @@
+{
+  "hook": "A synthetic video frame with a label stamped on it, and a timer counting down from three hours.",
+  "beats": [
+    { "name": "hook", "purpose": "The label and the three-hour clock" },
+    {
+      "name": "context",
+      "purpose": "What the order requires of platforms, and when it applies, with no comment on any party"
+    },
+    {
+      "name": "the numbers",
+      "purpose": "The response window against what platforms promise today for other takedowns, as one chart"
+    },
+    {
+      "name": "what it means",
+      "purpose": "What changes for people building or hosting generative video tools in India"
+    },
+    { "name": "sign-off", "purpose": "One-line summary and the official source" }
+  ],
+  "lengthSec": 100,
+  "titlePattern": "Why platforms now have 3 hours to label AI videos, in 1 chart",
+  "thumbnailPattern": "A video frame with a bold 'AI' label and a stopwatch, no politicians or party symbols.",
+  "whyItWorks": "It is a concrete rule with a deadline that touches every platform and every generative-video tool, and it lands in a week when deepfakes are already in the news.",
+  "gap": "Coverage frames it around the campaign. We cover only the rule and what it asks of platforms and tool builders, which is the part our audience works on.",
+  "styleSlug": "explainer-with-charts"
+}

@@ -1,0 +1,21 @@
+{
+  "hook": "Show the price in rupees and the battery size side by side for one second, then ask who this phone is actually for.",
+  "beats": [
+    { "name": "hook", "purpose": "Price and battery, the two numbers buyers compare first" },
+    {
+      "name": "rundown",
+      "purpose": "Chip, display and software support, one card each, against last year's model at the same price"
+    },
+    {
+      "name": "why it matters",
+      "purpose": "What a developer testing on low-end Android should know about this chip"
+    },
+    { "name": "sign-off", "purpose": "Verdict in one line and the follow ask" }
+  ],
+  "lengthSec": 55,
+  "titlePattern": "<Phone> at <price> + 2 more | Tech in 24",
+  "thumbnailPattern": "The phone at an angle, the price in large type, and a battery icon showing full.",
+  "whyItWorks": "Price-led launches in India draw a mass audience, and its chart position shows strong interest within hours of release.",
+  "gap": "The unboxing shows the box. We compare it with last year's phone at the same price and say what the chip means for apps people actually use.",
+  "styleSlug": "news-in-24-hours"
+}
