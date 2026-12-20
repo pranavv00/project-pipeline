@@ -1,0 +1,47 @@
+{
+  "kind": "youtube#videoListResponse",
+  "pageInfo": {
+    "totalResults": 2,
+    "resultsPerPage": 50
+  },
+  "items": [
+    {
+      "kind": "youtube#video",
+      "id": "fixture0011",
+      "snippet": {
+        "publishedAt": "2026-12-17T08:00:00Z",
+        "title": "Celebrity gossip at the awards show",
+        "description": "",
+        "channelId": "UCfixtureAIExplained00003",
+        "channelTitle": "Fixture AI Explained"
+      },
+      "statistics": {
+        "viewCount": "7000",
+        "likeCount": "200",
+        "commentCount": "49"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "fixture0012",
+      "snippet": {
+        "publishedAt": "2026-12-20T08:00:00Z",
+        "title": "A folding screen for e-readers",
+        "description": "",
+        "channelId": "UCfixtureGadgetDesk000004",
+        "channelTitle": "Fixture Gadget Desk"
+      },
+      "statistics": {
+        "viewCount": "18000",
+        "likeCount": "514",
+        "commentCount": "126"
+      },
+      "contentDetails": {
+        "duration": "PT1M04S"
+      }
+    }
+  ]
+}

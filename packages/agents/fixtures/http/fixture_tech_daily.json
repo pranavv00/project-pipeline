@@ -1,0 +1,19 @@
+{
+  "id": "17840000000000000",
+  "business_discovery": {
+    "id": "17840000000000001",
+    "username": "fixture_tech_daily",
+    "media": {
+      "data": [
+        {
+          "id": "17940000000000001",
+          "caption": "How to bake a perfect sourdough loaf",
+          "permalink": "https://www.instagram.com/p/Fixture0/",
+          "timestamp": "2026-12-20T10:00:00+0000",
+          "like_count": 390,
+          "comments_count": 14
+        }
+      ]
+    }
+  }
+}

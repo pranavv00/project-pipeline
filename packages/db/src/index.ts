@@ -3,3 +3,4 @@ export * from "./migrate";
 export * from "./video-state";
 export * from "./brands";
 export * from "./seed";
+export * from "./candidates";
