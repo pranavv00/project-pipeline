@@ -1,7 +1,9 @@
 import { redact } from "@studio/core";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { PGlite, types } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
+import { join, sep } from "node:path";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 
 /**
@@ -93,13 +95,55 @@ export function connectPostgres(connectionString: string): Db {
   };
 }
 
+// Publish a nonempty directory atomically. Even two stale-lock cleaners can only
+// unlink the exact owner they inspected, never a replacement owner's marker.
+// https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath
+async function lockEmbedded(dir: string) {
+  await mkdir(dir, { recursive: true });
+  const lock = (await realpath(dir)) + ".lock";
+  const pending = await mkdtemp(lock + "-");
+  const program = (process.argv[1] ?? process.execPath).split(sep).slice(-4).join("-").slice(-120);
+  const marker = process.pid + "-" + randomUUID() + "-" + program;
+  try {
+    await writeFile(join(pending, marker), "");
+    for (;;) {
+      try {
+        await rename(pending, lock);
+        return () => unlink(join(lock, marker));
+      } catch (error) {
+        if (!["EEXIST", "ENOTEMPTY"].includes((error as NodeJS.ErrnoException).code ?? ""))
+          throw error;
+      }
+      const [owner] = await readdir(lock);
+      if (!owner) continue;
+      const match = /^(\d+)-[a-f0-9-]{36}-(.*)$/.exec(owner);
+      if (!match) throw new Error("Unrecognized Studio database lock at " + lock);
+      // Signal zero probes existence without interrupting the holder.
+      // https://nodejs.org/api/process.html#processkillpid-signal
+      try {
+        process.kill(Number(match[1]), 0);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+          await rm(join(lock, owner), { force: true });
+          continue;
+        }
+      }
+      throw new Error(
+        `Embedded database ${dir} is open in ${match[2]} (PID ${match[1]}). Stop it or point both processes at Postgres with DATABASE_URL.`,
+      );
+    }
+  } finally {
+    await rm(pending, { recursive: true, force: true });
+  }
+}
+
 /**
  * Postgres compiled to WebAssembly, running inside this process.
  * Pass no directory for a throwaway in-memory database.
  * One process at a time may open a given directory.
  */
 export async function openEmbedded(dataDir?: string): Promise<Db> {
-  if (dataDir) await mkdir(dataDir, { recursive: true });
+  const release = dataDir ? await lockEmbedded(dataDir) : undefined;
   const lite = await PGlite.create({
     dataDir,
     extensions: { vector },
@@ -107,6 +151,9 @@ export async function openEmbedded(dataDir?: string): Promise<Db> {
       [types.INT8]: (value: string) => Number(value),
       [types.NUMERIC]: (value: string) => Number(value),
     },
+  }).catch(async (error: unknown) => {
+    await release?.();
+    throw error;
   });
 
   const wrap = (conn: Pick<PGlite, "query" | "exec">): Queryable => ({
@@ -123,7 +170,10 @@ export async function openEmbedded(dataDir?: string): Promise<Db> {
     driver: "pglite",
     ...wrap(lite),
     transaction: (fn) => lite.transaction((tx) => fn(wrap(tx))),
-    close: () => lite.close(),
+    async close() {
+      await lite.close();
+      await release?.();
+    },
   };
 }
 

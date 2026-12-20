@@ -3,8 +3,10 @@ import { syncPublishingSchedules } from "./publishing-client";
 import { NativeConnection } from "@temporalio/worker";
 import { createRuntime } from "../runtime";
 import { createStudioWorker } from "./worker";
+import { startAlertDelivery, telegramSink } from "../alerts";
 
 const rt = await createRuntime(process.env);
+const stopDelivery = startAlertDelivery(rt, telegramSink(process.env));
 try {
   const connection = await NativeConnection.connect({ address: rt.config.temporal.address });
   try {
@@ -25,5 +27,6 @@ try {
     await connection.close();
   }
 } finally {
+  await stopDelivery();
   await rt.close();
 }
