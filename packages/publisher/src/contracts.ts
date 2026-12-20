@@ -115,6 +115,13 @@ export interface Channel {
   stats(a: Account, id: string): Promise<SourceItem["stats"]>;
 }
 export interface YouTube extends Channel {
+  change(
+    a: Account,
+    id: string,
+    kind: "title" | "cover",
+    value: string,
+    guard: () => Promise<void>,
+  ): Promise<void>;
   upload(job: Job): Promise<string>;
   thumbnail(job: Job, id: string): Promise<void>;
 }

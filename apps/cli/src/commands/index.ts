@@ -8,6 +8,7 @@ import { produceCommand } from "./produce";
 import { rejectCommand } from "./reject";
 import { releaseCommand } from "./release";
 import { reportCommand } from "./report";
+import { resultsCommand } from "./results";
 import { researchCommand } from "./research";
 import { runDayCommand } from "./run-day";
 import { reviewCommand, reviewDemoCommand } from "./review";
@@ -29,4 +30,5 @@ export const COMMANDS: readonly Command[] = [
   autonomyCommand,
   simulateCommand,
   reportCommand,
+  resultsCommand,
 ];
