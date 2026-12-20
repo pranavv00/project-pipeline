@@ -4,7 +4,8 @@
  * contains such a statement.
  */
 
-const STATE_COLUMNS = "(?:state|held_from|hold_reason|rework_count|review_on_file)";
+const STATE_COLUMNS =
+  "(?:state|held_from|hold_reason|rework_count|review_on_file|cleared_package_id)";
 
 /**
  * Postgres accepts many spellings of the same statement. Reduce them to one

@@ -19,11 +19,13 @@ const ALLOWED = new Set([
   "packages/db/src/video-state.ts",
   "packages/db/migrations/0001_init.sql",
   "packages/db/migrations/0005_review_gate.sql",
+  "packages/db/migrations/0008_cleared_package.sql",
   // These tests name the forbidden patterns in order to prove they fail.
   "packages/db/test/state-writer-only.test.ts",
   "packages/db/test/video-state.test.ts",
   "packages/db/test/schema.test.ts",
   "packages/db/test/db.verify.test.ts",
+  "packages/db/test/db.verify2.test.ts",
   "packages/db/test/support/state-scan.ts",
 ]);
 
