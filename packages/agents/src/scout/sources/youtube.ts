@@ -61,6 +61,7 @@ async function videos(http: HttpClient, key: string, filter: Record<string, stri
     );
 }
 
+/** Read the configured regional chart using the supplied YouTube key. */
 export function youtubeChart(http: HttpClient, key = process.env.YOUTUBE_API_KEY): ResearchSource {
   return {
     kind: "youtube_chart",
@@ -74,6 +75,7 @@ export function youtubeChart(http: HttpClient, key = process.env.YOUTUBE_API_KEY
   };
 }
 
+/** Read tracked uploads in batches of up to 50 IDs without search calls. */
 export function youtubeChannels(
   http: HttpClient,
   key = process.env.YOUTUBE_API_KEY,

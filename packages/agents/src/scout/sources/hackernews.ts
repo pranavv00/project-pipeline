@@ -16,6 +16,7 @@ const story = z.object({
   dead: z.literal(false).optional(),
   deleted: z.literal(false).optional(),
 });
+/** Read the first ten top story IDs and skip deleted or unavailable stories. */
 export function hackerNews(http: HttpClient): ResearchSource {
   return {
     kind: "hackernews",

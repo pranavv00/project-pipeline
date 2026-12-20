@@ -1,6 +1,6 @@
 import { SourceItem } from "@studio/core";
 import { z } from "zod";
-import { checked, getJson, type PostClient } from "../http";
+import { checkedJson, getJson, type PostClient } from "../http";
 import type { ResearchSource } from "../types";
 
 const post = z.object({
@@ -16,6 +16,7 @@ const post = z.object({
     selftext: z.string().optional(),
   }),
 });
+/** Read hot posts only when OAuth app credentials and a user agent are configured. */
 export function reddit(
   http: PostClient,
   env: Record<string, string | undefined> = process.env,
@@ -37,9 +38,7 @@ export function reddit(
           "Content-Type": "application/x-www-form-urlencoded",
         },
       );
-      const token = z
-        .object({ access_token: z.string().min(1) })
-        .parse(JSON.parse(checked(response)));
+      const token = z.object({ access_token: z.string().min(1) }).parse(checkedJson(response));
       // https://www.reddit.com/dev/api/#GET_hot
       // https://github.com/reddit-archive/reddit/wiki/JSON
       const subs = b.profile.sources.subreddits.map((s) => encodeURIComponent(s)).join("+");

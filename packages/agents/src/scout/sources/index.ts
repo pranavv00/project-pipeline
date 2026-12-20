@@ -12,6 +12,7 @@ import { youtubeChannels, youtubeChart } from "./youtube";
 
 export { hackerNews, instagram, reddit, rss, youtubeChannels, youtubeChart };
 
+/** Build live adapters with optional publisher-provided Instagram discovery. */
 export function liveSources(discover?: InstagramDiscovery): ResearchSource[] {
   const http = fetchHttp();
   return [
@@ -42,6 +43,7 @@ const media = z.object({
   }),
 });
 export const HTTP_FIXTURES = fileURLToPath(new URL("../../../fixtures/http/", import.meta.url));
+/** Build offline adapters using only the supplied fixture directory. */
 export function fixtureSources(dir = HTTP_FIXTURES): ResearchSource[] {
   const http = fixtureHttp(dir);
   const discover: InstagramDiscovery = async (username) => {

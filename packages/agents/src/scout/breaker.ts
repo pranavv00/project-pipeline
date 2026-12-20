@@ -1,24 +1,83 @@
 import { MINUTE, SourceItem } from "@studio/core";
-import { loadBreaker, saveBreaker, type Brand } from "@studio/db";
+import {
+  loadBreaker,
+  saveBreaker,
+  recordItemsRead,
+  recordScoutPoll,
+  upsertCandidate,
+  type Brand,
+  type PollErrorCategory,
+} from "@studio/db";
+import { classifyPollError } from "./http";
 import type { ResearchSource, ScoutDeps, SourceReport } from "./types";
 
 export const COOLDOWN_MS = 15 * MINUTE;
 export const SOURCE_TIMEOUT_MS = 10000;
 
+/** Poll through the breaker and commit the outcome with any candidate updates before scoring. */
 export async function pollSource(
-  { db, clock, log }: ScoutDeps,
+  deps: ScoutDeps,
   brand: Brand,
   source: ResearchSource,
   timeoutMs = SOURCE_TIMEOUT_MS,
+  startedAt = deps.clock.now(),
+) {
+  const { db, clock } = deps;
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: brand.profile.timezone }).format(
+    startedAt,
+  );
+  const { report, items } = await attempt(deps, brand, source, timeoutMs);
+  const finishedAt = clock.now();
+  const unique = new Map(items.map((item) => [item.sourceItemId, item]));
+  const observations = await db.transaction(async (tx) => {
+    const rows = [];
+    if (unique.size) await recordItemsRead(tx, brand.id, day, source.kind, [...unique.keys()]);
+    for (const item of unique.values()) {
+      const row = await upsertCandidate(tx, brand.id, item, startedAt);
+      if (!row) continue;
+      if (row.isNew) report.newItems++;
+      else report.refreshedItems++;
+      rows.push({ ...row, item });
+    }
+    await recordScoutPoll(tx, brand.id, day, {
+      ...report,
+      startedAt,
+      finishedAt,
+      fetched: items.length,
+    });
+    return rows;
+  });
+  return { report, items, observations };
+}
+
+async function attempt(
+  { db, clock, log }: ScoutDeps,
+  brand: Brand,
+  source: ResearchSource,
+  timeoutMs: number,
 ): Promise<{ report: SourceReport; items: SourceItem[] }> {
   const kind = source.kind;
-  const empty = (status: SourceReport["status"], error?: string) => ({
-    report: { source: kind, status, itemsRead: 0, ...(error ? { error } : {}) },
-    items: [],
+  const outcome = (
+    status: SourceReport["status"],
+    items: SourceItem[] = [],
+    errorCategory: PollErrorCategory | null = null,
+  ) => ({
+    report: {
+      source: kind,
+      status,
+      itemsRead: items.length,
+      newItems: 0,
+      refreshedItems: 0,
+      errorCategory,
+      ...(errorCategory
+        ? { error: errorCategory === "timeout" ? "Source timed out" : errorCategory }
+        : {}),
+    },
+    items,
   });
   let configurationFailed = false;
   try {
-    if (!source.isConfigured(brand)) return empty("not_configured");
+    if (!source.isConfigured(brand)) return outcome("not_configured");
   } catch {
     configurationFailed = true;
   }
@@ -28,18 +87,19 @@ export async function pollSource(
     if (!state.retryAt) return true;
     const now = clock.now();
     if (state.retryAt > now) return false;
-    // Lease the half-open call under the row lock. A crashed worker cannot block it forever.
+    // Reserve the sole half-open trial under the row lock. Let it expire just after
+    // the request deadline so another worker can recover if this one crashes.
     await saveBreaker(tx, brand.id, kind, {
       ...state,
       retryAt: new Date(now.getTime() + timeoutMs + 1000),
     });
     return true;
   });
-  if (!allowed) return empty("skipped_breaker_open");
+  if (!allowed) return outcome("skipped_breaker_open");
 
   let timer: NodeJS.Timeout | undefined;
   let items: SourceItem[] = [];
-  let error: string | undefined;
+  let error: PollErrorCategory | null = null;
   const timeout = new Error("Source timed out");
   try {
     if (configurationFailed) throw new Error("Configuration failed");
@@ -56,15 +116,11 @@ export async function pollSource(
           Object.values(i).some((v) => typeof v === "string" && v.includes("\0")),
       )
     )
-      throw new Error("Invalid source data");
+      throw new SyntaxError("Invalid source data");
   } catch (e) {
-    error =
-      e === timeout
-        ? timeout.message
-        : e instanceof Error && /^HTTP \d{3}$/.test(e.message)
-          ? e.message
-          : "Source poll failed";
-    log.warn("Scout poll failed", { source: kind, brandId: brand.id, error });
+    // Never forward source messages or parser diagnostics, which may contain response text.
+    error = e === timeout ? "timeout" : classifyPollError(e);
+    log.warn("Scout poll failed", { source: kind, brandId: brand.id, errorCategory: error });
   } finally {
     clearTimeout(timer);
   }
@@ -76,6 +132,6 @@ export async function pollSource(
       retryAt: failures >= 3 ? new Date(clock.now().getTime() + COOLDOWN_MS) : null,
     });
   });
-  if (error) return empty("failed", error);
-  return { report: { source: kind, status: "ok", itemsRead: items.length }, items };
+  if (error) return outcome("failed", [], error);
+  return outcome("ok", items);
 }

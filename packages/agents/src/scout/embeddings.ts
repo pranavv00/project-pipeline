@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { EMBEDDING_DIMENSIONS, type Embedder } from "@studio/core";
 import { z } from "zod";
-import { checked, fetchHttp, type PostClient } from "./http";
+import { checkedJson, fetchHttp, type PostClient } from "./http";
 
 const stop = new Set(
   "a an the of to and for by in on at is are its with from has have new how why what this it".split(
@@ -21,6 +21,7 @@ const aliases = new Map(
   }),
 );
 
+/** Produce deterministic normalized headline vectors offline. */
 export class FakeEmbedder implements Embedder {
   readonly name = "fake";
   embed(texts: readonly string[]) {
@@ -47,6 +48,7 @@ export class FakeEmbedder implements Embedder {
   }
 }
 
+/** Request Voyage vectors in batches and restore input order. */
 export class VoyageEmbedder implements Embedder {
   readonly name = "voyage-4-lite";
   constructor(
@@ -74,7 +76,7 @@ export class VoyageEmbedder implements Embedder {
             )
             .length(input.length),
         })
-        .parse(JSON.parse(checked(response)));
+        .parse(checkedJson(response));
       data
         .sort((a, b) => a.index - b.index)
         .forEach((row, index) => {
@@ -86,6 +88,7 @@ export class VoyageEmbedder implements Embedder {
     return result;
   }
 }
+/** Choose the offline embedder by default or require a key for Voyage. */
 export function createEmbedder(env: Record<string, string | undefined> = process.env): Embedder {
   const provider = env.EMBEDDINGS_PROVIDER?.trim() || "fake";
   if (provider === "fake") return new FakeEmbedder();

@@ -1,12 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PollErrorCategory } from "@studio/db";
+import { ZodError } from "zod";
 import type { HttpClient, HttpResponse } from "./types";
 
 export interface PostClient extends HttpClient {
   post(url: string, body: string, headers: Record<string, string>): Promise<HttpResponse>;
 }
 
+/** Create a live client with a deadline covering both headers and body. */
 export function fetchHttp(timeoutMs = 8000): PostClient {
   async function request(url: string, headers?: Record<string, string>, body?: string) {
     const response = await fetch(url, {
@@ -23,6 +26,7 @@ export function fetchHttp(timeoutMs = 8000): PostClient {
   };
 }
 
+/** Replay recorded URLs only and fail closed on any missing recording. */
 export function fixtureHttp(dir: string): PostClient {
   const files = new Map(
     Object.entries(
@@ -37,14 +41,42 @@ export function fixtureHttp(dir: string): PostClient {
   return { get: replay, post: replay };
 }
 
+/** Reduce HTTP, deadline and decoding failures to a safe category without exposing payloads. */
+export function classifyPollError(error: unknown): PollErrorCategory {
+  if (error instanceof SyntaxError || error instanceof ZodError || error instanceof RangeError)
+    return "invalid_response";
+  if (!(error instanceof Error)) return "other";
+  if (error.name === "TimeoutError" || error.name === "AbortError") return "timeout";
+  const status = Number(/^HTTP (\d{3})$/.exec(error.message)?.[1]);
+  if (status === 401 || status === 403) return "not_authorised";
+  if (status === 429) return "rate_limited";
+  if (status === 408 || status === 504) return "timeout";
+  if (status >= 400 && status < 500) return "http_client_error";
+  if (status >= 500 && status < 600) return "http_server_error";
+  return "other";
+}
+
+/** Return a successful response body or throw only its HTTP status. */
 export function checked(response: HttpResponse) {
   if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}`);
   return response.body;
 }
+
+/** Decode a successful JSON response without including malformed content in errors. */
+export function checkedJson(response: HttpResponse): unknown {
+  const body = checked(response);
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    throw new SyntaxError("Invalid JSON response");
+  }
+}
+
+/** Fetch JSON and reject failed HTTP responses before decoding. */
 export async function getJson(
   http: HttpClient,
   url: string,
   headers?: Record<string, string>,
 ): Promise<unknown> {
-  return JSON.parse(checked(await http.get(url, { headers }))) as unknown;
+  return checkedJson(await http.get(url, { headers }));
 }

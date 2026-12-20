@@ -3,6 +3,7 @@ import type { InstagramDiscovery, ResearchSource } from "../types";
 
 // https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/business-discovery/
 // Only the publisher resolves media fields and holds the account token.
+/** Map tracked posts through the publisher’s discovery function without accessing tokens. */
 export function instagram(discover?: InstagramDiscovery): ResearchSource {
   return {
     kind: "instagram",

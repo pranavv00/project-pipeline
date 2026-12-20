@@ -38,6 +38,7 @@ const feed = z.union([
     .transform((r) => r.feed.entry ?? []),
 ]);
 
+/** Combine RSS and Atom entries, retaining healthy feeds when another fails. */
 export function rss(http: HttpClient): ResearchSource {
   return {
     kind: "rss",
@@ -48,8 +49,14 @@ export function rss(http: HttpClient): ResearchSource {
           // https://www.rssboard.org/rss-specification
           // https://www.rfc-editor.org/rfc/rfc4287
           const body = checked(await http.get(f.url));
-          if (/<!DOCTYPE/i.test(body)) throw new Error("Unsupported feed doctype");
-          return feed.parse(parser.parse(body)).flatMap((raw) => {
+          if (/<!DOCTYPE/i.test(body)) throw new SyntaxError("Unsupported feed doctype");
+          let parsed: unknown;
+          try {
+            parsed = parser.parse(body, true);
+          } catch {
+            throw new SyntaxError("Invalid feed");
+          }
+          return feed.parse(parsed).flatMap((raw) => {
             const row = entry.safeParse(raw);
             if (!row.success) return [];
             const e = row.data;
@@ -71,8 +78,7 @@ export function rss(http: HttpClient): ResearchSource {
           });
         }),
       );
-      if (results.length && results.every((r) => r.status === "rejected"))
-        throw new Error("Feeds unavailable");
+      if (results.length && results.every((r) => r.status === "rejected")) throw results[0]!.reason;
       return results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
     },
   };

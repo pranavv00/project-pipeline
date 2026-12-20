@@ -14,6 +14,7 @@ function median(values: number[]) {
 // Cold start: assume square-root growth through day seven. Scale the author's
 // other uploads to this age, or use a 10k first-day prior until one exists.
 const growth = (hours: number) => Math.sqrt(Math.min(168, Math.max(1, hours)) / 24);
+/** Compare views with the author’s age-matched median or estimate it at cold start. */
 export function outlier(
   views: number | undefined,
   ageHours: number,
@@ -33,15 +34,18 @@ export function outlier(
     method: comparable.length ? "history" : "growth_curve",
   };
 }
+/** Return nonnegative views per hour or null without two time-separated samples. */
 export function velocity(current: number | undefined, previous: number | undefined, hours: number) {
   return current === undefined || previous === undefined || !(hours > 0)
     ? null
     : Math.max(0, current - previous) / hours;
 }
+/** Clamp cosine distance to its valid range and preserve missing history as null. */
 export function novelty(distance?: number) {
   return distance === undefined ? null : Math.min(2, Math.max(0, distance));
 }
 export const SCORE_WEIGHTS = { outlier: 35, velocity: 20, fit: 30, novelty: 15 };
+/** Combine available signals on a 0–100 scale, defaulting to 50 without evidence. */
 export function totalScore(s: Omit<CandidateScores, "total">) {
   const normalized = {
     outlier: s.outlier === null ? null : s.outlier / 5,

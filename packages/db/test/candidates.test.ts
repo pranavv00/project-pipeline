@@ -33,24 +33,34 @@ it("admits exactly one brand racing with a different key for the same embedding 
   const a = { ...lock, brandId, topicKey: "launch" };
   const b = { ...lock, brandId: other, topicKey: "debut" };
   const winners = await Promise.all([tryLockTopic(db, a), tryLockTopic(db, b)]);
-  expect(winners.filter(Boolean)).toHaveLength(1);
-  const winner = winners[0] ? a : b;
-  const loser = winners[0] ? b : a;
-  expect(await tryLockTopic(db, winner)).toBe(true);
+  expect(winners.filter((result) => result.acquired)).toHaveLength(1);
+  const winner = winners[0].acquired ? a : b;
+  const loser = winners[0].acquired ? b : a;
+  const holder = { brandId: winner.brandId, topicKey: winner.topicKey };
+  expect(winners.find((result) => !result.acquired)).toEqual({
+    acquired: false,
+    holder: { ...holder, sameBrand: false },
+  });
+  for (const topicKey of [winner.topicKey, "paraphrase"]) {
+    expect(await tryLockTopic(db, { ...winner, topicKey })).toEqual({
+      acquired: false,
+      holder: { ...holder, sameBrand: true },
+    });
+  }
   expect(
     await tryLockTopic(db, {
       ...loser,
       topicKey: winner.topicKey,
       embedding: embedding.toReversed(),
     }),
-  ).toBe(false);
+  ).toEqual({ acquired: false, holder: { ...holder, sameBrand: false } });
   expect(
     await tryLockTopic(db, {
       ...loser,
       now: lock.expiresAt,
       expiresAt: new Date(now.getTime() + 2 * HOUR),
     }),
-  ).toBe(true);
+  ).toEqual({ acquired: true });
 });
 it("includes queued videos in memory and excludes failed or other-brand topics", async () => {
   const { videoId } = await createVideo(
