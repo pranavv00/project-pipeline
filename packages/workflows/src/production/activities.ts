@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import {
+  dataBlock,
   AgentOutputError,
   OverBudgetError,
   writeScript,
@@ -77,6 +78,28 @@ export function createProductionActivities(
   const prefix = repair ? `production:repair-${repair.eventId}:` : "production:";
   const reuseScript = repair && repair.from !== "approved";
   const reusePlan = repair?.from === "planned";
+  async function feedback(videoId: VideoId) {
+    if (!repair) return "";
+    // An operator release may resume a send-back after an intervening hold.
+    const { rows } = await db.query<{ detail: string }>(
+      `SELECT detail FROM video_events WHERE video_id=$1 AND id<=$2
+       AND event->>'type'='review_sent_back' ORDER BY id DESC LIMIT 1`,
+      [videoId, repair.eventId],
+    );
+    return rows[0]?.detail ?? repair.detail;
+  }
+  function producer(detail: string): Runtime["agents"] {
+    return detail
+      ? {
+          mode: agents.mode,
+          run: (request) =>
+            agents.run({
+              ...request,
+              prompt: request.prompt + "\n" + dataBlock("review feedback", detail),
+            }),
+        }
+      : agents;
+  }
   const done = options.onStage ?? (() => {});
   async function context(videoId: VideoId) {
     const video = await getVideo(db, videoId);
@@ -93,8 +116,7 @@ export function createProductionActivities(
   // Read by the exact attempt key. Latest would replay a later revision's
   // verdict against an earlier plan after an interrupted repair loop.
   async function saved(videoId: VideoId, key: string) {
-    if (reuseScript && (key === "script" || key === "voice"))
-      return getLatestArtifact(db, videoId, key);
+    if (reuseScript && key === "script") return getLatestArtifact(db, videoId, key);
     if (reusePlan && key === "plan:0") {
       // Recover the original plan even if this attempt already repaired some frames.
       const { rows } = await db.query<{ content: unknown; meta: Record<string, unknown> }>(
@@ -172,7 +194,7 @@ export function createProductionActivities(
             topic: video.topic,
             angle: video.angle ?? video.topic,
             brief: brief ? FormatBrief.parse(brief.content) : outline(style),
-            lessons: repair ? [repair.detail] : [],
+            lessons: [await feedback(videoId)].filter(Boolean),
             lead: candidate
               ? { url: candidate.item.url, title: candidate.item.title }
               : {
@@ -210,7 +232,7 @@ export function createProductionActivities(
             scope,
             style,
             script,
-            problems: repair ? [repair.detail, ...problems] : problems,
+            problems: [...[await feedback(videoId)].filter(Boolean), ...problems],
             notes: await notesForRole("scene_planner", brand.slug),
           });
           await saveArtifact(db, {
@@ -234,7 +256,6 @@ export function createProductionActivities(
       return { ok: true };
     },
     async voice({ videoId }) {
-      if (reuseScript && (await saved(videoId, "voice"))) return { ok: true };
       let track = (await saved(videoId, "voice"))?.content;
       if (!track) {
         await progress(videoId, "producer", "Voicing the script and timing captions");
@@ -254,7 +275,14 @@ export function createProductionActivities(
         const { voice, pronunciation } = brand.profile;
         const voiceId =
           provider.name === "say" && voice.voiceId === "demo-en" ? "Samantha" : voice.voiceId;
-        const audio = await buildVoiceTrack({ script, provider, voiceId, pronunciation, store });
+        const audio = await buildVoiceTrack({
+          script,
+          provider,
+          voiceId,
+          pronunciation,
+          store,
+          audioKey: repair ? `videos/${videoId}/production/${repair.eventId}/voice.wav` : undefined,
+        });
         await saveArtifact(db, {
           videoId,
           kind: "voice",
@@ -308,6 +336,7 @@ export function createProductionActivities(
           inputs,
           store,
           audioKey: voice.audioKey,
+          feedback: await feedback(videoId),
           prefix: `videos/${videoId}/production/${repair ? repair.eventId + "/" : ""}${revision}`,
           progress: report,
           cacheDir: options.cacheDir,
@@ -359,7 +388,7 @@ export function createProductionActivities(
                     .join(" "),
                 });
               }
-              return checkFrames(agents, {
+              return checkFrames(producer(await feedback(videoId)), {
                 frames,
                 aspect,
                 scope,
