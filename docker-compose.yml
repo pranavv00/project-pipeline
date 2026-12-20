@@ -1,0 +1,58 @@
+# The three services Studio needs: Postgres with pgvector, S3-compatible
+# storage, and Temporal. Start with `pnpm stack:up`, stop with `pnpm stack:down`.
+# Credentials here are for local development only and match .env.example.
+name: studio
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: studio
+      POSTGRES_DB: studio
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio -d studio"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # MinIO no longer publishes its own images, so this is Chainguard's build of
+  # the same server. The app creates its bucket on first use.
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: studio
+      MINIO_ROOT_PASSWORD: studio-local-secret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+
+  # Temporal's single-binary dev server, with its state kept in a volume so
+  # workflows and timers survive a restart. The web UI is on port 8233.
+  temporal:
+    image: temporalio/temporal:latest
+    # The image runs as a non-root user that cannot write to a fresh volume.
+    user: "0:0"
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/data/temporal.db"]
+    ports:
+      - "7233:7233"
+      - "8233:8233"
+    volumes:
+      - temporaldata:/data
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "localhost:7233"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:
+  miniodata:
+  temporaldata:
