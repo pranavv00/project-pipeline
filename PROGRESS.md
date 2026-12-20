@@ -216,6 +216,8 @@ Each of these has an offline implementation so the pipeline runs with no paid ke
 | 2026-12-21 | The agent budget lock is held through the attempt, so calls charged to one brand or one video run one at a time | The simplest way to make ten concurrent calls respect a budget with room for one. Revisit with reserve-and-settle if throughput matters. |
 | 2026-12-21 | Research runs once per brand per day; a second run returns the first result | The same rule the Temporal workflow id gives, for the in-process runner |
 | 2026-12-21 | `packages/storage` and `packages/media` are packages of their own, and the CLI is `apps/cli` | The renderer, the publisher and the dashboard all need storage; speech and FFmpeg tooling are not Remotion code |
+| 2026-12-21 | X, LinkedIn and Google become research sources, Instagram research widens to hashtags, and the best short videos found are watched (frames and transcript read, a format card kept, the rest deleted) | Asked for by the operator, to match the reference reel. Official and licensed interfaces only, so no account of ours can be banned for it. This reverses "Not taken, on purpose" for X and LinkedIn above. |
+| 2026-12-21 | The system works toward views it cannot promise: a results screen with views per hour and outlier multiples, posting times chosen from results, and title and cover tests | Asked for by the operator. Nothing in the product states or implies a guaranteed number. |
 | 2026-12-21 | When Claude usage ran low, building moved almost entirely to Astra 6.3 workers run side by side | Asked for by the operator |
 
 ## Needs Pranav
