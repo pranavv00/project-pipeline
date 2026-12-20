@@ -1,0 +1,11 @@
+{
+  "items": [
+    {
+      "id": {
+        "kind": "youtube#video",
+        "videoId": "fixture0000"
+      }
+    }
+  ],
+  "nextPageToken": "p2"
+}

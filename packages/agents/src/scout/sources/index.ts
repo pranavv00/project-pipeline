@@ -5,6 +5,10 @@ import { z } from "zod";
 import { fetchHttp, fixtureHttp } from "../http";
 import type { InstagramDiscovery, ResearchSource } from "../types";
 import { hackerNews } from "./hackernews";
+import { metered, type Ledger } from "../quota";
+import { xPosts, googleSearch, syndicated } from "./feeds";
+export * from "./feeds";
+export * from "./instagram";
 import { instagram } from "./instagram";
 import { reddit } from "./reddit";
 import { rss } from "./rss";
@@ -12,17 +16,37 @@ import { youtubeChannels, youtubeChart } from "./youtube";
 
 export { hackerNews, instagram, reddit, rss, youtubeChannels, youtubeChart };
 
-/** Build live adapters with optional publisher-provided Instagram discovery. */
-export function liveSources(discover?: InstagramDiscovery): ResearchSource[] {
+/** Bind daily limits to all live clients, including calls shared across brands. */
+export function liveSources(
+  ledger: Ledger,
+  env: Record<string, string | undefined> = process.env,
+): ResearchSource[] {
   const http = fetchHttp();
+  const client = (bucket: string, limit: number) => metered(http, ledger, bucket, limit);
+  const yt = client("youtube", 10000);
+  const key = env.YOUTUBE_API_KEY || "";
   return [
-    youtubeChannels(http),
-    youtubeChart(http),
-    rss(http),
-    reddit(http),
-    hackerNews(http),
-    instagram(discover),
-  ];
+    youtubeChannels(yt, key),
+    youtubeChart(yt, key),
+    rss(client("rss", 500)),
+    reddit(client("reddit", 500), env),
+    hackerNews(client("hackernews", 500)),
+    instagram(),
+    xPosts(client("x", 50), env.X_BEARER_TOKEN),
+    googleSearch(client("cse", 100), env.GOOGLE_CSE_KEY, env.GOOGLE_CSE_ID),
+    ...(["google_news", "google_trends", "linkedin"] as const).map((kind) =>
+      // 2026-12-21 https://news.google.com/rss/search?q=technology restricts its public
+      // feed to personal readers. A separate permission is necessary for Studio.
+      kind === "google_news" && env.GOOGLE_NEWS_RSS_LICENSED !== "true"
+        ? {
+            kind,
+            tier: "licensed" as const,
+            isConfigured: () => false,
+            poll: () => Promise.resolve([]),
+          }
+        : syndicated(client(kind, 500), kind),
+    ),
+  ].map((s) => ({ ...s, tier: s.tier ?? "official", origin: "live", timeoutMs: 180000 }));
 }
 
 const media = z.object({
@@ -62,7 +86,7 @@ export function fixtureSources(dir = HTTP_FIXTURES): ResearchSource[] {
     }));
   };
   return [
-    youtubeChannels(http, "fixture"),
+    youtubeChannels(http, "fixture", false),
     youtubeChart(http, "fixture"),
     rss(http),
     reddit(http, {
@@ -72,5 +96,42 @@ export function fixtureSources(dir = HTTP_FIXTURES): ResearchSource[] {
     }),
     hackerNews(http),
     instagram(discover),
+  ].map((s) => ({ ...s, origin: "recorded", tier: "official" }));
+}
+
+/** Replay additional feeds for the demo without modifying the operator's stored brand or URL map. */
+export function wideFixtures(dir = HTTP_FIXTURES): ResearchSource[] {
+  const http = fixtureHttp(join(dir, "wide"));
+  const sources = [
+    xPosts(http, "fixture"),
+    googleSearch(http, "fixture", "demo"),
+    syndicated(http, "google_news"),
+    syndicated(http, "google_trends"),
+    syndicated(http, "linkedin"),
   ];
+  return sources.map((source) => ({
+    ...source,
+    origin: "recorded",
+    isConfigured: (b) => b.slug === "demo" || source.isConfigured(b),
+    poll: (b) =>
+      source.poll(
+        b.slug !== "demo"
+          ? b
+          : {
+              ...b,
+              profile: {
+                ...b.profile,
+                sources: {
+                  ...b.profile.sources,
+                  queries: ["india tech"],
+                  xAccountIds: ["71"],
+                  xListIds: ["82"],
+                  googleNewsTopics: ["TECH"],
+                  googleTrendsRegion: "IN",
+                  linkedinFeeds: ["https://publisher.example/feed"],
+                },
+              },
+            },
+      ),
+  }));
 }

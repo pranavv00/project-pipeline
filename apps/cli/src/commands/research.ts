@@ -11,6 +11,7 @@ import type { Command } from "../command";
 /** What `studio research` prints for one idea: the ruling, the source and the analyst's brief. */
 export interface IdeaReport extends IdeaOutcome {
   sourceTitle?: string;
+  velocityUnit?: "views/h" | "interactions/h";
   sourceUrl?: string;
   source?: string;
   scores?: CandidateScores | null;
@@ -40,8 +41,17 @@ export async function research(
     ideas.push({
       ...idea,
       sourceTitle: candidate?.item.title,
+      velocityUnit:
+        candidate?.item.sourceItemId.startsWith("x:") ||
+        (candidate?.item.source === "instagram" && candidate.item.stats.views === undefined)
+          ? "interactions/h"
+          : "views/h",
       sourceUrl: candidate?.item.url,
-      source: candidate?.item.source,
+      source:
+        candidate?.item.source === "rss" &&
+        /^(x|google|google_news|google_trends|linkedin):/.test(candidate.item.sourceItemId)
+          ? candidate.item.sourceItemId.split(":")[0]
+          : candidate?.item.source,
       scores: candidate?.scores,
       brief: brief ? FormatBrief.parse(brief.content) : undefined,
     });
@@ -63,14 +73,14 @@ const SOURCE_STATUS: Record<string, string> = {
   not_configured: "not configured",
 };
 
-function scoreLine(scores: CandidateScores | null | undefined): string {
+function scoreLine(scores: CandidateScores | null | undefined, unit = "views/h"): string {
   if (!scores) return "";
   const part = (label: string, value: number | null, digits: number, unit = "") =>
     value === null ? undefined : `${label} ${value.toFixed(digits)}${unit}`;
   return [
     `score ${scores.total}/100`,
     part("outlier", scores.outlier, 1, "x"),
-    part("velocity", scores.velocity, 0, " views/h"),
+    part("velocity", scores.velocity, 0, " " + unit),
     part("fit", scores.fit, 1, "/10"),
     part("novelty", scores.novelty, 2),
   ]
@@ -93,11 +103,17 @@ export function formatResearch(report: ResearchReport): string {
   out.push("Sources");
   if (result.sources.length === 0) out.push("  none polled");
   for (const s of result.sources) {
-    const counts =
-      s.status === "ok"
-        ? `${s.itemsRead} read (${s.newItems ?? 0} new, ${s.refreshedItems ?? 0} refreshed)`
-        : (SOURCE_STATUS[s.status] ?? s.status);
-    out.push(`  ${s.source.padEnd(16)} ${counts}${s.error ? `: ${s.error}` : ""}`);
+    const state = s.status === "ok" ? (s.origin ?? "ok") : (SOURCE_STATUS[s.status] ?? s.status);
+    out.push(
+      `  ${s.source.padEnd(16)} ${s.itemsRead} read (${s.newItems ?? 0} new, ${s.refreshedItems ?? 0} refreshed), ${s.duplicateItems ?? 0} duplicate, ${s.watched ?? 0} watched | ${s.tier ?? "official"} | ${state} | last success ${s.lastSuccessAt ?? "none"}${s.error ? " " + s.error : ""}`,
+    );
+  }
+  for (const tier of ["official", "licensed", "collector"]) {
+    const rows = result.sources.filter((s) => (s.tier ?? "official") === tier);
+    if (rows.length)
+      out.push(
+        `  ${tier} total  ${rows.reduce((n, s) => n + s.itemsRead, 0)} read, ${rows.reduce((n, s) => n + (s.watched ?? 0), 0)} watched`,
+      );
   }
   out.push(`  ${result.repeatsDropped} repeats and duplicates dropped`, "");
 
@@ -120,7 +136,7 @@ export function formatResearch(report: ResearchReport): string {
     out.push(`   Why: ${idea.reason}`);
     if (idea.sourceTitle) out.push(`   Seen as: "${idea.sourceTitle}" (${idea.source})`);
     if (idea.sourceUrl) out.push(`   ${idea.sourceUrl}`);
-    const scores = scoreLine(idea.scores);
+    const scores = scoreLine(idea.scores, idea.velocityUnit);
     if (scores) out.push(`   Signals: ${scores}`);
     if (idea.brief) {
       const b = idea.brief;
