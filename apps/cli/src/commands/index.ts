@@ -1,5 +1,6 @@
 import type { Command } from "../command";
 import { accountsCommand } from "./accounts";
+import { demoWorldCommand } from "./demo-world";
 import { approveCommand } from "./approve";
 import { autonomyCommand } from "./autonomy";
 import { inboxCommand } from "./inbox";
@@ -28,5 +29,6 @@ export const COMMANDS: readonly Command[] = [
   accountsCommand,
   autonomyCommand,
   simulateCommand,
+  demoWorldCommand,
   reportCommand,
 ];

@@ -1,0 +1,21 @@
+{
+  "slug": "socket",
+  "name": "Socket Stories",
+  "language": "hinglish",
+  "mode": "automatic",
+  "niche": "Electric mobility and charging infrastructure",
+  "audience": "Apartment residents and scooter riders comparing urban charging options",
+  "tone": "Switch from English engineering terms to conversational Hindi for the rider takeaway.",
+  "style": "Pit stop",
+  "component": "comparison",
+  "background": "#301B16",
+  "accent": "#FF7652",
+  "accentAlt": "#FFE095",
+  "display": "Bricolage Grotesque",
+  "slots": [
+    "07:20",
+    "18:20",
+    "12:20",
+    "20:20"
+  ]
+}

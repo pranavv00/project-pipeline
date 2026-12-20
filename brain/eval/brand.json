@@ -1,0 +1,21 @@
+{
+  "slug": "eval",
+  "name": "Eval Daily",
+  "language": "en",
+  "mode": "automatic",
+  "niche": "Model evaluation and inference costs",
+  "audience": "Indian ML teams planning compute capacity",
+  "tone": "Speak like a lab partner. Name the workload and unit before comparing runs.",
+  "style": "Bench notes",
+  "component": "bar_chart",
+  "background": "#101A1E",
+  "accent": "#55E6AD",
+  "accentAlt": "#EFE779",
+  "display": "Inter",
+  "slots": [
+    "07:10",
+    "18:10",
+    "12:10",
+    "20:10"
+  ]
+}

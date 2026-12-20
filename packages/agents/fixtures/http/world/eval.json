@@ -1,0 +1,52 @@
+{
+  "subjects": [
+    "Tensor batches",
+    "Voice latency",
+    "Prompt caches",
+    "GPU queues",
+    "Quantised weights",
+    "Context limits",
+    "Token budgets",
+    "Vector search",
+    "Cold starts",
+    "OCR accuracy",
+    "Hindi embeddings",
+    "Speech models",
+    "GPU rentals",
+    "Local inference",
+    "Image encoders",
+    "Reranking",
+    "Model routing",
+    "Long prompts",
+    "Code generation",
+    "Search recall",
+    "Training memory",
+    "Audio decoding",
+    "Edge inference",
+    "Batch pricing"
+  ],
+  "desks": [
+    "Small models",
+    "Mobile tests",
+    "Lab notes",
+    "CPU trials",
+    "Cloud tests",
+    "Open weights"
+  ],
+  "angles": [
+    "under load",
+    "at peak traffic",
+    "on a laptop",
+    "with noisy inputs",
+    "after warmup",
+    "in a blind test"
+  ],
+  "counts": {
+    "youtube_channel": 24,
+    "youtube_chart": 38,
+    "rss": 40,
+    "reddit": 40,
+    "hackernews": 28,
+    "instagram": 18
+  }
+}
