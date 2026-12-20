@@ -11,7 +11,7 @@ import {
   type VideoPosition,
 } from "@studio/core";
 import { toVector, type Db, type Queryable } from "./client";
-import { hasReviewOfCurrentPackage } from "./reviews";
+import { hasReviewOfCurrentPackage, latestPackageId } from "./reviews";
 
 /**
  * The only code that writes a video's state.
@@ -65,9 +65,11 @@ interface PositionRow {
   hold_reason: string | null;
   rework_count: number;
   review_on_file: boolean;
+  cleared_package_id: string | null;
 }
 
-const POSITION_COLUMNS = "state, held_from, hold_reason, rework_count, review_on_file";
+const POSITION_COLUMNS =
+  "state, held_from, hold_reason, rework_count, review_on_file, cleared_package_id";
 
 function toPosition(row: PositionRow): VideoPosition {
   const state = VideoState.parse(row.state);
@@ -89,15 +91,65 @@ async function allowStateWrite(tx: Queryable): Promise<void> {
 }
 
 /**
- * Events that claim a review exists: recording one, passing one, and the
- * operator approving through the review gate.
+ * Checks an event against what is really stored, beyond what the state
+ * machine can know. The machine trusts `reviewOnFile`; this is where that
+ * fact, and the package it belongs to, are verified, so no caller can simply
+ * claim a review happened and a package swapped after clearance does not count.
+ * Returns why the event must be refused, or undefined.
  */
-function reliesOnAReview(event: VideoEvent): boolean {
-  return (
-    event.type === "review_recorded" ||
-    event.type === "review_passed" ||
-    (event.type === "human_released" && event.to === "reviewed")
-  );
+async function storedEvidenceProblem(
+  tx: Queryable,
+  videoId: VideoId,
+  event: VideoEvent,
+  clearedPackageId: string | null,
+): Promise<string | undefined> {
+  switch (event.type) {
+    case "review_recorded":
+      return (await hasReviewOfCurrentPackage(tx, videoId))
+        ? undefined
+        : "no review is stored for the video's current package";
+    case "review_passed":
+      return (await hasReviewOfCurrentPackage(tx, videoId, { passing: true }))
+        ? undefined
+        : "no passing review is stored for the video's current package";
+    case "human_released":
+      if (event.to !== "reviewed") return undefined;
+      // The operator may overrule a review, but only one that exists to be read.
+      return (await hasReviewOfCurrentPackage(tx, videoId))
+        ? undefined
+        : "no review is stored for the video's current package";
+    case "slot_assigned":
+    case "publish_confirmed": {
+      const newest = await latestPackageId(tx, videoId);
+      return clearedPackageId !== null && clearedPackageId === newest
+        ? undefined
+        : "the package was replaced after it was cleared, so it needs a new review";
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Which package is cleared for publishing after this move. Passing the review
+ * gate clears the newest package. Going back to be remade or re-reviewed
+ * clears nothing. Any other move leaves it as it was.
+ */
+async function clearedPackageAfter(
+  tx: Queryable,
+  videoId: VideoId,
+  current: VideoPosition,
+  next: VideoPosition,
+  clearedPackageId: string | null,
+): Promise<string | null> {
+  const where = next.state === "needs_human" ? next.heldFrom : next.state;
+  if (!next.reviewOnFile || where === "packaged") return null;
+  const passedTheGate = next.state === "reviewed" && current.state !== "scheduled";
+  const cameFromPackaged =
+    current.state === "packaged" ||
+    (current.state === "needs_human" && current.heldFrom === "packaged");
+  if (passedTheGate && cameFromPackaged) return (await latestPackageId(tx, videoId)) ?? null;
+  return clearedPackageId;
 }
 
 /** A blank key would be stored as a real value and collide with itself on the next retry. */
@@ -143,17 +195,19 @@ export async function applyVideoEvent(
     const result = transition(current, event);
     if (!result.ok) throw new IllegalTransitionError(videoId, result.error);
 
-    // The state machine trusts `reviewOnFile`. This is where that fact is
-    // checked against what is really stored, so no caller can simply claim a
-    // review happened, and a package swapped after its review does not count.
-    if (reliesOnAReview(event) && !(await hasReviewOfCurrentPackage(tx, videoId))) {
-      throw new IllegalTransitionError(
-        videoId,
-        `cannot apply ${event.type}: no review is stored for the video's current package`,
-      );
+    const problem = await storedEvidenceProblem(tx, videoId, event, rows[0].cleared_package_id);
+    if (problem) {
+      throw new IllegalTransitionError(videoId, `cannot apply ${event.type}: ${problem}`);
     }
 
     const next = result.next;
+    const cleared = await clearedPackageAfter(
+      tx,
+      videoId,
+      current,
+      next,
+      rows[0].cleared_package_id,
+    );
     const held = next.state === "needs_human" ? next : undefined;
     // The detail is kept on the row only while it explains where the video sits.
     const detail = held || next.state === "failed" ? (options.detail ?? null) : null;
@@ -163,7 +217,7 @@ export async function applyVideoEvent(
       `UPDATE videos
           SET state = $2, held_from = $3, hold_reason = $4, rework_count = $5,
               review_on_file = $6, state_detail = $7,
-              updated_at = coalesce($8::timestamptz, now())
+              updated_at = coalesce($8::timestamptz, now()), cleared_package_id = $9
         WHERE id = $1`,
       [
         videoId,
@@ -174,6 +228,7 @@ export async function applyVideoEvent(
         next.reviewOnFile,
         detail,
         options.at ?? null,
+        cleared,
       ],
     );
     await tx.query(

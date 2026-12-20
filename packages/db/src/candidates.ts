@@ -146,7 +146,8 @@ export async function setCandidateVerdict(
   by: string,
   at: Date,
 ) {
-  // Scout may not undo approval or apply a decision based on an obsolete poll.
+  // The scout may only rule on an item nobody has ruled on yet, and only from
+  // the poll it is looking at. It can never overwrite the editor's verdict.
   await db.query(
     `UPDATE candidates
      SET verdict = $2,
@@ -154,7 +155,7 @@ export async function setCandidateVerdict(
          verdict_by = $4,
          verdict_at = $5
      WHERE id = $1
-       AND ($4 <> 'scout' OR (verdict <> 'approved' AND polled_at = $5))`,
+       AND ($4 <> 'scout' OR (verdict = 'pending' AND polled_at = $5))`,
     [id, verdict, reason, by, at],
   );
 }

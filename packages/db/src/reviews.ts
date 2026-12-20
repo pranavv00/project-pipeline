@@ -96,23 +96,48 @@ export async function listReviews(db: Queryable, videoId: VideoId): Promise<Revi
   }));
 }
 
+/** The id of the video's newest package artifact, or undefined if it has none yet. */
+export async function latestPackageId(
+  db: Queryable,
+  videoId: VideoId,
+): Promise<ArtifactId | undefined> {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT id
+       FROM artifacts
+      WHERE video_id = $1 AND kind = 'package' AND variant = ''
+      ORDER BY version DESC
+      LIMIT 1`,
+    [videoId],
+  );
+  return rows[0] ? ArtifactId.parse(rows[0].id) : undefined;
+}
+
 /**
  * True when a review is stored for the newest package of the video. This is
  * the fact behind `videos.review_on_file`: the state writer checks it here,
  * in the database, and does not take a caller's word for it.
+ *
+ * With `passing`, only a review whose verdict is `pass` counts. The reviewer's
+ * own pass needs that. The operator's approval needs only a completed review
+ * to read, whatever it concluded.
  */
-export async function hasReviewOfCurrentPackage(db: Queryable, videoId: VideoId): Promise<boolean> {
+export async function hasReviewOfCurrentPackage(
+  db: Queryable,
+  videoId: VideoId,
+  options: { passing?: boolean } = {},
+): Promise<boolean> {
   const { rows } = await db.query<{ found: boolean }>(
     `SELECT EXISTS (
        SELECT 1
          FROM reviews r
         WHERE r.video_id = $1
+          AND ($2::boolean IS NOT TRUE OR r.verdict = 'pass')
           AND r.package_artifact_id = (
                 SELECT a.id FROM artifacts a
                  WHERE a.video_id = $1 AND a.kind = 'package' AND a.variant = ''
                  ORDER BY a.version DESC LIMIT 1)
      ) AS found`,
-    [videoId],
+    [videoId, options.passing ?? false],
   );
   return rows[0]?.found ?? false;
 }
