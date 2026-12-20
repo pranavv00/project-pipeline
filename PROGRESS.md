@@ -152,7 +152,7 @@ Nothing yet. Voice, stock footage, image generation, embeddings, platform adapte
 | 2026-12-21 | An operator rejection ends a video in `failed` with the reason kept | The brief fixes the 12 states, and none of them is "rejected" |
 | 2026-12-21 | A video is `published` once every one of its publications has settled and at least one is confirmed public | A paused Instagram account holds its publication, not the YouTube one |
 | 2026-12-21 | The operator may approve a held video only when a completed review is there to read: after a pass on `approve_all`, an exhausted review loop, an unsure reviewer or a sensitive topic. Never after an unavailable reviewer. | Rule 5 says fail closed. An unsure reviewer still leaves scores for the operator to judge; an unavailable one leaves nothing. Say so if you want unsure treated like unavailable. |
-| 2026-12-21 | The gate is `pnpm check`, not `pnpm ci` | pnpm 12 has its own `ci` command (a clean install), which shadows a script of that name |
+| 2026-12-21 | The gate is `pnpm check`, not `pnpm check` | pnpm 12 has its own `ci` command (a clean install), which shadows a script of that name |
 | 2026-12-21 | Three models, three jobs: Astra 6.3 builds backend packages, Opus 5.5 builds agent, render and UI code, and Gemini Helium (Antigravity CLI, high or xhigh) verifies tests and cases after each merge | The verifier should not be the model that wrote the code or the tests |
 | 2026-12-21 | Commits go straight to `main` | The repo was empty and has no remote; a long-lived branch would leave `main` unborn |
 
