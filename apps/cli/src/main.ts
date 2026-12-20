@@ -1,37 +1,41 @@
 import { parseArgs } from "node:util";
 import { createLogger, type LogLevel } from "@studio/core";
 import { createRuntime } from "@studio/workflows";
-import { formatResearch, research } from "./research";
+import { COMMANDS } from "./commands/index";
 
-const USAGE = `Studio
-
-Usage:
-  pnpm studio research --brand <slug> [--day YYYY-MM-DD] [--json]
-      Scout, brief and rule on today's topics for one brand.
-
-Options:
-  --verbose   Show log lines (they go to stderr).
-
-With no .env the command runs fully offline: recorded sources, recorded agent
-answers and an embedded database under .studio/.`;
+function usage(): string {
+  const width = Math.max(...COMMANDS.map((c) => c.usage.length));
+  return [
+    "Studio",
+    "",
+    "Usage:",
+    ...COMMANDS.map((c) => `  pnpm studio ${c.usage.padEnd(width)}  ${c.summary}`),
+    "",
+    "Options for every command:",
+    "  --verbose   Show log lines (they go to stderr).",
+    "",
+    "With no .env the commands run fully offline: recorded sources, recorded agent",
+    "answers and an embedded database under .studio/.",
+  ].join("\n");
+}
 
 async function main(argv: string[]): Promise<number> {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      brand: { type: "string" },
-      day: { type: "string" },
-      json: { type: "boolean", default: false },
-      verbose: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
-  });
-  const command = positionals[0];
-  if (values.help || !command || command === "help") {
-    process.stdout.write(USAGE + "\n");
-    return command || values.help ? 0 : 1;
+  const name = argv[0];
+  const command = COMMANDS.find((c) => c.name === name);
+  if (!name || name === "help" || name === "--help" || name === "-h") {
+    process.stdout.write(usage() + "\n");
+    return name ? 0 : 1;
   }
+  if (!command) {
+    process.stderr.write(`Unknown command "${name}".\n\n${usage()}\n`);
+    return 1;
+  }
+
+  const { values, positionals } = parseArgs({
+    args: argv.slice(1),
+    allowPositionals: true,
+    options: { ...command.options, verbose: { type: "boolean" } },
+  });
 
   // Command output owns stdout. Logs go to stderr, and only warnings unless asked.
   const shown: LogLevel[] = values.verbose ? ["debug", "info", "warn", "error"] : ["warn", "error"];
@@ -39,30 +43,20 @@ async function main(argv: string[]): Promise<number> {
     if (shown.includes(level)) process.stderr.write(line + "\n");
   });
 
-  switch (command) {
-    case "research": {
-      if (!values.brand) {
-        process.stderr.write("research needs --brand <slug>, for example --brand demo\n");
+  const rt = await createRuntime(process.env, { log });
+  try {
+    return await command.run({
+      values,
+      args: positionals,
+      rt,
+      out: (text) => void process.stdout.write(text + "\n"),
+      fail: (message) => {
+        process.stderr.write(message + "\n");
         return 1;
-      }
-      if (values.day && !/^\d{4}-\d{2}-\d{2}$/.test(values.day)) {
-        process.stderr.write("--day must look like 2026-12-21\n");
-        return 1;
-      }
-      const rt = await createRuntime(process.env, { log });
-      try {
-        const report = await research(rt, { brandSlug: values.brand, day: values.day });
-        process.stdout.write(
-          (values.json ? JSON.stringify(report, null, 2) : formatResearch(report)) + "\n",
-        );
-        return 0;
-      } finally {
-        await rt.close();
-      }
-    }
-    default:
-      process.stderr.write(`Unknown command "${command}".\n\n${USAGE}\n`);
-      return 1;
+      },
+    });
+  } finally {
+    await rt.close();
   }
 }
 

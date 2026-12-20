@@ -49,6 +49,24 @@ export const ROLE_NOTES: Partial<Record<AgentRole, readonly string[]>> = {
     "brand/topics-covered",
     "brand/lessons",
   ],
+  writer: [
+    "controller/rules",
+    "controller/styles",
+    "brand/niche",
+    "brand/how-we-make-videos",
+    "brand/lessons",
+  ],
+  scene_planner: ["controller/rules", "controller/styles", "brand/how-we-make-videos"],
+  vision_check: ["controller/styles", "brand/how-we-make-videos"],
+  packager: ["controller/rules", "brand/niche", "brand/how-we-make-videos", "brand/lessons"],
+  reviewer: [
+    "controller/rules",
+    "controller/review-rubric",
+    "controller/sensitive-topics",
+    "brand/context",
+    "brand/niche",
+  ],
+  performance_analyst: ["brand/context", "brand/niche", "brand/lessons", "brand/topics-covered"],
 };
 
 const LINK = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;

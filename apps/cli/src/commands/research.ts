@@ -6,6 +6,7 @@ import {
   type ResearchResult,
   type Runtime,
 } from "@studio/workflows";
+import type { Command } from "../command";
 
 /** What `studio research` prints for one idea: the ruling, the source and the analyst's brief. */
 export interface IdeaReport extends IdeaOutcome {
@@ -148,3 +149,25 @@ export function formatResearch(report: ResearchReport): string {
   }
   return out.join("\n");
 }
+
+export const researchCommand: Command = {
+  name: "research",
+  usage: "research --brand <slug> [--day YYYY-MM-DD] [--json]",
+  summary: "Scout, brief and rule on today's topics for one brand.",
+  options: { brand: { type: "string" }, day: { type: "string" }, json: { type: "boolean" } },
+  async run({ values, rt, out, fail }) {
+    const brand = values.brand;
+    const day = values.day;
+    if (typeof brand !== "string")
+      return fail("research needs --brand <slug>, for example --brand demo");
+    if (typeof day === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      return fail("--day must look like 2026-12-21");
+    }
+    const report = await research(rt, {
+      brandSlug: brand,
+      day: typeof day === "string" ? day : undefined,
+    });
+    out(values.json ? JSON.stringify(report, null, 2) : formatResearch(report));
+    return 0;
+  },
+};
