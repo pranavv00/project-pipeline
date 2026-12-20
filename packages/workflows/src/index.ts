@@ -6,3 +6,8 @@ export * from "./research/activities";
 export * from "./temporal/ids";
 export * from "./temporal/client";
 export * from "./temporal/worker";
+export * from "./learning/types";
+export * from "./learning/orchestration";
+export * from "./learning/activities";
+export * from "./learning/experiments";
+export * from "./learning/report";
