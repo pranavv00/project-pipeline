@@ -6,3 +6,8 @@ export * from "./research/activities";
 export * from "./temporal/ids";
 export * from "./temporal/client";
 export * from "./temporal/worker";
+export * from "./review/types";
+export * from "./review/activities";
+export * from "./review/orchestration";
+export * from "./review/checks";
+export { reviewDemo } from "./review/demo";

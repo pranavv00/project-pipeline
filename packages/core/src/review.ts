@@ -86,3 +86,15 @@ export function routeReview(
   const to = STAGE_ORDER.find((stage) => owners.includes(stage))!;
   return { verdict: "send_back", to, failed };
 }
+
+export * from "./package";
+
+/** A reviewer reports observations. Only routeReview decides what happens next. */
+export const ReviewAnswer = z.strictObject({
+  scores: ReviewScores,
+  confident: z.boolean(),
+  originalityIn: z.enum(["script", "visuals"]),
+  thumbnail: z.int().min(1).max(3),
+  summary: z.string().trim().min(1),
+});
+export type ReviewAnswer = z.infer<typeof ReviewAnswer>;
