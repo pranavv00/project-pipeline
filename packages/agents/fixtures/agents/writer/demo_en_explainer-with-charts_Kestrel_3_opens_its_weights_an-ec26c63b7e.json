@@ -1,0 +1,225 @@
+{
+  "language": "en",
+  "styleSlug": "explainer-with-charts",
+  "workingTitle": "Kestrel cuts its price in half. What happens to your bill?",
+  "lines": [
+    {
+      "id": "L1",
+      "beat": "hook",
+      "text": "Your model just got cheaper. Will your bill actually shrink?",
+      "claims": []
+    },
+    {
+      "id": "L2",
+      "beat": "hook",
+      "text": "Let’s run a Bengaluru coding team’s numbers.",
+      "claims": []
+    },
+    {
+      "id": "L3",
+      "beat": "context",
+      "text": "Kestrel Labs has cut the hosted price of its coding model by 50%.",
+      "claims": [
+        {
+          "text": "Kestrel Labs has cut the hosted price of its coding model by 50%.",
+          "sourceUrl": "https://kestrel.example/release",
+          "figure": {
+            "label": "Price cut",
+            "value": 50,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "beat": "context",
+      "text": "It also released the weights, the files that hold what the model learned.",
+      "claims": [
+        {
+          "text": "It also released the weights, the files that hold what the model learned.",
+          "sourceUrl": "https://kestrel.example/release"
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "beat": "context",
+      "text": "So you can run it yourself or keep sending requests to their servers.",
+      "claims": [
+        {
+          "text": "So you can run it yourself or keep sending requests to their servers.",
+          "sourceUrl": "https://kestrel.example/release"
+        }
+      ]
+    },
+    {
+      "id": "L6",
+      "beat": "context",
+      "text": "For now, let’s stick with the hosted option and hold usage steady.",
+      "claims": []
+    },
+    {
+      "id": "L7",
+      "beat": "the numbers",
+      "text": "On the example rate card, a million tokens used to cost ₹200. Today the same batch costs ₹100.",
+      "claims": [
+        {
+          "text": "On the example rate card, a million tokens used to cost ₹200. Today the same batch costs ₹100.",
+          "sourceUrl": "https://kestrel.example/release",
+          "figure": {
+            "label": "Before",
+            "value": 200,
+            "unit": "₹"
+          }
+        },
+        {
+          "text": "On the example rate card, a million tokens used to cost ₹200. Today the same batch costs ₹100.",
+          "sourceUrl": "https://kestrel.example/release",
+          "figure": {
+            "label": "Today",
+            "value": 100,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L8",
+      "beat": "the numbers",
+      "text": "Think of tokens as the little pieces of text the service counts.",
+      "claims": [
+        {
+          "text": "Think of tokens as the little pieces of text the service counts.",
+          "sourceUrl": "https://kestrel.example/release"
+        }
+      ]
+    },
+    {
+      "id": "L9",
+      "beat": "the numbers",
+      "text": "Suppose our team sends 40 million of them through the service every month.",
+      "claims": [
+        {
+          "text": "Suppose our team sends 40 million of them through the service every month.",
+          "sourceUrl": "https://kestrel.example/release",
+          "figure": {
+            "label": "Monthly tokens",
+            "value": 40,
+            "unit": "million"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "beat": "the numbers",
+      "text": "Multiply the old rate by that volume and you get ₹8,000. The new bill comes to ₹4,000.",
+      "claims": [
+        {
+          "text": "Multiply the old rate by that volume and you get ₹8,000. The new bill comes to ₹4,000.",
+          "sourceUrl": "https://kestrel.example/release",
+          "figure": {
+            "label": "Before",
+            "value": 8000,
+            "unit": "₹"
+          }
+        },
+        {
+          "text": "Multiply the old rate by that volume and you get ₹8,000. The new bill comes to ₹4,000.",
+          "sourceUrl": "https://kestrel.example/release",
+          "figure": {
+            "label": "Today",
+            "value": 4000,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "beat": "the numbers",
+      "text": "So where could that saving disappear? Watch what happens when the team turns on automatic reviews.",
+      "claims": []
+    },
+    {
+      "id": "L12",
+      "beat": "the numbers",
+      "text": "If that doubles usage to 80 million tokens, the monthly bill lands right back at ₹8,000.",
+      "claims": [
+        {
+          "text": "If that doubles usage to 80 million tokens, the monthly bill lands right back at ₹8,000.",
+          "sourceUrl": "https://kestrel.example/release",
+          "figure": {
+            "label": "Expanded usage",
+            "value": 80,
+            "unit": "million"
+          }
+        },
+        {
+          "text": "If that doubles usage to 80 million tokens, the monthly bill lands right back at ₹8,000.",
+          "sourceUrl": "https://kestrel.example/release",
+          "figure": {
+            "label": "With reviews",
+            "value": 8000,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L13",
+      "beat": "what it means",
+      "text": "Would you want those extra reviews? Look at the test behind the launch headline.",
+      "claims": []
+    },
+    {
+      "id": "L14",
+      "beat": "what it means",
+      "text": "Kestrel ran its own coding benchmark. Your backlog probably looks a little different.",
+      "claims": [
+        {
+          "text": "Kestrel ran its own coding benchmark. Your backlog probably looks a little different.",
+          "sourceUrl": "https://kestrel.example/release"
+        }
+      ]
+    },
+    {
+      "id": "L15",
+      "beat": "what it means",
+      "text": "Try a bug your team fixed last week. Hide the patch and keep the failing test.",
+      "claims": []
+    },
+    {
+      "id": "L16",
+      "beat": "what it means",
+      "text": "Compare the suggested fix with the one you shipped. Did it pass without a rewrite?",
+      "claims": []
+    },
+    {
+      "id": "L17",
+      "beat": "what it means",
+      "text": "Count the review time alongside the tokens before you change your setup.",
+      "claims": []
+    },
+    {
+      "id": "L18",
+      "beat": "sign-off",
+      "text": "A cheaper request buys you room to experiment. Your usage decides how much you save.",
+      "claims": []
+    },
+    {
+      "id": "L19",
+      "beat": "sign-off",
+      "text": "Follow us for the next test, running those weights yourself.",
+      "claims": []
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://kestrel.example/release",
+      "title": "Hosted pricing, licence and test results",
+      "publisher": "Kestrel Labs"
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+{
+  "styleSlug": "news-in-24-hours",
+  "scenes": [
+    {
+      "id": "S1",
+      "component": "headline_card",
+      "props": {
+        "headline": "सफ़र में इंटरनेट चला जाए तो?"
+      },
+      "lineIds": [
+        "L1"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S2",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Raasta",
+        "headline": "शहर का नक्शा बचाकर रखें"
+      },
+      "lineIds": [
+        "L2"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S3",
+      "component": "stat_callout",
+      "props": {
+        "value": "48 MB",
+        "label": "बेंगलुरु का नक्शा"
+      },
+      "lineIds": [
+        "L3"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "source_card",
+      "props": {
+        "publisher": "Raasta",
+        "headline": "सड़कें दिखेंगी, ताज़ा ट्रैफ़िक नहीं"
+      },
+      "lineIds": [
+        "L4"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S5",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Forge",
+        "headline": "लैपटॉप पर रहेंगी फ़ाइलें"
+      },
+      "lineIds": [
+        "L5"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S6",
+      "component": "stat_callout",
+      "props": {
+        "value": "30%",
+        "label": "दोबारा बनाने में कम डेटा"
+      },
+      "lineIds": [
+        "L6"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S7",
+      "component": "source_card",
+      "props": {
+        "publisher": "Forge",
+        "headline": "कंपनी के परीक्षण का नतीजा"
+      },
+      "lineIds": [
+        "L7"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S8",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Pocket",
+        "headline": "बड़ी फ़ाइलों को रोकें"
+      },
+      "lineIds": [
+        "L8"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S9",
+      "component": "stat_callout",
+      "props": {
+        "value": "25 MB",
+        "label": "हर फ़ाइल की सीमा"
+      },
+      "lineIds": [
+        "L9"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S10",
+      "component": "source_card",
+      "props": {
+        "publisher": "Pocket",
+        "headline": "वाईफ़ाई पर बनेगी कॉपी"
+      },
+      "lineIds": [
+        "L10"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S11",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": []
+      },
+      "lineIds": [
+        "L11"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S12",
+      "component": "bullet_list",
+      "props": {
+        "items": [
+          "स्टेशन खोजें",
+          "ऐप बनाएँ",
+          "फ़ाइलें जाँचें"
+        ]
+      },
+      "lineIds": [
+        "L12"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S13",
+      "component": "end_card",
+      "props": {
+        "cta": "हमारे साथ जुड़े रहिए",
+        "nextTease": "कल मेट्रो में नक्शे की जाँच"
+      },
+      "lineIds": [
+        "L13"
+      ],
+      "transition": "fade"
+    }
+  ]
+}

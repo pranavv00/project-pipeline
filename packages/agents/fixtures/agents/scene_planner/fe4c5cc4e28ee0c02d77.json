@@ -1,0 +1,162 @@
+{
+  "styleSlug": "news-in-24-hours",
+  "scenes": [
+    {
+      "id": "S1",
+      "component": "headline_card",
+      "props": {
+        "headline": "Signal gaya toh map ka kya hoga?"
+      },
+      "lineIds": [
+        "L1"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S2",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Raasta",
+        "headline": "City map save karo"
+      },
+      "lineIds": [
+        "L2"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S3",
+      "component": "stat_callout",
+      "props": {
+        "value": "48 MB",
+        "label": "Bengaluru ka map"
+      },
+      "lineIds": [
+        "L3"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "source_card",
+      "props": {
+        "publisher": "Raasta",
+        "headline": "Live traffic ke liye data chahiye"
+      },
+      "lineIds": [
+        "L4"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S5",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Forge",
+        "headline": "Repeat build ka naya flow"
+      },
+      "lineIds": [
+        "L5"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S6",
+      "component": "stat_callout",
+      "props": {
+        "value": "30%",
+        "label": "Test mein kam data"
+      },
+      "lineIds": [
+        "L6"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S7",
+      "component": "source_card",
+      "props": {
+        "publisher": "Forge",
+        "headline": "Dependencies laptop par rahengi"
+      },
+      "lineIds": [
+        "L7"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S8",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Pocket",
+        "headline": "Backup limit chuno"
+      },
+      "lineIds": [
+        "L8"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S9",
+      "component": "stat_callout",
+      "props": {
+        "value": "25 MB",
+        "label": "Har file ki limit"
+      },
+      "lineIds": [
+        "L9"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S10",
+      "component": "source_card",
+      "props": {
+        "publisher": "Pocket",
+        "headline": "Badi files Wi-Fi ka wait karengi"
+      },
+      "lineIds": [
+        "L10"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S11",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": []
+      },
+      "lineIds": [
+        "L11"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S12",
+      "component": "bullet_list",
+      "props": {
+        "items": [
+          "Stop dhoondho",
+          "App build karo",
+          "Pending files dekho"
+        ]
+      },
+      "lineIds": [
+        "L12"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S13",
+      "component": "end_card",
+      "props": {
+        "cta": "Follow karo",
+        "nextTease": "Kal metro mein offline search"
+      },
+      "lineIds": [
+        "L13"
+      ],
+      "transition": "fade"
+    }
+  ]
+}

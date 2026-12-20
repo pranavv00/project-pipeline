@@ -1,0 +1,162 @@
+{
+  "language": "hinglish",
+  "styleSlug": "news-in-24-hours",
+  "workingTitle": "Signal gaya toh map ka kya hoga?",
+  "lines": [
+    {
+      "id": "L1",
+      "beat": "hook",
+      "text": "Signal gaya? Map phir bhi chalega.",
+      "claims": []
+    },
+    {
+      "id": "L2",
+      "beat": "rundown",
+      "text": "Raasta app mein ab ghar se hi city map save kar lo.",
+      "claims": [
+        {
+          "text": "Raasta app mein ab ghar se hi city map save kar lo.",
+          "sourceUrl": "https://raasta.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L3",
+      "beat": "rundown",
+      "text": "Bengaluru ke map ka download sirf 48 MB ka hai.",
+      "claims": [
+        {
+          "text": "Bengaluru ke map ka download sirf 48 MB ka hai.",
+          "sourceUrl": "https://raasta.example/updates",
+          "figure": {
+            "label": "Bengaluru ka map",
+            "value": 48,
+            "unit": "MB"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "beat": "rundown",
+      "text": "Street search offline chalegi, lekin live traffic ke liye data chahiye.",
+      "claims": [
+        {
+          "text": "Street search offline chalegi, lekin live traffic ke liye data chahiye.",
+          "sourceUrl": "https://raasta.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "beat": "rundown",
+      "text": "Udhar Forge ne app build karne ka flow badla hai.",
+      "claims": [
+        {
+          "text": "Udhar Forge ne app build karne ka flow badla hai.",
+          "sourceUrl": "https://forge.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L6",
+      "beat": "rundown",
+      "text": "Unke test mein repeat build par 30% kam data laga.",
+      "claims": [
+        {
+          "text": "Unke test mein repeat build par 30% kam data laga.",
+          "sourceUrl": "https://forge.example/updates",
+          "figure": {
+            "label": "Test mein kam data",
+            "value": 30,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L7",
+      "beat": "rundown",
+      "text": "Dependencies ab laptop par hi save rehti hain.",
+      "claims": [
+        {
+          "text": "Dependencies ab laptop par hi save rehti hain.",
+          "sourceUrl": "https://forge.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L8",
+      "beat": "rundown",
+      "text": "Aur Pocket mein mobile backup ka control aapke haath mein hai.",
+      "claims": [
+        {
+          "text": "Aur Pocket mein mobile backup ka control aapke haath mein hai.",
+          "sourceUrl": "https://pocket.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L9",
+      "beat": "rundown",
+      "text": "Mobile data par har file ki limit 25 MB rakh sakte ho.",
+      "claims": [
+        {
+          "text": "Mobile data par har file ki limit 25 MB rakh sakte ho.",
+          "sourceUrl": "https://pocket.example/updates",
+          "figure": {
+            "label": "Har file ki limit",
+            "value": 25,
+            "unit": "MB"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "beat": "rundown",
+      "text": "Badi files ab Wi-Fi milne tak queue mein rahengi.",
+      "claims": [
+        {
+          "text": "Badi files ab Wi-Fi milne tak queue mein rahengi.",
+          "sourceUrl": "https://pocket.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "beat": "why it matters",
+      "text": "Train pakadne se pehle airplane mode mein trial kar lo.",
+      "claims": []
+    },
+    {
+      "id": "L12",
+      "beat": "why it matters",
+      "text": "Apna stop dhoondho, app build karo aur pending files check karo.",
+      "claims": []
+    },
+    {
+      "id": "L13",
+      "beat": "sign-off",
+      "text": "Kal metro mein offline search test karenge. Follow karna yaad rakhna.",
+      "claims": []
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://raasta.example/updates",
+      "title": "Offline map packs",
+      "publisher": "Raasta"
+    },
+    {
+      "url": "https://forge.example/updates",
+      "title": "Local build cache",
+      "publisher": "Forge"
+    },
+    {
+      "url": "https://pocket.example/updates",
+      "title": "Backup options",
+      "publisher": "Pocket"
+    }
+  ]
+}

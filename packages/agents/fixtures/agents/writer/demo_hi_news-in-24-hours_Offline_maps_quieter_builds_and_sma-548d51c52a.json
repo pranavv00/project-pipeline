@@ -1,0 +1,162 @@
+{
+  "language": "hi",
+  "styleSlug": "news-in-24-hours",
+  "workingTitle": "सफ़र में इंटरनेट चला जाए तो?",
+  "lines": [
+    {
+      "id": "L1",
+      "beat": "hook",
+      "text": "नेट गया तो भी रास्ता मिलेगा।",
+      "claims": []
+    },
+    {
+      "id": "L2",
+      "beat": "rundown",
+      "text": "रास्ता ऐप में अब शहर का नक्शा पहले ही रख सकते हैं।",
+      "claims": [
+        {
+          "text": "रास्ता ऐप में अब शहर का नक्शा पहले ही रख सकते हैं।",
+          "sourceUrl": "https://raasta.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L3",
+      "beat": "rundown",
+      "text": "बेंगलुरु के नक्शे के लिए 48 एमबी जगह चाहिए।",
+      "claims": [
+        {
+          "text": "बेंगलुरु के नक्शे के लिए 48 एमबी जगह चाहिए।",
+          "sourceUrl": "https://raasta.example/updates",
+          "figure": {
+            "label": "बेंगलुरु का नक्शा",
+            "value": 48,
+            "unit": "MB"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "beat": "rundown",
+      "text": "बिना नेट के सड़कें खोज सकेंगे, लेकिन ताज़ा ट्रैफ़िक नहीं दिखेगा।",
+      "claims": [
+        {
+          "text": "बिना नेट के सड़कें खोज सकेंगे, लेकिन ताज़ा ट्रैफ़िक नहीं दिखेगा।",
+          "sourceUrl": "https://raasta.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "beat": "rundown",
+      "text": "उधर फ़ोर्ज ने ऐप बनाने का तरीका बदला है।",
+      "claims": [
+        {
+          "text": "उधर फ़ोर्ज ने ऐप बनाने का तरीका बदला है।",
+          "sourceUrl": "https://forge.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L6",
+      "beat": "rundown",
+      "text": "कंपनी के परीक्षण में दोबारा ऐप बनाने पर 30% कम डेटा लगा।",
+      "claims": [
+        {
+          "text": "कंपनी के परीक्षण में दोबारा ऐप बनाने पर 30% कम डेटा लगा।",
+          "sourceUrl": "https://forge.example/updates",
+          "figure": {
+            "label": "दोबारा बनाने में कम डेटा",
+            "value": 30,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L7",
+      "beat": "rundown",
+      "text": "ज़रूरी फ़ाइलें अब आपके लैपटॉप पर ही रहती हैं।",
+      "claims": [
+        {
+          "text": "ज़रूरी फ़ाइलें अब आपके लैपटॉप पर ही रहती हैं।",
+          "sourceUrl": "https://forge.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L8",
+      "beat": "rundown",
+      "text": "पॉकेट में अब आप चुन सकते हैं कि कौन सी फ़ाइलें रुकेंगी।",
+      "claims": [
+        {
+          "text": "पॉकेट में अब आप चुन सकते हैं कि कौन सी फ़ाइलें रुकेंगी।",
+          "sourceUrl": "https://pocket.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L9",
+      "beat": "rundown",
+      "text": "मोबाइल डेटा पर हर फ़ाइल की सीमा 25 एमबी रखकर देखिए।",
+      "claims": [
+        {
+          "text": "मोबाइल डेटा पर हर फ़ाइल की सीमा 25 एमबी रखकर देखिए।",
+          "sourceUrl": "https://pocket.example/updates",
+          "figure": {
+            "label": "हर फ़ाइल की सीमा",
+            "value": 25,
+            "unit": "MB"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "beat": "rundown",
+      "text": "बड़ी फ़ाइलों की कॉपी वाईफ़ाई मिलने पर ही बनेगी।",
+      "claims": [
+        {
+          "text": "बड़ी फ़ाइलों की कॉपी वाईफ़ाई मिलने पर ही बनेगी।",
+          "sourceUrl": "https://pocket.example/updates"
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "beat": "why it matters",
+      "text": "अगली बार ट्रेन पकड़ने से पहले इंटरनेट बंद करके देखिए।",
+      "claims": []
+    },
+    {
+      "id": "L12",
+      "beat": "why it matters",
+      "text": "अपना स्टेशन खोजिए, ऐप बनाइए और बची हुई फ़ाइलों की सूची जाँचिए।",
+      "claims": []
+    },
+    {
+      "id": "L13",
+      "beat": "sign-off",
+      "text": "कल मेट्रो में नक्शा आज़माएँगे। हमारे साथ जुड़े रहिए।",
+      "claims": []
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://raasta.example/updates",
+      "title": "Offline map packs",
+      "publisher": "Raasta"
+    },
+    {
+      "url": "https://forge.example/updates",
+      "title": "Local build cache",
+      "publisher": "Forge"
+    },
+    {
+      "url": "https://pocket.example/updates",
+      "title": "Backup options",
+      "publisher": "Pocket"
+    }
+  ]
+}

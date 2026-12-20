@@ -1,0 +1,289 @@
+{
+  "styleSlug": "explainer-with-charts",
+  "scenes": [
+    {
+      "id": "S1",
+      "component": "headline_card",
+      "props": {
+        "headline": "Half the price. Half the bill?"
+      },
+      "lineIds": [
+        "L1"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S2",
+      "component": "map_callout",
+      "props": {
+        "region": "india",
+        "place": "Bengaluru",
+        "note": "A coding team’s monthly bill"
+      },
+      "lineIds": [
+        "L2"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S3",
+      "component": "stat_callout",
+      "props": {
+        "value": "50%",
+        "label": "Cut in hosted price"
+      },
+      "lineIds": [
+        "L3"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "source_card",
+      "props": {
+        "publisher": "Kestrel Labs",
+        "headline": "Weights available for download"
+      },
+      "lineIds": [
+        "L4"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S5",
+      "component": "comparison",
+      "props": {
+        "left": {
+          "heading": "Self-host",
+          "points": [
+            "Run the weights"
+          ]
+        },
+        "right": {
+          "heading": "Hosted",
+          "points": [
+            "Call the API"
+          ]
+        }
+      },
+      "lineIds": [
+        "L5"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S6",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": []
+      },
+      "lineIds": [
+        "L6"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S7",
+      "component": "bar_chart",
+      "props": {
+        "title": "Price per million tokens",
+        "unit": "₹",
+        "source": "Kestrel Labs",
+        "bars": [
+          {
+            "label": "Before",
+            "value": 200,
+            "highlight": false
+          },
+          {
+            "label": "Today",
+            "value": 100,
+            "highlight": true
+          }
+        ]
+      },
+      "lineIds": [
+        "L7"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S8",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": []
+      },
+      "lineIds": [
+        "L8"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S9",
+      "component": "stat_callout",
+      "props": {
+        "value": "40 million",
+        "label": "Monthly tokens in our example"
+      },
+      "lineIds": [
+        "L9"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S10",
+      "component": "bar_chart",
+      "props": {
+        "title": "Monthly bill at steady usage",
+        "unit": "₹",
+        "source": "Kestrel Labs",
+        "bars": [
+          {
+            "label": "Before",
+            "value": 8000,
+            "highlight": false
+          },
+          {
+            "label": "Today",
+            "value": 4000,
+            "highlight": true
+          }
+        ]
+      },
+      "lineIds": [
+        "L10"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S11",
+      "component": "headline_card",
+      "props": {
+        "headline": "What if every change gets a review?"
+      },
+      "lineIds": [
+        "L11"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S12",
+      "component": "bar_chart",
+      "props": {
+        "title": "Monthly bill after adding reviews",
+        "unit": "₹",
+        "source": "Kestrel Labs",
+        "bars": [
+          {
+            "label": "Steady usage",
+            "value": 4000,
+            "highlight": false
+          },
+          {
+            "label": "With reviews",
+            "value": 8000,
+            "highlight": true
+          }
+        ]
+      },
+      "lineIds": [
+        "L12"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S13",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": []
+      },
+      "lineIds": [
+        "L13"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S14",
+      "component": "source_card",
+      "props": {
+        "publisher": "Kestrel Labs",
+        "headline": "Benchmark run by the model maker"
+      },
+      "lineIds": [
+        "L14"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S15",
+      "component": "bullet_list",
+      "props": {
+        "items": [
+          "Pick a recent bug",
+          "Hide the patch",
+          "Keep the test"
+        ]
+      },
+      "lineIds": [
+        "L15"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S16",
+      "component": "comparison",
+      "props": {
+        "left": {
+          "heading": "Suggested fix",
+          "points": [
+            "Run the test"
+          ]
+        },
+        "right": {
+          "heading": "Shipped fix",
+          "points": [
+            "Compare review effort"
+          ]
+        }
+      },
+      "lineIds": [
+        "L16"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S17",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": []
+      },
+      "lineIds": [
+        "L17"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S18",
+      "component": "headline_card",
+      "props": {
+        "headline": "Watch the volume as well as the rate"
+      },
+      "lineIds": [
+        "L18"
+      ],
+      "transition": "cut"
+    },
+    {
+      "id": "S19",
+      "component": "end_card",
+      "props": {
+        "cta": "Follow Tech in 24",
+        "nextTease": "Next up • Running locally"
+      },
+      "lineIds": [
+        "L19"
+      ],
+      "transition": "fade"
+    }
+  ]
+}
