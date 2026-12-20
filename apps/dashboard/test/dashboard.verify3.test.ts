@@ -1,0 +1,217 @@
+// Adversarial checks of the dashboard's server side (third verification pass).
+// https://vitest.dev/api/vi.html#vi-mock
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { ManualClock, type HoldReason, type VideoId } from "@studio/core";
+import {
+  DEMO_BRAND_ID,
+  NEWS_STYLE_ID,
+  applyVideoEvent,
+  createVideo,
+  getVideoPosition,
+  readBoard,
+  saveArtifact,
+  saveReview,
+  setPublishingPaused,
+  type Db,
+} from "@studio/db";
+import { createTestDb, PASSING_SCORES } from "@studio/db/testing";
+import { DiskStore } from "@studio/storage";
+import type * as Runtime from "../src/runtime";
+import { decide } from "../src/actions";
+import { prepareDelivery, approved } from "../../../packages/publisher/src/contracts";
+import { createPublisher } from "../../../packages/publisher/src/index";
+import { arrival, fixture } from "../../../packages/publisher/src/simulation";
+import {
+  createRuntime,
+  decideVideo,
+  runPublishing,
+  type Runtime as StudioRuntime,
+} from "../../../packages/workflows/src/index";
+
+let db: Db, dir: string, size: number;
+const clock = new ManualClock("2026-12-01T00:00:00Z");
+const start = +clock.now();
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("../src/runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof Runtime>();
+  return { ...actual, runtime: () => ({ db, mode: "dry_run", clock }) };
+});
+beforeAll(async () => {
+  db = await createTestDb();
+  dir = await mkdtemp(join(tmpdir(), "dashboard-v3-"));
+  size = await fixture(dir);
+});
+beforeEach(async () => {
+  await db.exec("TRUNCATE videos, accounts, quota_ledger, alerts CASCADE");
+  clock.set(new Date(start));
+  await setPublishingPaused(db, false, clock.now());
+});
+afterAll(async () => {
+  await db.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+/** A packaged video with a real delivery package and render, held after a stored review. */
+async function heldAfterReview(
+  verdict: "pass" | "needs_human",
+  reason: HoldReason,
+): Promise<VideoId> {
+  const options = { actor: "test", at: clock.now() };
+  const { videoId } = await createVideo(
+    db,
+    { brandId: DEMO_BRAND_ID, styleId: NEWS_STYLE_ID, topic: "Held topic" },
+    options,
+  );
+  for (const type of ["topic_approved", "script_written", "scenes_planned"] as const)
+    await applyVideoEvent(db, videoId, { type }, options);
+  const { artifact } = await saveArtifact(db, {
+    videoId,
+    kind: "render",
+    variant: "9:16",
+    storageKey: "demo.mp4",
+    createdBy: "test",
+    content: {
+      aspect: "9:16",
+      storageKey: "demo.mp4",
+      width: 270,
+      height: 480,
+      fps: 30,
+      durationMs: 4000,
+      videoCodec: "h264",
+      audioCodec: "aac",
+      sizeBytes: size,
+      loudnessLufs: -14,
+      scenes: [],
+    },
+  });
+  await applyVideoEvent(db, videoId, { type: "render_completed" }, options);
+  const ref = { aspect: "9:16", id: artifact.id } as const;
+  const pkg = await saveArtifact(db, {
+    videoId,
+    kind: "package",
+    createdBy: "test",
+    content: prepareDelivery(videoId, {
+      title: "Held",
+      description: "Tech news",
+      tags: ["tech"],
+      caption: "Held",
+      thumbnailKey: "cover.jpg",
+      styleVersion: "news-v1",
+      renders: { youtube: ref, instagram: ref },
+    }),
+  });
+  await applyVideoEvent(db, videoId, { type: "package_built" }, options);
+  await saveReview(db, {
+    videoId,
+    attempt: 1,
+    scores: PASSING_SCORES,
+    packageArtifactId: pkg.artifact.id,
+    reviewer: "claude",
+    verdict,
+    summary: "Reviewer said " + verdict,
+    at: clock.now(),
+  });
+  await applyVideoEvent(db, videoId, { type: "review_recorded" }, options);
+  await applyVideoEvent(db, videoId, { type: "escalated", reason }, options);
+  return videoId;
+}
+
+async function displayed(id: VideoId, target: string) {
+  const card = (await readBoard(db, "dry_run", clock.now())).find((c) => c.id === id)!;
+  return { id, revision: card.revision, packageId: card.package_id, target };
+}
+
+it("CLI refuses to approve past an unavailable reviewer", async () => {
+  const id = await heldAfterReview("pass", "reviewer_unavailable");
+  await expect(decideVideo(db, id, { type: "approve" }, clock.now())).rejects.toThrow();
+  await expect(
+    decideVideo(db, id, { type: "release", to: "reviewed" }, clock.now()),
+  ).rejects.toThrow();
+});
+
+// BUG: the dashboard's decide() skips operatorActions, so it releases a reviewer_unavailable hold through the review gate that the CLI refuses.
+it.fails("dashboard refuses to approve past an unavailable reviewer", async () => {
+  const id = await heldAfterReview("pass", "reviewer_unavailable");
+  expect((await decide(await displayed(id, "reviewed"))).ok).toBe(false);
+  expect((await getVideoPosition(db, id)).state).toBe("needs_human");
+});
+
+it("CLI approval of an unsure review leaves a publishable sign-off", async () => {
+  const id = await heldAfterReview("needs_human", "reviewer_unsure");
+  await decideVideo(db, id, { type: "approve" }, clock.now());
+  expect(await approved(db, id)).toBeDefined();
+});
+
+// BUG: dashboard approval writes no operator sign-off, so an approved unsure/exhausted review is refused by the scheduler and bounces back to needs_human.
+it.fails("dashboard approval of an unsure review can be scheduled", async () => {
+  const id = await heldAfterReview("needs_human", "reviewer_unsure");
+  expect(await decide(await displayed(id, "reviewed"))).toEqual({ ok: true });
+  expect((await getVideoPosition(db, id)).state).toBe("reviewed");
+  const publisher = createPublisher({ db, clock, store: new DiskStore(dir), dryRun: true });
+  await expect(publisher.schedule(id)).resolves.toHaveLength(2);
+});
+
+async function studio(): Promise<StudioRuntime> {
+  return createRuntime({}, { db, clock, store: new DiskStore(dir) });
+}
+const wake = (at: number) => {
+  clock.set(new Date(at));
+  return Promise.resolve(true);
+};
+
+// BUG: dashboard release to scheduled does not reopen held publications, so a visibility hold is re-escalated instead of re-checked.
+it.fails(
+  "dashboard release of a visibility hold re-checks and settles without resending",
+  async () => {
+    const rt = await studio();
+    const id = await arrival(db, clock, size);
+    const fake = rt.publisher.fake!;
+    fake.youtube.script.push("private");
+    fake.instagram.script.push("private");
+    expect((await runPublishing(rt, id, wake)).state).toBe("needs_human");
+    fake.youtube.posts[0]!.visible = true;
+    expect(await decide(await displayed(id, "scheduled"))).toEqual({ ok: true });
+    expect((await runPublishing(rt, id, wake)).state).toBe("published");
+    expect(fake.youtube.posts).toHaveLength(1);
+  },
+);
+
+it("dashboard release after a replaced render still uploads nothing", async () => {
+  const rt = await studio();
+  const id = await arrival(db, clock, size);
+  await rt.publisher.schedule(id);
+  await saveArtifact(db, {
+    videoId: id,
+    kind: "render",
+    variant: "9:16",
+    storageKey: "demo.mp4",
+    createdBy: "test",
+    content: { aspect: "9:16", storageKey: "demo.mp4" },
+  });
+  expect((await runPublishing(rt, id, wake)).state).toBe("needs_human");
+  const result = await decide(await displayed(id, "scheduled"));
+  if (result.ok) await runPublishing(rt, id, wake);
+  expect(rt.publisher.fake!.youtube.calls).toEqual([]);
+  expect(rt.publisher.fake!.instagram.calls).toEqual([]);
+});
+
+it("refuses a decision from a stale screen", async () => {
+  const id = await heldAfterReview("pass", "awaiting_approval");
+  const input = await displayed(id, "reviewed");
+  await applyVideoEvent(db, id, { type: "human_released", to: "packaged" }, { actor: "other" });
+  await applyVideoEvent(db, id, { type: "escalated", reason: "awaiting_approval" }, { actor: "x" });
+  expect((await decide(input)).ok).toBe(false);
+  expect((await getVideoPosition(db, id)).state).toBe("needs_human");
+});
+
+// BUG: the Accounts page renders the OAuth authorization code into the page HTML as a hidden input.
+it.fails("never renders an OAuth code into a dashboard page", async () => {
+  const page = await readFile(
+    resolve(import.meta.dirname, "../src/app/[[...screen]]/page.tsx"),
+    "utf8",
+  );
+  expect(page).not.toMatch(/name="code"/);
+});
