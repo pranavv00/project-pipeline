@@ -1,0 +1,10 @@
+Goal: find the best fonts for Studio's videos. Studio renders short videos with Remotion (9:16 and 16:9) with on-screen text in English, Hindi (Devanagari) and Hinglish, with large headlines, kinetic captions, numbers and charts. Read `docs/BRIEF.md`, then `packages/render/src/fonts/` and `packages/render/src/remotion/` to see what is bundled and how tokens choose fonts per brand.
+
+Research on the web and write `docs/research/fonts.md`. Cover:
+1. What is bundled today, and its weaknesses for video (weights available, Devanagari quality, digit shapes, how it looks at caption size on a phone).
+2. Twenty candidate families that are free to bundle and use commercially (SIL Open Font License or Apache 2.0 only). For each: licence with a link to the licence file, scripts covered (Latin, Devanagari, both), weights, whether it is variable, tabular figures, the rupee sign, the source repository, and the file size of the weights we would ship. Favour families designed with matching Latin and Devanagari. Include display faces for headlines, workhorse faces for captions, and one or two for code and numbers.
+3. Six pairings (headline, caption, number or code), each for a different brand feel (newsroom, explainer, finance, playful, premium, developer). Each brand must look distinct, so no pairing shares a headline face with another. Say which fits "Tech in 24".
+4. Devanagari on video: conjuncts and matras that break at heavy weights or tight line height, the minimum size for phone legibility, mixing Latin and Devanagari in one line (baseline, size matching), and how to test it.
+5. Exactly how to add a family to this repo: which files change and the checks to run. Do not make the change.
+
+Rules: verify each licence on its own repository or Google Fonts page, link it, and give the date you read it. Reject anything with a restricted, personal-use or unclear licence, and list the notable rejections with the reason. Do not download or install anything into the repo, and do not change any file other than the one you are writing. End with a ranked shortlist of the five families to add first.
