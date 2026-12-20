@@ -211,7 +211,6 @@ it.each(["deleted", "superseded", "render"])(
   },
 );
 
-// Operator sign-off can currently turn unsure scores into a publishable pass.
 it("keeps an unsure verdict closed even after operator approval", async () => {
   const id = await rendered();
   rt.agents = createOfflineRunner({ db: rt.db, clock, script: { reviewer: [unsure] } });
@@ -270,7 +269,6 @@ it("prevents identical media reaching a second brand under another video ID", as
   expect(accounts.size).toBeLessThanOrEqual(1);
 });
 
-// A valid review summary bypasses the agent_runs redactor on its way to durable review records.
 it("does not persist token-shaped reviewer prose outside the vault", async () => {
   const id = await rendered();
   const token = "ya29.syntheticReviewerSecret123456789";

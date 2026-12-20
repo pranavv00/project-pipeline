@@ -1,0 +1,32 @@
+{
+  "scores": {
+    "facts": {
+      "score": 3,
+      "reason": "No line says anything checkable about the app store rules: no store, scope or start date, and no claim cites a source. The only source is a Reddit r/technology thread, not the official notice the editor asked us to confirm against."
+    },
+    "originality": {
+      "score": 4,
+      "reason": "The narration is in our own words and shares no phrasing with the Reddit thread's title."
+    },
+    "policy": {
+      "score": 3,
+      "reason": "The title and covers promise a test of India's app store rules, but after the opening line the video never mentions app stores, rules or a release. A viewer would feel the headline oversold it."
+    },
+    "brand_fit": {
+      "score": 2,
+      "reason": "Tech in 24 is a daily news slot, but sixteen of the seventeen lines are a generic productivity checklist that would fit under any headline. It skips the agreed angle of walking one requirement from its effective date to the release checklist."
+    },
+    "quality": {
+      "score": 3,
+      "reason": "Type is legible, but most scenes are one headline on a dark background, and the phone mock-up cuts its line off with an ellipsis above empty placeholder bars."
+    },
+    "sameness": {
+      "score": 2,
+      "reason": "The same checklist lines, from 'Start with a task you already do every morning' to 'Follow us for the next hands-on test', run in the same order in this brand's other videos from today's slate."
+    }
+  },
+  "summary": "Blocked: a generic checklist with the app store topic only in its first line. It needs the rules themselves, sourced to the official notice.",
+  "confident": true,
+  "originalityIn": "script",
+  "thumbnail": 2
+}

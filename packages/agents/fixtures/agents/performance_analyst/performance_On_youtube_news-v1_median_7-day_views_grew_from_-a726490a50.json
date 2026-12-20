@@ -1,0 +1,6 @@
+{
+  "lessons": [
+    { "trend": 1, "platform": "youtube", "metric": "views", "direction": "grew" },
+    { "trend": 2, "platform": "youtube", "metric": "likes", "direction": "dropped" }
+  ]
+}

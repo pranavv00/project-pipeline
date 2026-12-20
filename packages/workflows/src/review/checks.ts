@@ -5,6 +5,7 @@ import {
   type ReviewAnswer,
   type ReviewCheck,
   type Script,
+  type VideoPackage,
 } from "@studio/core";
 
 export type SourceReader = (url: string) => Promise<string | undefined>;
@@ -32,6 +33,7 @@ function numbers(text: string): string[] {
 }
 
 export interface Evidence {
+  package?: Pick<VideoPackage, "title" | "summary" | "caption" | "thumbnails">;
   script: Script;
   captions: string[];
   pages: Map<string, string>;
@@ -43,7 +45,7 @@ export interface Evidence {
 /** Conservative lexical checks supplement the independent semantic review. */
 export function checkEvidence(
   answer: ReviewAnswer,
-  { script, captions, pages, quality, order, history }: Evidence,
+  { package: pkg, script, captions, pages, quality, order, history }: Evidence,
 ): ReviewAnswer {
   const result = structuredClone(answer);
   function lower(check: ReviewCheck, reason: string) {
@@ -89,6 +91,17 @@ export function checkEvidence(
   ) {
     lower("originality", "Rewrite the passage copied from a cited source.");
     result.originalityIn = "script";
+  }
+  if (pkg) {
+    const copy = [pkg.title, pkg.summary, pkg.caption, ...pkg.thumbnails];
+    const sources = [...pages.values()];
+    if (copy.some((text) => sources.some((page) => copiesWording(text, page)))) {
+      lower("originality", "Rewrite package wording copied from a cited source.");
+      result.originalityIn = "script";
+    }
+    const supported = new Set(sources.flatMap(numbers));
+    const missing = copy.flatMap(numbers).find((n) => !supported.has(n));
+    if (missing) lower("facts", "Unsupported package figure " + missing + ".");
   }
   if (quality.length) lower("quality", quality.join(" "));
   if (
