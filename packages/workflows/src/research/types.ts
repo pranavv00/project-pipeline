@@ -23,6 +23,9 @@ export interface SourceSummary {
   source: SourceKind;
   status: "ok" | "failed" | "skipped_breaker_open" | "not_configured";
   itemsRead: number;
+  /** Items this brand had not seen before, and items already known whose numbers were refreshed. */
+  newItems?: number;
+  refreshedItems?: number;
   error?: string;
 }
 

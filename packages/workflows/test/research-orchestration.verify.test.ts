@@ -141,7 +141,12 @@ describe("researchBrandDay adversarial checks", () => {
       decideTopics: () =>
         Promise.resolve<DecideResult>({
           ok: true,
-          decisions: [approve(ideas[0]!), approve(ideas[1]!), approve(ideas[1]!), approve(stranger)],
+          decisions: [
+            approve(ideas[0]!),
+            approve(ideas[1]!),
+            approve(ideas[1]!),
+            approve(stranger),
+          ],
         }),
     });
     await researchBrandDay(acts, input);
@@ -161,6 +166,10 @@ describe("researchBrandDay adversarial checks", () => {
         }),
     });
     await researchBrandDay(acts, input);
-    expect(calls.filter((c) => c.startsWith("admit"))).toEqual(["admit:01", "admit:02", "admit:03"]);
+    expect(calls.filter((c) => c.startsWith("admit"))).toEqual([
+      "admit:01",
+      "admit:02",
+      "admit:03",
+    ]);
   });
 });
