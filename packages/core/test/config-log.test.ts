@@ -13,7 +13,16 @@ describe("loadConfig", () => {
 
   it("treats an empty PUBLISH_MODE as unset", () => {
     expect(loadConfig({ PUBLISH_MODE: "" }).publishMode).toBe("dry_run");
-    expect(loadConfig({ PUBLISH_MODE: "  " }).publishMode).toBe("dry_run");
+  });
+
+  it("refuses a PUBLISH_MODE that is only whitespace or is padded", () => {
+    for (const bad of ["  ", "\n", " live", "live\n", " dry_run "]) {
+      expect(() => loadConfig({ PUBLISH_MODE: bad }), JSON.stringify(bad)).toThrow();
+    }
+  });
+
+  it("accepts the exact word dry_run", () => {
+    expect(loadConfig({ PUBLISH_MODE: "dry_run" }).publishMode).toBe("dry_run");
   });
 
   it("goes live only on the exact word", () => {
@@ -71,6 +80,60 @@ describe("redact", () => {
     const out = JSON.stringify(redact({ err }));
     expect(out).not.toContain("SuperSecretAccessToken1234");
     expect(out).toContain("401 from upload");
+  });
+
+  // One secret per string, so each pattern has to catch its own format alone.
+  const ALONE: [format: string, text: string, secret: string][] = [
+    ["Bearer", "auth Bearer opaqueTokenValue123", "opaqueTokenValue123"],
+    ["bearer, lowercase", "auth bearer opaqueTokenValue123", "opaqueTokenValue123"],
+    ["Basic", "auth Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA=="],
+    ["Google access token", "got ya29.a0AfH6SMBxExampleValue", "a0AfH6SMBxExampleValue"],
+    ["Google refresh token", "got 1//0gExampleRefreshTokenValue-abc", "0gExampleRefreshTokenValue"],
+    ["Google auth code", "got 4/0AeanS0ExampleAuthCode12", "0AeanS0ExampleAuthCode12"],
+    ["Google client secret", "got GOCSPX-1a2B3c4D5e6F7g8H9i0J", "1a2B3c4D5e6F7g8H9i0J"],
+    ["Google API key", "got AIzaSyD-EXAMPLE_GOOGLE_API_KEY_1234567890", "SyD-EXAMPLE_GOOGLE"],
+    ["Meta access token", "got EAAGm0PX4ZCpsBAExampleMetaToken1", "Gm0PX4ZCpsBAExampleMetaToken1"],
+    ["Meta app token", "got 1234567890|abcdefABCDEF0123456789", "abcdefABCDEF0123456789"],
+    ["Instagram token", "got IGQVJXAbCdEfGhIjKlMnOpQrStUvWxYz012345", "QVJXAbCdEfGhIjKlMnOp"],
+    ["Anthropic key", "got sk-ant-api03-ExampleKeyValue", "ant-api03-ExampleKeyValue"],
+    ["JWT", "got eyJhbGciOiJI.eyJzdWIiOiIx.dozjgNryP4J3", "eyJhbGciOiJI.eyJzdWIiOiIx"],
+    ["URL password", "dial postgres://studio:hunter2pass@db:5432/x", "hunter2pass"],
+    ["URL param", "GET /cb?fb_exchange_token=plainvalue1", "plainvalue1"],
+    ["URL code param", "GET /cb?code=plainvalue2&state=s", "plainvalue2"],
+    ["JSON field", '400 {"client_secret": "plainvalue3"}', "plainvalue3"],
+  ];
+  for (const [format, text, secret] of ALONE) {
+    it(`scrubs a ${format} on its own`, () => {
+      expect(redact(text)).not.toContain(secret);
+    });
+  }
+
+  it("keeps ordinary text, error codes and storage keys", () => {
+    expect(redact("basic examples for beginners")).toBe("basic examples for beginners");
+    expect(redact("GET /list?page=2&fields=id")).toBe("GET /list?page=2&fields=id");
+    expect(redact('{"error":"invalid_grant","code":"E42"}')).toBe(
+      '{"error":"invalid_grant","code":"E42"}',
+    );
+    expect(redact({ code: "ECONNREFUSED", key: "videos/v1.mp4" })).toEqual({
+      code: "ECONNREFUSED",
+      key: "videos/v1.mp4",
+    });
+  });
+
+  it("scrubs the cause of an error", () => {
+    const err = new Error("publish failed", {
+      cause: new Error("got sk-ant-api03-CauseSecret1234"),
+    });
+    expect(JSON.stringify(redact(err))).not.toContain("CauseSecret1234");
+  });
+
+  it("logs the size of raw bytes, never the bytes", () => {
+    const bytes = new TextEncoder().encode("sk-ant-api03-RawBytesSecret");
+    expect(redact({ buf: Buffer.from(bytes), view: bytes, raw: bytes.buffer })).toEqual({
+      buf: `[binary ${bytes.length} bytes]`,
+      view: `[binary ${bytes.length} bytes]`,
+      raw: `[binary ${bytes.length} bytes]`,
+    });
   });
 
   it("survives a circular object", () => {
