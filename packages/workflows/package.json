@@ -14,6 +14,14 @@
     "@studio/core": "workspace:*",
     "@studio/db": "workspace:*",
     "@studio/storage": "workspace:*",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@temporalio/activity": "1.28.0",
+    "@temporalio/client": "1.28.0",
+    "@temporalio/common": "1.28.0",
+    "@temporalio/worker": "1.28.0",
+    "@temporalio/workflow": "1.28.0"
+  },
+  "devDependencies": {
+    "@temporalio/testing": "1.28.0"
   }
 }
