@@ -1,0 +1,25 @@
+{
+  "titles": [
+    { "title": "India's app store rules: test the change before you ship", "score": 86 },
+    { "title": "Before you change a build for India's app store rules", "score": 82 },
+    { "title": "India's app store rules: a hands-on checklist", "score": 80 },
+    { "title": "App store rules in India: what to check before switching", "score": 78 },
+    { "title": "A practical test for India's new app store rules", "score": 76 },
+    { "title": "Will India's app store rules change your routine?", "score": 74 },
+    { "title": "India's app store rules and your daily workflow", "score": 72 },
+    { "title": "Test the change before India's app store rules apply", "score": 70 },
+    { "title": "App store rules in India: try it, time it, compare", "score": 68 },
+    { "title": "New app store rules: who maintains the setup after?", "score": 64 }
+  ],
+  "summary": "A hands-on way to check whether India's new app store rules change how your team works: run a task you already do, repeat it with the change on the same device and connection, count the time spent fixing rough edges, and ask who will maintain the setup once the trial ends. Our starting point was a discussion on Reddit's r/technology.",
+  "tags": [
+    "india app store rules",
+    "app store policy",
+    "mobile app release",
+    "developer checklist",
+    "tech news india",
+    "tech in 24"
+  ],
+  "hashtags": ["#AppStore", "#IndiaTech", "#AppDevelopers", "#TechIn24"],
+  "thumbnails": ["New app store rules", "Test before you ship", "What changes for you?"]
+}
