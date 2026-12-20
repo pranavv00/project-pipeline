@@ -9,6 +9,7 @@ import {
   START_ONCE,
   STUDIO_QUEUE,
   HEALTH_SCHEDULE_ID,
+  LEARNING_SCHEDULE_ID,
   DISPATCH_SCHEDULE_ID,
 } from "./ids";
 import type { publishingWorkflow } from "./publishing-workflows";
@@ -31,9 +32,10 @@ export async function startPublishing(client: Client, id: VideoId) {
 }
 
 // https://typescript.temporal.io/api/interfaces/client.ScheduleSpec#intervals
-/** Reconcile both worker schedules without resetting a manual schedule pause. */
+/** Reconcile worker schedules without resetting a manual schedule pause. */
 export async function syncPublishingSchedules(client: Client) {
   for (const [scheduleId, workflowType, every] of [
+    [LEARNING_SCHEDULE_ID, "learningWorkflow", 3600000],
     [HEALTH_SCHEDULE_ID, "accountHealthWorkflow", 6 * 3600000],
     [DISPATCH_SCHEDULE_ID, "dispatchPublishingWorkflow", 60000],
   ] as const) {

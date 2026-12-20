@@ -1,11 +1,14 @@
 import { Context, heartbeat } from "@temporalio/activity";
 import type { BrandId, VideoId } from "@studio/core";
-import { finishResearchRun, getBrand, startResearchRun } from "@studio/db";
+import { finishResearchRun, getBrand, listBrands, startResearchRun } from "@studio/db";
 import { brandDay, createResearchActivities } from "../research/activities";
 import type { ResearchInput, ResearchResult } from "../research/types";
 import type { Runtime } from "../runtime";
 import { createPublishingActivities } from "../publishing/activities";
 import { dispatchPublishing } from "./publishing-dispatch";
+import { pipelineActivities } from "../pipeline/activities";
+import { runLearning } from "../learning/activities";
+import { startPublishing } from "./publishing-client";
 import { startResearch } from "./client";
 
 // Detect worker loss during long requests. The start-to-close limit still bounds
@@ -26,6 +29,14 @@ export function temporalActivities(rt: Runtime) {
   const stages = createResearchActivities(rt);
   return {
     ...stages,
+    ...pipelineActivities(rt),
+    async requestDelivery(id: VideoId) {
+      await startPublishing(Context.current().client, id);
+    },
+    async learningBrands() {
+      return (await listBrands(rt.db)).map((brand) => brand.id);
+    },
+    learnScheduledBrand: (id: BrandId) => withHeartbeat(() => runLearning(rt, rt.publisher, id)),
     ...createPublishingActivities(rt),
     async publishingWait(id: VideoId, reason: "operator" | "dispatch" | null) {
       if (reason === null)
