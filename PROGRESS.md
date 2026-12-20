@@ -4,27 +4,21 @@ Studio is an agent-run video studio. For each brand (one YouTube channel paired 
 
 The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.pdf` (the system design).
 
-**Status:** M0 and M1 done. M2 to M6 are being built in parallel; their parts are listed below. Started 2026-12-21.
+**Status (2026-12-21, 05:15 IST):** every milestone's parts are merged and each "done when" command runs offline. The end-to-end run on a real research topic still stops at packaging; a worker is fixing that now. Nothing has touched a live service. `README.md` is the owner's manual and has the fuller account under "State today".
 
 ## Milestones
 
-- [x] **M0 Scaffold.** Monorepo, docker-compose, migrations, state machine with tests, CI script.
-- [x] **M1 Research.** Scout, analyst, editor-in-chief, topic memory. `pnpm studio research --brand demo` prints approved topics with briefs from recorded fixtures.
-  - [ ] Recorded agent answers for the real demo slate, so the printed briefs are not the generic fallback (in progress)
-- [ ] **M2 Production.** Writer, scene planner, 15 Remotion components, voice, render, vision check.
-  - [x] 15 Remotion components, two brands' tokens, bundled fonts with Devanagari coverage, captions (`packages/render`)
-  - [x] Speech text, voice with word timings, music, loudness, preflight (`packages/media`)
-  - [x] Writer, scene planner, frame check (`packages/agents`)
-  - [ ] Render driver and `pnpm studio produce` ending in a finished MP4 (in progress)
-- [ ] **M3 Packaging and review.** Packager, thumbnails, reviewer loop.
-  - [x] The review gate in the state machine and database, bound to one package
-  - [ ] Packager, thumbnails, reviewer, review loop, `pnpm studio review-demo` (in progress)
-- [ ] **M4 Publishing.** Vault, fake and live adapters, scheduler, quota ledger, every robustness test.
-  - [x] Publisher package: vault, adapters, quota ledger, scheduler, publish service, health check. Its own 14-day simulation shows zero missed and zero double posts.
-  - [x] Research bound to Temporal: one workflow per brand per day
-  - [ ] Publishing through the workflows, operator commands, `pnpm studio simulate` (in progress)
-- [ ] **M5 Dashboard.** Today, Autopilot, Brain, Styles, Controller, Accounts, all on real data (in progress).
-- [ ] **M6 Learning.** Performance analyst, lessons, weekly report (in progress).
+The "done when" results below were run by the worker that wrote the owner's manual, at commit `4709099`, not re-run by the lead since.
+
+- [x] **M0 Scaffold.**
+- [x] **M1 Research.** `pnpm studio research --brand demo` reads 46 recorded items, approves 4 topics and rejects 6, each with a brief, from recordings with no fallback.
+- [x] **M2 Production.** `pnpm studio produce --brand demo --topic "<text>"` ends in two real MP4 files (1080x1920 and 1920x1080, H.264 and AAC, about 54 s) with burned-in captions. Offline the script is a generic template and the voice is tones, so it proves the machinery, not the content.
+- [x] **M3 Packaging and review.** `pnpm studio review-demo` blocks a planted wrong figure and passes the corrected script.
+- [x] **M4 Publishing.** `pnpm studio simulate --days 14` shows zero missed and zero doubled posts, clean and with faults, on fake platforms. `docs/ROBUSTNESS.md` maps each robustness requirement to its test; 30 known gaps are pinned as expected-failure tests.
+- [x] **M5 Dashboard.** Six screens on the real local database. A redesign is in progress.
+- [x] **M6 Learning.** Metrics at 24 hours, 72 hours and 7 days, lessons with at least 10 videos of evidence, `pnpm studio report`.
+- [ ] **End to end on a real topic.** `pnpm studio run-day` chains every stage, but a real research topic stops at `needs_human / stage_failed` in packaging, because the packager has no recorded answer for it and the reviewer can read only one recorded source. In progress (`z1-demo-end-to-end`).
+- [ ] **Open problems** from the manual's "Known problems": render failures under load (3), two processes on one embedded database (4), dry runs writing into the git tree (6), nothing starting a day on a schedule (7), no way to add a brand (8), `.env.example` out of step and alerts not delivered (9). Numbers 4, 6, 8 and 9 are `o1-ops-fixes`; 7 is `o2-daily-schedule`.
 
 ## How to run
 
@@ -54,35 +48,33 @@ What you should see:
 
 ## Work in flight, and how to continue it
 
-Five Astra 6.3 workers are finishing M2 to M6, each in its own git worktree beside the repo, on its own branch. Their work is **not merged and not committed**: the workers cannot commit from their sandbox. Each brief is in `docs/briefs/`.
+`scripts/status.sh` prints every worker, whether it is merged, how much it has changed and where its folder is. Each worker has its own git worktree in `../piepline-wt/<name>` on branch `wt/<name>`, a brief in `docs/briefs/<name>.md`, and, once finished, a report in `docs/reports/<name>.md`. Workers never commit; their work sits uncommitted until the lead verifies it.
 
-| Branch | Worktree | Brief | Builds |
-| --- | --- | --- | --- |
-| `wt/w1-production` | `../piepline-wt/w1-production` | `docs/briefs/w1-production.md` | M2: render driver, production orchestration, `pnpm studio produce` |
-| `wt/w2-review` | `../piepline-wt/w2-review` | `docs/briefs/w2-review.md` | M3: packager, thumbnails, reviewer, review loop, `pnpm studio review-demo` |
-| `wt/w3-publishing` | `../piepline-wt/w3-publishing` | `docs/briefs/w3-publishing.md` | M4: publishing through the workflows, operator commands, `pnpm studio simulate` |
-| `wt/w4-dashboard` | `../piepline-wt/w4-dashboard` | `docs/briefs/w4-dashboard.md` | M5: the six dashboard screens |
-| `wt/w5-learning` | `../piepline-wt/w5-learning` | `docs/briefs/w5-learning.md` | M6: metrics, lessons, weekly report |
+Running as of 05:15 IST on 2026-12-21:
 
-To land one of them, from the repo root:
+| Worker | Model, started from | Builds |
+| --- | --- | --- |
+| `z1-demo-end-to-end` | Opus 5.5, OpenCode session | The four demo topics from research to a measured dry-run post, with recorded packager and reviewer answers and source pages |
+| `s1-video-styles` | Opus 5.5, OpenCode session | Five video styles in English and Hindi, both aspect ratios |
+| `u1-console-design` | Opus 5.5, OpenCode session | The dashboard's design system; the five screen designers follow once the operator has approved it |
+| `g3-collectors` | Opus 5.5 on Astra's commit, OpenCode session | Live verification of the open-source collectors and the watching step |
+| `d1-demo-world` | Opus 5.5 on Astra's commit, OpenCode session | Six simulated brands with months of history, made to obey the latest review rules |
+| `o1-ops-fixes` | Astra 6.3, Claude Code session | Known problems 4, 6, 8 and 9 |
+| `o2-daily-schedule` | Astra 6.3, Claude Code session | A daily workflow and schedule per brand |
+| `o3-results` | Astra 6.3, Claude Code session | Per-post results, slot choice from results, title and cover tests |
+
+Two lead sessions have worked on this repo (Claude Code and OpenCode). Only one should verify and merge a given worker.
+
+To run a worker: `scripts/worker.sh <name>` (Astra 6.3 medium through Codex) or `scripts/worker.sh <name> helium` (Gemini Helium high through agy). It creates the worktree, continues unfinished work if it finds any, and saves the report to `.studio/runs/<name>.report.md`.
+
+To land one:
 
 1. In its worktree run `pnpm install && pnpm check`. Do not trust the worker's own report; run it.
 2. Commit there: `git add -A && git commit`.
-3. Back in the repo: `git merge --no-ff <branch>`, resolve conflicts (they will be in `index.ts` export lists, `apps/cli/src/commands/index.ts`, `package.json` scripts and `pnpm-lock.yaml`; keep both sides, then `pnpm install`), and run `pnpm check`, `pnpm test:stack`, `pnpm test:render`, `pnpm test:temporal`.
-4. Raise it as a pull request without rewriting a commit: `scripts/land-pr.sh <branch> <branch-head-sha> <merge-commit-sha> "<title>" <body-file>`. It pushes the branch, opens the PR, fast-forwards `main` to the merge commit and waits for GitHub to mark the PR merged. `docs/briefs/pull-request-writer.md` is the brief the Gemini Helium subagents use to write the title and body from the diff.
+3. In the repo: `git merge --no-ff wt/<name>`, resolve conflicts (usually export lists, `apps/cli/src/commands/index.ts`, `package.json` scripts and `pnpm-lock.yaml`; keep both sides, then `pnpm install`), and run `pnpm check`, plus `pnpm test:stack`, `pnpm test:render` and `pnpm test:temporal` where the change touches them.
+4. Raise it as a pull request without rewriting a commit: `scripts/pr-unit.sh` builds the folder a Gemini Helium subagent writes the title and body from (`docs/briefs/pull-request-writer.md`), and `scripts/land-pr.sh <branch> <head-sha> <merge-sha> "<title>" <body-file>` pushes the branch, opens the PR, fast-forwards `main` and waits for GitHub to mark it merged.
 
-To restart a worker that stopped (prompt on stdin, run inside its worktree):
-
-```bash
-codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c approval_policy=never \
-  -s workspace-write -c sandbox_workspace_write.network_access=true - < docs/briefs/<name>.md
-```
-
-Once all five are in, three things remain before the end-to-end flow is real:
-
-- One per-video workflow that chains production, review, publishing and measuring, and a `pnpm studio run-day --brand demo` command that takes a brand from research to a dry-run post.
-- A third Gemini Helium verification pass over M2 to M6 (`agy -p "$(cat brief)" --model gemini-helium-high --mode auto --sandbox`), then fixing what it finds. The first two passes found real holes each time.
-- The robustness table below filled in for every row, and the dashboard's eight UI qualities written up.
+Still to do after these land: a third Gemini Helium verification pass over everything merged since the second, the render fixes (known problem 3), and the operator's sign-off on both designs.
 
 ## The plan
 
