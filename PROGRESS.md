@@ -52,6 +52,38 @@ What you should see:
 - With `.env` in place the commands use the compose Postgres. Without it they use an embedded database under `.studio/`.
 - Temporal's UI is at http://localhost:8233 and the MinIO console at http://localhost:9001 (user `studio`, password `studio-local-secret`).
 
+## Work in flight, and how to continue it
+
+Five Astra 6.3 workers are finishing M2 to M6, each in its own git worktree beside the repo, on its own branch. Their work is **not merged and not committed**: the workers cannot commit from their sandbox. Each brief is in `docs/briefs/`.
+
+| Branch | Worktree | Brief | Builds |
+| --- | --- | --- | --- |
+| `wt/w1-production` | `../piepline-wt/w1-production` | `docs/briefs/w1-production.md` | M2: render driver, production orchestration, `pnpm studio produce` |
+| `wt/w2-review` | `../piepline-wt/w2-review` | `docs/briefs/w2-review.md` | M3: packager, thumbnails, reviewer, review loop, `pnpm studio review-demo` |
+| `wt/w3-publishing` | `../piepline-wt/w3-publishing` | `docs/briefs/w3-publishing.md` | M4: publishing through the workflows, operator commands, `pnpm studio simulate` |
+| `wt/w4-dashboard` | `../piepline-wt/w4-dashboard` | `docs/briefs/w4-dashboard.md` | M5: the six dashboard screens |
+| `wt/w5-learning` | `../piepline-wt/w5-learning` | `docs/briefs/w5-learning.md` | M6: metrics, lessons, weekly report |
+
+To land one of them, from the repo root:
+
+1. In its worktree run `pnpm install && pnpm check`. Do not trust the worker's own report; run it.
+2. Commit there: `git add -A && git commit`.
+3. Back in the repo: `git merge --no-ff <branch>`, resolve conflicts (they will be in `index.ts` export lists, `apps/cli/src/commands/index.ts`, `package.json` scripts and `pnpm-lock.yaml`; keep both sides, then `pnpm install`), and run `pnpm check`, `pnpm test:stack`, `pnpm test:render`, `pnpm test:temporal`.
+4. Raise it as a pull request without rewriting a commit: `scripts/land-pr.sh <branch> <branch-head-sha> <merge-commit-sha> "<title>" <body-file>`. It pushes the branch, opens the PR, fast-forwards `main` to the merge commit and waits for GitHub to mark the PR merged. `docs/briefs/pull-request-writer.md` is the brief the Gemini Helium subagents use to write the title and body from the diff.
+
+To restart a worker that stopped (prompt on stdin, run inside its worktree):
+
+```bash
+codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c approval_policy=never \
+  -s workspace-write -c sandbox_workspace_write.network_access=true - < docs/briefs/<name>.md
+```
+
+Once all five are in, three things remain before the end-to-end flow is real:
+
+- One per-video workflow that chains production, review, publishing and measuring, and a `pnpm studio run-day --brand demo` command that takes a brand from research to a dry-run post.
+- A third Gemini Helium verification pass over M2 to M6 (`agy -p "$(cat brief)" --model gemini-helium-high --mode auto --sandbox`), then fixing what it finds. The first two passes found real holes each time.
+- The robustness table below filled in for every row, and the dashboard's eight UI qualities written up.
+
 ## The plan
 
 ### Architecture in one page
