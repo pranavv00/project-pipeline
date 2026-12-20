@@ -25,3 +25,10 @@ export function productionWorkflowId(videoId: VideoId): string {
 export function researchScheduleId(brandId: BrandId): string {
   return `daily-research:${brandId}`;
 }
+
+/** A video keeps one publishing execution across both platforms and all its slots. */
+export function publishingWorkflowId(id: VideoId) {
+  return "publishing:" + id;
+}
+export const HEALTH_SCHEDULE_ID = "studio-account-health";
+export const DISPATCH_SCHEDULE_ID = "studio-publishing";

@@ -1,9 +1,11 @@
 import { Context, heartbeat } from "@temporalio/activity";
-import type { BrandId } from "@studio/core";
+import type { BrandId, VideoId } from "@studio/core";
 import { finishResearchRun, getBrand, startResearchRun } from "@studio/db";
 import { brandDay, createResearchActivities } from "../research/activities";
 import type { ResearchInput, ResearchResult } from "../research/types";
 import type { Runtime } from "../runtime";
+import { createPublishingActivities } from "../publishing/activities";
+import { dispatchPublishing } from "./publishing-dispatch";
 import { startResearch } from "./client";
 
 // Detect worker loss during long requests. The start-to-close limit still bounds
@@ -24,6 +26,18 @@ export function temporalActivities(rt: Runtime) {
   const stages = createResearchActivities(rt);
   return {
     ...stages,
+    ...createPublishingActivities(rt),
+    async publishingWait(id: VideoId, reason: "operator" | "dispatch" | null) {
+      if (reason === null)
+        await rt.db.query("DELETE FROM publishing_waits WHERE video_id=$1", [id]);
+      else
+        await rt.db.query(
+          `INSERT INTO publishing_waits(video_id,mode,waiting_for) VALUES($1,$2,$3)
+        ON CONFLICT(video_id) DO UPDATE SET waiting_for=excluded.waiting_for,mode=excluded.mode`,
+          [id, rt.config.publishMode, reason],
+        );
+    },
+    dispatchPublishing: () => dispatchPublishing(Context.current().client, rt),
     scout: (input: ResearchInput) => withHeartbeat(() => stages.scout(input)),
     writeBrief: (input: Parameters<typeof stages.writeBrief>[0]) =>
       withHeartbeat(() => stages.writeBrief(input)),
