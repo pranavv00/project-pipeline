@@ -1,0 +1,153 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { DiskStore } from "@studio/storage";
+import { systemClock } from "@studio/core";
+import {
+  applyVideoEvent,
+  DEMO_BRAND_ID,
+  ensureAccount,
+  migrate,
+  openEmbedded,
+  recordScoutPoll,
+  saveArtifact,
+  seedDemo,
+  setVideoProgress,
+} from "@studio/db";
+import { createVideoAt, recordTestReview } from "@studio/db/testing";
+
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "base64",
+);
+async function seed(dir: string) {
+  const db = await openEmbedded(dir);
+  try {
+    await migrate(db);
+    await seedDemo(db);
+    const now = systemClock.now();
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now);
+    const id = await createVideoAt(db, "packaged", { topic: "Review the compiler release" });
+    const { artifact } = await saveArtifact(db, {
+      videoId: id,
+      kind: "thumbnail",
+      storageKey: "test.png",
+      createdBy: "test",
+    });
+    await recordTestReview(db, id);
+    await applyVideoEvent(
+      db,
+      id,
+      { type: "escalated", reason: "awaiting_approval" },
+      { actor: "test", detail: "Check the benchmark source", at: now },
+    );
+    const work = await createVideoAt(db, "approved", { topic: "Compiler internals" });
+    await setVideoProgress(db, {
+      videoId: work,
+      stage: "writer",
+      activity: "Checking the release notes",
+      at: now,
+    });
+    await ensureAccount(db, DEMO_BRAND_ID, "youtube", "dry_run");
+    await recordScoutPoll(db, DEMO_BRAND_ID, day, {
+      source: "rss",
+      startedAt: now,
+      finishedAt: now,
+      status: "ok",
+      fetched: 87,
+      newItems: 31,
+      refreshedItems: 56,
+      errorCategory: null,
+    });
+    return artifact.id;
+  } finally {
+    await db.close();
+  }
+}
+
+async function smoke(dir: string) {
+  const objects = join(dir, "objects");
+  const database = join(dir, "db");
+  const thumbnail = await seed(database);
+  await new DiskStore(objects).put("test.png", png);
+  const socket = createServer().listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const addr = socket.address();
+  if (!addr || typeof addr === "string") throw new Error("No port");
+  await new Promise<void>((resolve) => socket.close(() => resolve()));
+  const url = "http://127.0.0.1:" + addr.port;
+  const child = spawn(
+    process.execPath,
+    ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(addr.port)],
+    {
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        STUDIO_EMBEDDED_DIR: database,
+        STUDIO_OBJECT_DIR: objects,
+        S3_ENDPOINT: "",
+        DATABASE_URL: "",
+        PUBLISH_MODE: "dry_run",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+  );
+  const closed = once(child, "exit");
+  try {
+    const routes: Record<string, string[]> = {
+      "/": ["Check the benchmark source", "18:30"],
+      "/today": ["Checking the release notes", "Review the compiler release", "21:00"],
+      "/autopilot": ["87 read", "31 new", "56 refreshed"],
+      "/brain?note=demo%2Fniche": ["demo/niche.md", "controller"],
+      "/styles": ["News in 24 hours", "Explainer with charts", "bar chart"],
+      "/controller": ["Check the benchmark source", "sameness", "Fake connected"],
+      "/accounts": ["Connect fake", "Fake connected", "Project uploads"],
+    };
+    for (const [path, checks] of Object.entries(routes)) {
+      let response: Response | undefined;
+      for (let i = 0; i < 60 && !response && child.exitCode === null; i++) {
+        response = await fetch(url + path, { signal: AbortSignal.timeout(30000) }).catch(
+          () => undefined,
+        );
+        if (!response) await delay(150);
+      }
+      if (!response?.ok) throw new Error(path + " HTTP " + response?.status);
+      const html = await response.text();
+      if (html.includes("data-dgst=") || html.includes("<!--$!-->"))
+        throw new Error(path + " failed during server rendering");
+      const visible = html
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
+        .replace(/<!--.*?-->/g, "")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ");
+      for (const check of ["DRY RUN", "Pause all publishing", "Tech in 24", ...checks]) {
+        if (!visible.includes(check))
+          throw new Error(path + " missing " + check + " in " + visible.slice(0, 1000));
+      }
+      console.log("PASS", path, checks.join(" · "));
+    }
+    const media = await fetch(url + "/media/" + thumbnail);
+    if (
+      !media.ok ||
+      media.headers.get("content-type") !== "image/png" ||
+      !Buffer.from(await media.arrayBuffer()).equals(png)
+    )
+      throw new Error("Incorrect thumbnail");
+    const denied = await fetch(url + "/media/" + DEMO_BRAND_ID);
+    if (denied.status !== 404) throw new Error("Expected a non-media ID to be refused");
+    console.log("PASS /media/[id] · seeded thumbnail and non-media ID refused");
+  } finally {
+    child.kill();
+    await closed;
+  }
+}
+const dir = await mkdtemp(join(tmpdir(), "studio-dashboard-"));
+try {
+  await smoke(dir);
+} finally {
+  await rm(dir, { force: true, recursive: true });
+}

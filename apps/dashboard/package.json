@@ -1,0 +1,29 @@
+{
+  "name": "@studio/dashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1",
+    "build": "next build --webpack",
+    "start": "node node_modules/next/dist/bin/next start -H 127.0.0.1",
+    "typecheck": "tsc --noEmit -p .",
+    "smoke": "node --import tsx test/smoke.ts"
+  },
+  "dependencies": {
+    "@studio/core": "workspace:*",
+    "@studio/db": "workspace:*",
+    "@studio/agents": "workspace:*",
+    "@studio/publisher": "workspace:*",
+    "@studio/render": "workspace:*",
+    "@studio/storage": "workspace:*",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@remotion/player": "4.0.550",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "^19"
+  }
+}

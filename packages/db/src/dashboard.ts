@@ -1,0 +1,343 @@
+import {
+  SOURCE_KINDS,
+  releaseTargets,
+  type ActiveState,
+  type AutonomyMode,
+  type BrandId,
+  type Platform,
+  type PublishMode,
+  type ReviewScores,
+  type VideoId,
+  type VideoState,
+} from "@studio/core";
+import type { Brand } from "./brands";
+import type { Queryable } from "./client";
+import type { Account } from "./accounts";
+import { quotaUsed } from "./quota";
+import type { Publication } from "./publications";
+
+interface BoardRow {
+  id: VideoId;
+  brand_id: BrandId;
+  topic: string;
+  state: VideoState;
+  held_from: ActiveState | null;
+  hold_reason: string | null;
+  state_detail: string | null;
+  updated_at: Date;
+  freshness_deadline: Date | null;
+  source: string | null;
+  verdict_reason: string | null;
+  velocity: number | null;
+  outlier_score: number | null;
+  activity: string | null;
+  detail: string | null;
+  progress_at: Date | null;
+  revision: number;
+  package_id: string | null;
+  reviewed: boolean;
+  thumbnail: string | null;
+  render: string | null;
+}
+interface Attempt {
+  video_id: VideoId;
+  attempt: number;
+  scores: ReviewScores;
+  summary: string;
+  verdict: string;
+  package_artifact_id: string;
+}
+type Outcome = Pick<
+  Publication,
+  "video_id" | "platform" | "status" | "status_reason" | "slot_at" | "confirmed_at" | "slot_reason"
+> & { platform_url: string | null; today: boolean };
+
+/** Active work and today's confirmations, including split outcomes on a single video. */
+export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
+  const outcomes = (
+    await db.query<Outcome>(
+      `
+ WITH posts AS (
+ SELECT p.video_id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,p.platform_url,
+ p.status='confirmed' AND p.confirmed_at <= $2 AND
+ (p.confirmed_at AT TIME ZONE (b.profile->>'timezone'))::date =
+ ($2::timestamptz AT TIME ZONE (b.profile->>'timezone'))::date AS today
+ FROM publications p JOIN accounts a ON a.id=p.account_id JOIN brands b ON b.id=a.brand_id
+ WHERE p.mode=$1)
+ SELECT * FROM posts WHERE video_id IN (
+ SELECT video_id FROM posts WHERE today OR status NOT IN ('confirmed','cancelled'))
+ ORDER BY slot_at`,
+      [mode, now],
+    )
+  ).rows;
+  const rows = (
+    await db.query<BoardRow>(
+      `
+ SELECT v.id,v.brand_id,v.topic,v.state,v.held_from,v.hold_reason,v.state_detail,v.updated_at,v.freshness_deadline,
+ c.source,c.verdict_reason,c.velocity,c.outlier_score,g.activity,g.detail,g.updated_at AS progress_at,
+ (SELECT max(id) FROM video_events WHERE video_id=v.id) AS revision,
+ pkg.id AS package_id,v.review_on_file AND EXISTS(SELECT FROM reviews r WHERE r.video_id=v.id AND r.package_artifact_id=pkg.id) AS reviewed,
+ (SELECT id FROM artifacts WHERE video_id=v.id AND kind='thumbnail' AND storage_key IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS thumbnail,
+ (SELECT id FROM artifacts WHERE video_id=v.id AND kind='render' AND storage_key IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS render
+ FROM videos v LEFT JOIN candidates c ON c.id=v.candidate_id LEFT JOIN video_progress g ON g.video_id=v.id
+ LEFT JOIN LATERAL (SELECT id FROM artifacts WHERE video_id=v.id AND kind='package' AND variant='' ORDER BY version DESC LIMIT 1) pkg ON true
+ WHERE v.state NOT IN ('measured','failed','published','scheduled') OR v.id=ANY($1::uuid[])
+ OR (v.state='scheduled' AND NOT EXISTS(SELECT FROM publications p WHERE p.video_id=v.id AND p.mode<>$2))
+ ORDER BY v.updated_at,v.id`,
+      [outcomes.map((p) => p.video_id), mode],
+    )
+  ).rows;
+  const reviews = (
+    await db.query<Attempt>(`SELECT video_id,attempt,scores,summary,verdict,package_artifact_id
+ FROM reviews WHERE video_id IN (SELECT id FROM videos WHERE state='needs_human') ORDER BY attempt DESC`)
+  ).rows;
+  return rows.map((row) => ({
+    ...row,
+    posts: outcomes.filter((p) => p.video_id === row.id),
+    reviews: reviews.filter((r) => r.video_id === row.id),
+    targets: row.held_from
+      ? releaseTargets({ heldFrom: row.held_from, reviewOnFile: row.reviewed })
+      : [],
+  }));
+}
+export type BoardCard = Awaited<ReturnType<typeof readBoard>>[number];
+
+/** Count observations on the brand day, keeping the latest outcome distinct from the last success. */
+export async function readResearch(db: Queryable, brand: Brand, now: Date) {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: brand.profile.timezone }).format(now);
+  const polls = (
+    await db.query<{
+      source: string;
+      last_ok: Date | null;
+      status: string | null;
+      success: boolean;
+      fetched: number;
+      fresh: number;
+      refreshed: number;
+    }>(
+      `
+ SELECT source,max(finished_at) FILTER(WHERE status='ok') AS last_ok,
+ (array_agg(status ORDER BY finished_at DESC,id DESC) FILTER(WHERE day=$2))[1] AS status,
+ bool_or(day=$2 AND status='ok') AS success,
+ sum(fetched) FILTER(WHERE day=$2) AS fetched,sum(new_items) FILTER(WHERE day=$2) AS fresh,
+ sum(refreshed_items) FILTER(WHERE day=$2) AS refreshed
+ FROM scout_polls WHERE brand_id=$1 AND day<=$2 AND finished_at<=$3 GROUP BY source`,
+      [brand.id, day, now],
+    )
+  ).rows;
+  const s = brand.profile.sources;
+  const configured = {
+    youtube_channel: s.youtubeChannels.length,
+    youtube_chart: s.youtubeChart,
+    rss: s.rssFeeds.length,
+    reddit: s.subreddits.length,
+    hackernews: s.hackerNews,
+    instagram: s.instagramAccounts.length,
+  };
+  const sources = SOURCE_KINDS.map((source) => {
+    const p = polls.find((row) => row.source === source);
+    const status =
+      p?.status === "not_configured" || (!p?.status && !configured[source])
+        ? "Not configured"
+        : p?.status === "failed" || p?.status === "skipped_breaker_open"
+          ? "Unavailable"
+          : !p?.success
+            ? "No successful check today"
+            : !p.fresh
+              ? "No new items"
+              : "New items";
+    return {
+      source,
+      status,
+      read: p?.fetched ?? 0,
+      fresh: p?.fresh ?? 0,
+      refreshed: p?.refreshed ?? 0,
+      last: p?.last_ok,
+      success: p?.success,
+    };
+  });
+  const run = (
+    await db.query<{ status: string; stop: string | null }>(
+      `SELECT status,result#>>'{stopped,detail}' AS stop FROM research_runs WHERE brand_id=$1 AND day=$2`,
+      [brand.id, day],
+    )
+  ).rows[0];
+  const ideas = (
+    await db.query<{
+      id: string;
+      title: string;
+      source: string;
+      score: number | null;
+      verdict: string;
+      reason: string | null;
+      seen: Date;
+      state: string | null;
+    }>(
+      `
+ SELECT c.id,c.title,c.source,c.score,c.verdict,coalesce(c.verdict_reason,v.state_detail) AS reason,c.first_seen_at AS seen,v.state
+ FROM candidates c LEFT JOIN videos v ON c.id=v.candidate_id WHERE c.brand_id=$1 ORDER BY seen DESC`,
+      [brand.id],
+    )
+  ).rows;
+  return { sources, ideas, run, day };
+}
+
+/** Resolve configured wall times, booked slots and channel receipts in the publisher's mode. */
+export async function readChannels(db: Queryable, brand: Brand, mode: PublishMode, now: Date) {
+  const zone = brand.profile.timezone;
+  const slots = (
+    await db.query<{
+      platform: Platform;
+      time: string;
+      at: Date;
+      today: boolean;
+      status: string | null;
+      video_id: VideoId | null;
+    }>(
+      `
+ WITH days AS (SELECT ($1::timestamptz AT TIME ZONE $2)::date+n AS day,n FROM generate_series(0,7) n),
+ times AS (SELECT s->>'platform' AS platform,s->>'time' AS time,day+(s->>'time')::time AS wall,n=0 AS today FROM days
+ CROSS JOIN jsonb_array_elements($3::jsonb) s WHERE s->'days' @> to_jsonb(extract(dow FROM day)::int))
+ SELECT t.platform,t.time,t.wall AT TIME ZONE $2 AS at,t.today,p.status,p.video_id FROM times t
+ LEFT JOIN accounts a ON a.brand_id=$4 AND a.platform=t.platform
+ LEFT JOIN publications p ON p.account_id=a.id AND p.mode=$5 AND p.slot_at=t.wall AT TIME ZONE $2 AND p.status NOT IN ('failed','cancelled')
+ WHERE (t.wall AT TIME ZONE $2) AT TIME ZONE $2=t.wall ORDER BY at`,
+      [now, zone, JSON.stringify(brand.profile.postingSlots), brand.id, mode],
+    )
+  ).rows;
+  const accounts = (
+    await db.query<
+      Pick<
+        Account,
+        | "id"
+        | "platform"
+        | "status"
+        | "status_reason"
+        | "last_health_check_at"
+        | "token_obtained_at"
+        | "token_expires_at"
+        | "external_id"
+        | "mode"
+      > & { last: Date | null; total: number; cap: number | null }
+    >(
+      `
+ SELECT a.id,a.platform,a.mode,a.status,a.status_reason,a.last_health_check_at,a.token_obtained_at,a.token_expires_at,a.external_id,
+ (a.health->>'limit')::int AS cap,max(p.confirmed_at) AS last,
+ count(p.id) FILTER(WHERE (p.confirmed_at AT TIME ZONE $3)::date=($4::timestamptz AT TIME ZONE $3)::date) AS total
+ FROM accounts a LEFT JOIN publications p ON p.account_id=a.id AND p.mode=$2 AND p.status='confirmed' AND p.confirmed_at<=$4
+ WHERE a.brand_id=$1 GROUP BY a.id`,
+      [brand.id, mode, zone, now],
+    )
+  ).rows;
+  return Promise.all(
+    (["youtube", "instagram"] as const).map(async (platform) => {
+      const existing = accounts.find((a) => a.platform === platform);
+      const account = existing?.mode === mode ? existing : undefined;
+      const times = slots.filter((s) => s.platform === platform);
+      const youtube = platform === "youtube";
+      const used = await quotaUsed(
+        db,
+        {
+          scope: youtube ? "youtube_project" : "instagram_account",
+          id: (mode === "live" ? "" : "dry:") + (youtube ? "default" : (account?.id ?? "none")),
+        },
+        now,
+      );
+      return {
+        platform,
+        account,
+        otherMode: existing && !account,
+        used,
+        last: existing?.last,
+        total: existing?.total ?? 0,
+        slots: times.filter((s) => s.today),
+        next: times.find((s) => s.at > now),
+      };
+    }),
+  );
+}
+
+/** Surface open incidents and the last publisher tick, never a synthetic online signal. */
+export async function readSignals(db: Queryable, mode: PublishMode) {
+  const heartbeat = (
+    await db.query<{ updated_at: Date }>("SELECT updated_at FROM system_flags WHERE key=$1", [
+      "publisher_heartbeat:" + mode,
+    ])
+  ).rows[0]?.updated_at;
+  const alerts = (
+    await db.query<{ id: string; name: string | null; message: string; platform: string | null }>(
+      `SELECT x.id,b.name,x.message,a.platform FROM alerts x LEFT JOIN brands b ON b.id=x.brand_id LEFT JOIN accounts a ON a.id=x.account_id WHERE x.acknowledged_at IS NULL AND (a.mode IS NULL OR a.mode=$1) ORDER BY x.created_at DESC`,
+      [mode],
+    )
+  ).rows;
+  return { heartbeat, alerts };
+}
+
+/** Compare like checkpoints and exact recorded versions across the last 30 days of live posts. */
+export async function readPerformance(db: Queryable, now: Date) {
+  return (
+    await db.query<{
+      style_id: string | null;
+      brand_id: BrandId;
+      name: string;
+      style_version: string | null;
+      platform: string;
+      checkpoint: string;
+      videos: number;
+      views: number;
+    }>(
+      `
+ SELECT v.style_id,b.id AS brand_id,b.name,p.style_version,p.platform,m.checkpoint,count(DISTINCT v.id) AS videos,
+ round(avg((m.stats->>'views')::numeric)) AS views
+ FROM metrics m JOIN publications p ON p.id=m.publication_id JOIN videos v ON v.id=p.video_id JOIN brands b ON b.id=v.brand_id
+ WHERE p.mode='live' AND p.status='confirmed' AND p.confirmed_at BETWEEN $1::timestamptz-interval '30 days' AND $1 AND m.captured_at<=$1
+ AND m.stats->>'views' ~ '^[0-9]+$' GROUP BY v.style_id,b.id,p.style_version,p.platform,m.checkpoint ORDER BY b.name,p.platform,m.checkpoint`,
+      [now],
+    )
+  ).rows;
+}
+
+/** Match the agent runner's recorded system note headers without returning prompts or raw outputs. */
+export async function readNoteUses(db: Queryable, path: string) {
+  return (
+    await db.query<{
+      id: string;
+      started_at: Date;
+      role: string;
+      mode: string;
+      status: string;
+      topic: string | null;
+      decision: string | null;
+    }>(
+      `
+ SELECT r.id,r.started_at,r.role,r.mode,r.status,v.topic,coalesce(r.output->>'reason',r.output->>'summary',r.output->>'verdict') AS decision
+ FROM agent_runs r LEFT JOIN videos v ON v.id=r.video_id
+ WHERE strpos(r.input->>'system','--- note: '||$1||' ---')>0 OR r.input->'noteIds' ? $1
+ ORDER BY r.started_at DESC LIMIT 10`,
+      [path.replace(/\.md$/, "")],
+    )
+  ).rows;
+}
+
+/** Persist an explicit operator choice without changing any existing video. */
+export async function setBrandAutonomy(db: Queryable, id: BrandId, mode: AutonomyMode, at: Date) {
+  const result = await db.query(
+    "UPDATE brands SET autonomy_mode=$2,updated_at=$3 WHERE id=$1 RETURNING id",
+    [id, mode, at],
+  );
+  if (!result.rows.length) throw new Error("Unknown brand");
+}
+
+/** Reconnect only an offline channel paused manually. Live recovery requires OAuth. */
+export async function resumeDemoAccount(db: Queryable, account: Account, at: Date) {
+  const result = await db.query(
+    `UPDATE accounts SET status='active',status_reason=NULL,updated_at=$2
+ WHERE id=$1 AND mode='dry_run' AND status='paused' AND status_reason='Paused by operator' RETURNING id`,
+    [account.id, at],
+  );
+  if (!result.rows.length) throw new Error("Cannot resume this account");
+  await db.query(
+    "UPDATE alerts SET acknowledged_at=$2 WHERE account_id=$1 AND dedupe_key=$3 AND acknowledged_at IS NULL",
+    [account.id, at, "paused:" + account.id],
+  );
+}
