@@ -1,0 +1,410 @@
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
+import {
+  AgentOutputError,
+  AgentUnavailableError,
+  DEFAULT_MODEL,
+  OverBudgetError,
+  packageVideo,
+  reviewVideo,
+} from "@studio/agents";
+import {
+  MAX_REWORKS,
+  VideoPackage,
+  detectSensitive,
+  failedChecks,
+  routeReview,
+  winningTitle,
+  type VideoId,
+  type VideoEvent,
+  type HoldReason,
+} from "@studio/core";
+import {
+  applyVideoEvent,
+  getBrand,
+  getLatestArtifact,
+  getVideo,
+  getVideoPosition,
+  listReviews,
+  markVideoFlagged,
+  saveArtifact,
+  saveReview,
+  type Db,
+  type Queryable,
+} from "@studio/db";
+import { prepareDelivery } from "../../../publisher/src/contracts";
+import { temporary } from "../../../media/src/ffmpeg/run";
+import { loadTokens, renderThumbnails } from "../../../render/src/thumbnails";
+import { withRetries } from "../local";
+import type { Runtime } from "../runtime";
+import { checkEvidence, offlineSources, type SourceReader } from "./checks";
+import { inspectMedia } from "./media";
+import { production, lastOrders } from "./inputs";
+import { reviewRendered } from "./orchestration";
+import type { ReviewActivities, ReviewInput, ReviewResult, Packaged, Assessment } from "./types";
+
+export interface ReviewOptions {
+  readSource?: SourceReader;
+  thumbnails?: typeof renderThumbnails;
+  inspect?: typeof inspectMedia;
+}
+
+async function latestEvent(db: Queryable, videoId: VideoId) {
+  const { rows } = await db.query<{ id: number }>(
+    "SELECT id FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
+    [videoId],
+  );
+  if (!rows[0]) throw new Error("Unknown video");
+  return rows[0].id;
+}
+
+// https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE
+// Join the existing transaction so evidence, state changes and flags commit together.
+function atomic<T>(db: Db, videoId: VideoId, work: (tx: Db) => Promise<T>) {
+  return db.transaction(async (tx) => {
+    await tx.query("SELECT id FROM videos WHERE id=$1 FOR UPDATE", [videoId]);
+    return work({ ...tx, driver: db.driver, close: async () => {}, transaction: (fn) => fn(tx) });
+  });
+}
+
+async function current(db: Queryable, videoId: VideoId): Promise<ReviewResult> {
+  const video = await getVideo(db, videoId);
+  if (!video) throw new Error("Unknown video");
+  return {
+    state: video.state,
+    detail: video.stateDetail ?? "No pending review for this attempt.",
+    ...(video.holdReason ? { hold: video.holdReason } : {}),
+  };
+}
+
+/** Bind object storage, agent budgets, machine checks and transactional review writes. */
+export function createReviewActivities(rt: Runtime, options: ReviewOptions = {}): ReviewActivities {
+  const { db, agents, clock, store } = rt;
+  const readSource = options.readSource ?? offlineSources;
+  const thumbnails = options.thumbnails ?? renderThumbnails;
+  const inspect = options.inspect ?? inspectMedia;
+  async function move(tx: Db, input: ReviewInput, event: VideoEvent, detail: string) {
+    const { position } = await applyVideoEvent(tx, input.videoId, event, {
+      actor: event.type === "package_built" ? "packager" : "reviewer",
+      at: clock.now(),
+      detail,
+      idempotencyKey: `review:${input.eventId}:${event.type}`,
+    });
+    return position.state;
+  }
+  async function hold(
+    tx: Db,
+    input: ReviewInput,
+    reason: HoldReason,
+    detail: string,
+  ): Promise<ReviewResult> {
+    if (reason === "budget_exceeded") await markVideoFlagged(tx, input.videoId);
+    const state = await move(tx, input, { type: "escalated", reason }, detail);
+    return { state, hold: reason, detail };
+  }
+  async function assess({ videoId, packageId }: Packaged, dir: string): Promise<Assessment> {
+    const pkg = await getLatestArtifact(db, videoId, "package");
+    const data = await production(db, videoId);
+    const video = await getVideo(db, videoId);
+    if (!video || !data || pkg?.id !== packageId || pkg.meta.signature !== data.signature)
+      return { hold: "stage_failed", detail: "Production changed. Rebuild the package." };
+    if (rt.config.publishMode === "live" && agents.mode !== "live")
+      return {
+        hold: "reviewer_unavailable",
+        detail: "Live publishing requires an independent live review.",
+      };
+    const p = VideoPackage.parse(pkg.content);
+    for (const platform of ["instagram", "youtube"] as const) {
+      const ref = p.renders[platform];
+      const actual = data.renders[platform];
+      if (ref.id !== actual.id || ref.version !== actual.version || ref.aspect !== actual.aspect)
+        return { hold: "stage_failed", detail: "Package references a different render." };
+    }
+    const sources = [];
+    for (const source of data.script.sources) {
+      const page = await readSource(source.url);
+      if (!page?.trim())
+        return { hold: "reviewer_unsure", detail: "Missing evidence for " + source.url };
+      sources.push({ ...source, page });
+    }
+    const { frames, quality } = await inspect(store, data.media, dir);
+    const covers = await Promise.all(
+      p.thumbnailKeys.map(async (key, i) => {
+        const path = join(dir, `cover-${i}.png`);
+        await store.getToFile(key, path);
+        return { text: p.thumbnails[i]!, path };
+      }),
+    );
+    const { title, description, caption, tags, hashtags } = p;
+    const answer = await reviewVideo(agents, videoId, {
+      video: { frames, captions: data.captions },
+      package: { title, description, caption, tags, hashtags, thumbnails: covers },
+      sources,
+    });
+    const checked = checkEvidence(answer, {
+      ...data,
+      pages: new Map(sources.map((s) => [s.url, s.page])),
+      quality,
+      history: await lastOrders(db, video.brandId, videoId),
+    });
+    const sensitive =
+      detectSensitive(
+        video.topic,
+        ...data.captions,
+        title,
+        description,
+        caption,
+        ...tags,
+        ...hashtags,
+        ...p.thumbnails,
+      ).length > 0;
+    return {
+      answer: checked,
+      sensitive,
+      reviewer: agents.mode === "fixture" ? "fixture" : DEFAULT_MODEL,
+    };
+  }
+  return {
+    async buildPackage(input) {
+      const { videoId, eventId } = input;
+      const video = await getVideo(db, videoId);
+      if (video?.state === "packaged") {
+        return atomic(db, videoId, async (tx) => {
+          const latest = await latestEvent(tx, videoId);
+          const currentVideo = await getVideoPosition(tx, videoId);
+          if (currentVideo?.state !== "packaged") return current(tx, videoId);
+          const pkg = await getLatestArtifact(tx, videoId, "package");
+          if (!pkg)
+            return hold(tx, { videoId, eventId: latest }, "stage_failed", "Missing package.");
+          // A human can request a second opinion. An old pass must never authorize
+          // this attempt if the new reviewer is unavailable.
+          if (currentVideo.reviewOnFile) {
+            const { artifact } = await saveArtifact(tx, {
+              videoId,
+              kind: "package",
+              content: pkg.content,
+              meta: pkg.meta,
+              createdBy: "packager",
+              idempotencyKey: "reassess:" + latest,
+            });
+            return { videoId, eventId: latest, packageId: artifact.id };
+          }
+          return { videoId, eventId: latest, packageId: pkg.id };
+        });
+      }
+      if (video?.state !== "rendered" || eventId !== (await latestEvent(db, videoId)))
+        return current(db, videoId);
+      const stop = (reason: HoldReason, detail: string) =>
+        atomic(db, videoId, async (tx) =>
+          (await latestEvent(tx, videoId)) === eventId
+            ? hold(tx, input, reason, detail)
+            : current(tx, videoId),
+        );
+      try {
+        const brand = await getBrand(db, video.brandId);
+        const data = await production(db, videoId);
+        if (!brand || !data) return stop("stage_failed", "Missing production artifacts.");
+        const draft = await packageVideo(agents, videoId, data.script);
+        const keys = await temporary(async (dir) => {
+          const files = await thumbnails(
+            loadTokens(brand.profile.designTokens),
+            draft.thumbnails,
+            dir,
+          );
+          return Promise.all(
+            files.map(async (file, i) => {
+              const bytes = await readFile(file);
+              const key = `${videoId}/covers/${i}-${createHash("sha256").update(bytes).digest("hex")}.png`;
+              await store.put(key, bytes, { contentType: "image/png" });
+              return key;
+            }),
+          );
+        });
+        const caption = [draft.summary, draft.hashtags.join(" ")].join("\n\n");
+        const description = [
+          draft.summary,
+          ...data.script.sources.map((s) => s.title + " — " + s.url),
+          draft.hashtags.join(" "),
+        ].join("\n\n");
+        const delivery = prepareDelivery(videoId, {
+          title: winningTitle(draft),
+          caption,
+          description,
+          tags: draft.tags,
+          styleVersion: data.styleVersion,
+          thumbnailKey: keys[0]!,
+          renders: data.renders,
+        });
+        const content = VideoPackage.parse({
+          ...draft,
+          ...delivery,
+          thumbnailKeys: keys,
+          renders: data.renders,
+        });
+        return await atomic(db, videoId, async (tx) => {
+          if ((await latestEvent(tx, videoId)) !== eventId) return current(tx, videoId);
+          if ((await production(tx, videoId))?.signature !== data.signature)
+            return hold(tx, input, "stage_failed", "Render changed during packaging.");
+          const base = { videoId, createdBy: "packager" };
+          for (const [i, storageKey] of keys.entries())
+            await saveArtifact(tx, {
+              ...base,
+              kind: "thumbnail",
+              storageKey,
+              variant: String(i + 1),
+              content: { text: draft.thumbnails[i] },
+              idempotencyKey: `cover:${eventId}:${i}`,
+            });
+          const { artifact } = await saveArtifact(tx, {
+            ...base,
+            kind: "package",
+            content,
+            meta: { signature: data.signature },
+            idempotencyKey: "package:" + eventId,
+          });
+          await move(tx, input, { type: "package_built" }, content.title);
+          return { videoId, eventId: await latestEvent(tx, videoId), packageId: artifact.id };
+        });
+      } catch (e) {
+        if (e instanceof OverBudgetError)
+          return stop("budget_exceeded", "Packaging budget exceeded.");
+        if (
+          e instanceof AgentOutputError ||
+          e instanceof z.ZodError ||
+          e instanceof AgentUnavailableError
+        )
+          return stop("stage_failed", "Unable to build a valid package.");
+        throw e;
+      }
+    },
+    async assessVideo(input) {
+      const { eventId, packageId } = input;
+      const cached = async () =>
+        (
+          await db.query<{ assessment: Assessment }>(
+            "SELECT assessment FROM review_assessments WHERE event_id=$1 AND package_id=$2",
+            [eventId, packageId],
+          )
+        ).rows[0]?.assessment;
+      const recorded = await cached();
+      if (recorded) return recorded;
+      let result: Assessment;
+      try {
+        result = await temporary((dir) => assess(input, dir));
+      } catch (e) {
+        if (e instanceof OverBudgetError)
+          result = { hold: "budget_exceeded", detail: "Reviewer budget exceeded." };
+        else if (e instanceof AgentUnavailableError)
+          result = { hold: "reviewer_unavailable", detail: "Independent reviewer unavailable." };
+        else if (e instanceof AgentOutputError || e instanceof z.ZodError)
+          result = { hold: "reviewer_unsure", detail: "Incomplete or invalid review evidence." };
+        else throw e;
+      }
+      await db.query(
+        "INSERT INTO review_assessments(event_id,package_id,assessment) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING",
+        [eventId, packageId, JSON.stringify(result)],
+      );
+      return (
+        (await cached()) ?? { hold: "stage_failed", detail: "Package replaced during review." }
+      );
+    },
+    async recordAndRoute(input, assessment) {
+      const { videoId, eventId, packageId } = input;
+      return atomic(db, videoId, async (tx) => {
+        if ((await latestEvent(tx, videoId)) !== eventId) return current(tx, videoId);
+        // The activity payload alone is never evidence of an independent pass.
+        const checkpoint = await tx.query(
+          `SELECT 1 FROM review_assessments WHERE event_id=$1 AND package_id=$2
+             AND assessment=$3::jsonb`,
+          [eventId, packageId, JSON.stringify(assessment)],
+        );
+        if (!checkpoint.rows.length)
+          return hold(tx, input, "stage_failed", "Missing or mismatched independent assessment.");
+        if ("hold" in assessment) return hold(tx, input, assessment.hold, assessment.detail);
+        if (rt.config.publishMode === "live" && assessment.reviewer === "fixture")
+          return hold(
+            tx,
+            input,
+            "reviewer_unavailable",
+            "Live publishing requires an independent live review.",
+          );
+        const video = (await getVideo(tx, videoId))!;
+        const brand = (await getBrand(tx, video.brandId))!;
+        const pkg = await getLatestArtifact(tx, videoId, "package");
+        if (
+          pkg?.id !== packageId ||
+          pkg.meta.signature !== (await production(tx, videoId))?.signature
+        )
+          return hold(tx, input, "stage_failed", "Package or render replaced during review.");
+        const { answer, sensitive } = assessment;
+        const { scores, confident, thumbnail } = answer;
+        const route = routeReview(scores, answer);
+        const failed = failedChecks(scores);
+        if (failed.length && !video.flagged) await markVideoFlagged(tx, videoId);
+        const detail = failed.map((c) => c + ": " + scores[c].reason).join(" ") || answer.summary;
+        const p = VideoPackage.parse(pkg.content);
+        const thumbnailKey = p.thumbnailKeys[thumbnail - 1]!;
+        // Selecting a different reviewed variant creates an immutable delivery version.
+        const selected =
+          thumbnailKey === p.thumbnailKey
+            ? pkg
+            : (
+                await saveArtifact(tx, {
+                  videoId,
+                  kind: "package",
+                  content: { ...p, thumbnailKey },
+                  meta: pkg.meta,
+                  createdBy: "packager",
+                  idempotencyKey: "selection:" + eventId,
+                })
+              ).artifact;
+        const attempt = ((await listReviews(tx, videoId)).at(-1)?.attempt ?? 0) + 1;
+        const to = route.verdict === "send_back" ? route.to : undefined;
+        const exhausted = to && video.reworkCount >= MAX_REWORKS;
+        const verdict = !confident || exhausted ? "needs_human" : route.verdict;
+        const saved = await saveReview(tx, {
+          videoId,
+          attempt,
+          packageArtifactId: selected.id,
+          scores,
+          verdict,
+          sendBackTo: to,
+          summary: detail,
+          reviewer: assessment.reviewer,
+          at: clock.now(),
+        });
+        if (!saved) throw new Error("Review attempt conflict");
+        await move(tx, input, { type: "review_recorded" }, detail);
+        const reason = !confident
+          ? "reviewer_unsure"
+          : video.sensitive || sensitive
+            ? "sensitive_topic"
+            : exhausted
+              ? "review_exhausted"
+              : !to &&
+                  (brand.autonomyMode === "approve_all" ||
+                    (brand.autonomyMode === "approve_flagged" && video.flagged))
+                ? "awaiting_approval"
+                : undefined;
+        if (reason) return { ...(await hold(tx, input, reason, detail)), attempt };
+        const state = await move(
+          tx,
+          input,
+          to ? { type: "review_sent_back", to } : { type: "review_passed" },
+          detail,
+        );
+        return { state, detail, attempt, ...(to ? { to } : {}) };
+      });
+    },
+  };
+}
+
+/** Run locally with the same activity contract and retry semantics as the worker. */
+export async function runReview(rt: Runtime, videoId: VideoId, options: ReviewOptions = {}) {
+  return reviewRendered(withRetries(createReviewActivities(rt, options)), {
+    videoId,
+    eventId: await latestEvent(rt.db, videoId),
+  });
+}
