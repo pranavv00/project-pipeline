@@ -1,3 +1,5 @@
+import { Client, Connection } from "@temporalio/client";
+import { syncPublishingSchedules } from "./publishing-client";
 import { NativeConnection } from "@temporalio/worker";
 import { createRuntime } from "../runtime";
 import { createStudioWorker } from "./worker";
@@ -7,6 +9,15 @@ try {
   const connection = await NativeConnection.connect({ address: rt.config.temporal.address });
   try {
     const worker = await createStudioWorker(rt, connection);
+    // https://typescript.temporal.io/api/classes/client.Connection#connect
+    const schedules = await Connection.connect({ address: rt.config.temporal.address });
+    try {
+      await syncPublishingSchedules(
+        new Client({ connection: schedules, namespace: rt.config.temporal.namespace }),
+      );
+    } finally {
+      await schedules.close();
+    }
     // The SDK handles SIGINT and SIGTERM and drains the worker before run resolves.
     // https://typescript.temporal.io/api/interfaces/worker.RuntimeOptions#shutdownsignals
     await worker.run();
