@@ -9,6 +9,7 @@ import {
   releaseTargets,
   transition,
   type ActiveState,
+  type HoldReason,
   type ReworkStage,
   type VideoEvent,
   type VideoPosition,
@@ -19,12 +20,11 @@ const at = (state: Exclude<VideoState, "needs_human">, reworkCount = 0): VideoPo
   state,
   reworkCount,
 });
-const held = (heldFrom: ActiveState, reworkCount = 0): VideoPosition => ({
-  state: "needs_human",
-  heldFrom,
-  holdReason: "awaiting_approval",
-  reworkCount,
-});
+const held = (
+  heldFrom: ActiveState,
+  reworkCount = 0,
+  holdReason: HoldReason = "awaiting_approval",
+): VideoPosition => ({ state: "needs_human", heldFrom, holdReason, reworkCount });
 
 function apply(pos: VideoPosition, event: VideoEvent): VideoPosition {
   const result = transition(pos, event);
@@ -57,7 +57,7 @@ const ALL_EVENTS: VideoEvent[] = [
 
 const ALL_POSITIONS: VideoPosition[] = [
   ...VIDEO_STATES.filter((s) => s !== "needs_human").map((s) => at(s)),
-  ...ACTIVE_STATES.map((s) => held(s)),
+  ...ACTIVE_STATES.flatMap((s) => HOLD_REASONS.map((reason) => held(s, 0, reason))),
 ];
 
 describe("the happy path", () => {
@@ -180,10 +180,14 @@ describe("needs_human", () => {
     }
   });
 
-  it("releases to the held state, an earlier state, or through the approval gate", () => {
-    expect(releaseTargets("candidate")).toEqual(["candidate", "approved"]);
-    expect(releaseTargets("scripted")).toEqual(["candidate", "approved", "scripted"]);
-    expect(releaseTargets("packaged")).toEqual([
+  it("releases to the held state, an earlier state, or through the gate that follows", () => {
+    expect(releaseTargets("candidate", "awaiting_approval")).toEqual(["candidate", "approved"]);
+    expect(releaseTargets("scripted", "stage_failed")).toEqual([
+      "candidate",
+      "approved",
+      "scripted",
+    ]);
+    expect(releaseTargets("packaged", "awaiting_approval")).toEqual([
       "candidate",
       "approved",
       "scripted",
@@ -192,7 +196,51 @@ describe("needs_human", () => {
       "packaged",
       "reviewed",
     ]);
-    expect(releaseTargets("scheduled")).toContain("reviewed");
+    expect(releaseTargets("scheduled", "stale_topic")).toContain("reviewed");
+  });
+
+  it("opens the review gate only when a completed review is there to read", () => {
+    const approve: VideoEvent = { type: "human_released", to: "reviewed" };
+    for (const reason of [
+      "awaiting_approval",
+      "review_exhausted",
+      "reviewer_unsure",
+      "sensitive_topic",
+    ] as const) {
+      expect(transition(held("packaged", 0, reason), approve).ok, reason).toBe(true);
+    }
+    // Fail closed: with no review, an approval click cannot stand in for one.
+    for (const reason of ["reviewer_unavailable", "budget_exceeded", "stage_failed"] as const) {
+      const pos = held("packaged", 0, reason);
+      expect(transition(pos, approve).ok, reason).toBe(false);
+      // The operator can still run the review again, send it back, or reject it.
+      expect(transition(pos, { type: "human_released", to: "packaged" }).ok).toBe(true);
+      expect(transition(pos, { type: "human_released", to: "approved" }).ok).toBe(true);
+      expect(transition(pos, { type: "rejected" }).ok).toBe(true);
+    }
+  });
+
+  it("gives an unreviewed video no path to scheduled that skips the reviewer", () => {
+    // From a hold where no review happened, explore every move except a
+    // reviewer pass. Scheduled must stay out of reach.
+    for (const reason of ["reviewer_unavailable", "budget_exceeded", "stage_failed"] as const) {
+      const seen = new Set<string>();
+      const queue: VideoPosition[] = [held("packaged", 0, reason)];
+      while (queue.length > 0) {
+        const pos = queue.pop()!;
+        const key = JSON.stringify(pos);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        expect(pos.state, `${reason} reached ${pos.state}`).not.toBe("scheduled");
+        for (const event of ALL_EVENTS) {
+          // A reviewer pass is the legitimate way through, and a fresh hold
+          // after a completed review is the operator's to approve.
+          if (event.type === "review_passed" || event.type === "escalated") continue;
+          const r = transition(pos, event);
+          if (r.ok) queue.push(r.next);
+        }
+      }
+    }
   });
 
   it("refuses a release that would skip work", () => {

@@ -127,11 +127,21 @@ const STEPS: Partial<Record<SettledState, Partial<Record<VideoEventType, Settled
   published: { metrics_collected: "measured" },
 };
 
-/** An approval gate the operator can pass a held video through. */
-const APPROVAL_STEP: Partial<Record<ActiveState, ActiveState>> = {
-  candidate: "approved",
-  packaged: "reviewed",
-};
+/**
+ * Hold reasons after which the operator may pass a packaged video through the
+ * review gate. Each one means a review was completed, so there are scores and
+ * reasons to read before deciding.
+ *
+ * `reviewer_unavailable`, `budget_exceeded` and `stage_failed` are left out on
+ * purpose: no review happened, so the operator can run it again, send the
+ * video back or reject it, but an approval click cannot stand in for a review.
+ */
+const REVIEW_GATE_HOLDS: readonly HoldReason[] = [
+  "awaiting_approval",
+  "review_exhausted",
+  "reviewer_unsure",
+  "sensitive_topic",
+];
 
 export function isActive(state: VideoState): state is ActiveState {
   return (ACTIVE_STATES as readonly string[]).includes(state);
@@ -143,13 +153,14 @@ export function isTerminal(state: VideoState): boolean {
 
 /**
  * Where the operator may release a held video to: the state it was held from
- * (run the stage again), any earlier state (rework), or through the approval
- * gate that follows it.
+ * (run the stage again), any earlier state (rework), or through the gate that
+ * follows it. The topic gate is the operator's editorial call. The review gate
+ * opens only when a completed review is there to read.
  */
-export function releaseTargets(heldFrom: ActiveState): ActiveState[] {
+export function releaseTargets(heldFrom: ActiveState, holdReason: HoldReason): ActiveState[] {
   const targets: ActiveState[] = ACTIVE_STATES.slice(0, ACTIVE_STATES.indexOf(heldFrom) + 1);
-  const approved = APPROVAL_STEP[heldFrom];
-  if (approved) targets.push(approved);
+  if (heldFrom === "candidate") targets.push("approved");
+  if (heldFrom === "packaged" && REVIEW_GATE_HOLDS.includes(holdReason)) targets.push("reviewed");
   return targets;
 }
 
@@ -164,8 +175,12 @@ export function transition(pos: VideoPosition, event: VideoEvent): TransitionRes
   if (pos.state === "needs_human") {
     switch (event.type) {
       case "human_released":
-        if (!releaseTargets(pos.heldFrom).includes(event.to)) {
-          return refuse(pos, event, `held from ${pos.heldFrom}, cannot release to ${event.to}`);
+        if (!releaseTargets(pos.heldFrom, pos.holdReason).includes(event.to)) {
+          return refuse(
+            pos,
+            event,
+            `held from ${pos.heldFrom} for ${pos.holdReason}, cannot release to ${event.to}`,
+          );
         }
         // The operator chose to give it another go, so the reviewer's budget starts over.
         return { ok: true, next: { state: event.to, reworkCount: 0 } };
