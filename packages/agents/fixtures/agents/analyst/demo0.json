@@ -1,0 +1,27 @@
+{
+  "hook": "Freeze a release just before upload. Does Friday’s build fall under the new rule?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Put the submission date beside the policy start date and ask which one counts."
+    },
+    {
+      "name": "rundown",
+      "purpose": "Lead with the India notice and its effective date. Follow with a verified satellite service PIN code and the Hindi speech release version, each on its own sourced card."
+    },
+    {
+      "name": "why it matters",
+      "purpose": "Show the relevant clause beside one item on the release checklist. Label any proposal still awaiting adoption."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Recap who needs to check their build and invite viewers back tomorrow for the rollout check."
+    }
+  ],
+  "lengthSec": 57,
+  "titlePattern": "India’s app review checklist + 2 more | Tech in 24",
+  "thumbnailPattern": "An Indian storefront selector above a release button. Circle the effective date on a calendar.",
+  "whyItWorks": "A rule change lands differently when a build is already waiting for review. That deadline gives a product team a reason to watch tonight.",
+  "gap": "Take one release through the official notice. Identify the affected store, the first applicable submission and the exact step an engineer owns.",
+  "styleSlug": "news-in-24-hours"
+}

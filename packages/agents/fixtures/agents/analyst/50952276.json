@@ -1,0 +1,31 @@
+{
+  "hook": "Same model, same GPU. Why might the second request run out of memory?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Slide from a paragraph to a manual while holding the GPU budget still."
+    },
+    {
+      "name": "context",
+      "purpose": "Identify the Mistral checkpoint and read its published configuration. Fix precision, batch size and runtime before comparing requests."
+    },
+    {
+      "name": "the numbers",
+      "purpose": "Plot estimated weight storage by precision, then measured peak memory against input length at one precision. Cite the model card, calculation and run log on the respective plots."
+    },
+    {
+      "name": "what it means",
+      "purpose": "Compare both requests with available memory and identify the point at which this setup needs a shorter prompt or different hardware."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Recap the tested limit and invite viewers to follow for a batching comparison."
+    }
+  ],
+  "lengthSec": 124,
+  "titlePattern": "Why Mistral 5 memory estimates differ, in 2 charts",
+  "thumbnailPattern": "A GPU memory bar split into weights and cache, with the context slider underneath.",
+  "whyItWorks": "An architecture diagram becomes useful when it answers whether a model will fit on the hardware a team already rents.",
+  "gap": "Give an inference engineer a reproducible estimate for a short chat and a long document on the same machine.",
+  "styleSlug": "explainer-with-charts"
+}

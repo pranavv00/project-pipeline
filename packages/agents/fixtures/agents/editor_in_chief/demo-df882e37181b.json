@@ -1,0 +1,80 @@
+{
+  "decisions": [
+    {
+      "sourceItemId": "demo0",
+      "verdict": "approve",
+      "topic": "India’s rules for app stores explained",
+      "angle": "Walk a team shipping on Friday through one requirement, from the effective date to the checkbox on its release checklist.",
+      "reason": "Lead tonight with the decision facing Indian publishers. Confirm the store, scope and start date in the official notice before telling teams to change a build.",
+      "freshnessHours": 24,
+      "breaking": false,
+      "sensitive": false
+    },
+    {
+      "sourceItemId": "demo1",
+      "verdict": "approve",
+      "topic": "Testing Hindi support in open speech models",
+      "angle": "Compare Hindi and mixed Hindi-English voice notes, scoring the six-digit PIN separately from the sentence.",
+      "reason": "Averages can hide the one error that sends a parcel across town. Commission the paired recordings and publish the counts alongside the model version.",
+      "freshnessHours": 72,
+      "breaking": false,
+      "sensitive": false
+    },
+    {
+      "sourceItemId": "fixture0000",
+      "verdict": "approve",
+      "topic": "India’s satellite internet launch and network coverage",
+      "angle": "Try one PIN code outside a fibre footprint and show what a household can book today, including any upfront kit price in rupees.",
+      "reason": "The tracked video drew 9.7 lakh views, well above its channel’s norm. Capture a dated availability result before the evening slot and label any waitlist clearly.",
+      "freshnessHours": 24,
+      "breaking": false,
+      "sensitive": false
+    },
+    {
+      "sourceItemId": "50974454",
+      "verdict": "approve",
+      "topic": "TypeScript’s Content Mapper and the misplaced error underline",
+      "angle": "Follow a single type error from generated code back to the template a developer can edit.",
+      "reason": "This is a tooling change viewers can test in one file. Reproduce the diagnostic on a named compiler and plugin build before showing the comparison.",
+      "freshnessHours": 48,
+      "breaking": false,
+      "sensitive": false
+    },
+    {
+      "sourceItemId": "50976255",
+      "verdict": "reject",
+      "rejectReason": "not_enough_to_say",
+      "reason": "The crawler debate drew 517 comments, but the link alone gives us no measured effect on readers. Revisit with a test log that separates automated fetches from human visits."
+    },
+    {
+      "sourceItemId": "https://techcrunch.com/?p=3201736",
+      "verdict": "reject",
+      "rejectReason": "not_enough_to_say",
+      "reason": "The report raises a question about Anthropic’s motives without identifying an affected experiment in the excerpt. Get the eligibility terms and one reproducible example before covering it."
+    },
+    {
+      "sourceItemId": "50952276",
+      "verdict": "reject",
+      "rejectReason": "stale",
+      "reason": "The Mistral notes are already three days old. Bring this back with a fresh memory measurement on a GPU a small team can rent."
+    },
+    {
+      "sourceItemId": "50979897",
+      "verdict": "reject",
+      "rejectReason": "not_enough_to_say",
+      "reason": "A repository link gives us no basis for comparing 3FS across workloads. Wait for results that specify request size, concurrency and cluster hardware."
+    },
+    {
+      "sourceItemId": "50979538",
+      "verdict": "reject",
+      "rejectReason": "weak_signal",
+      "reason": "Luxir has just four comments on the submission and no comparative results here. Reconsider when a catalogue test shows a search it handles better than an existing stack."
+    },
+    {
+      "sourceItemId": "17940000000000002",
+      "verdict": "reject",
+      "rejectReason": "not_enough_to_say",
+      "reason": "The post names neither a checkpoint nor an accuracy result. Get a model card and paired chart examples before claiming smaller models can read the axes reliably."
+    }
+  ]
+}

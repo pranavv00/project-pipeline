@@ -1,0 +1,4 @@
+{
+  "fit": 8.4,
+  "reason": "Storage throughput matters to engineers feeding data to GPU clusters. A workload comparison would put the 3FS design in context."
+}

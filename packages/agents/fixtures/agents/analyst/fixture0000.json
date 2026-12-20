@@ -1,0 +1,27 @@
+{
+  "hook": "Open on a blinking PIN code field. Can you book satellite internet here yet?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Enter a sample PIN code and pause before revealing the service result."
+    },
+    {
+      "name": "rundown",
+      "purpose": "Show a dated booking result with the quoted kit cost in rupees if available. Add the India app policy date and the TypeScript version under test on separate source cards."
+    },
+    {
+      "name": "why it matters",
+      "purpose": "Walk a remote worker through the order screen. Separate any upfront equipment charge from the monthly plan."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Leave the availability check on screen and invite viewers back for tomorrow’s coverage update."
+    }
+  ],
+  "lengthSec": 60,
+  "titlePattern": "Can you order satellite broadband? + 2 more | Tech in 24",
+  "thumbnailPattern": "A dish facing a map of India, with one PIN code box and a question mark.",
+  "whyItWorks": "The tracked upload drew 9.7 lakh views. The useful question behind the launch is whether a household can actually book a connection.",
+  "gap": "Check one address against the operator’s coverage tool and distinguish an installation appointment from a place on a waiting list.",
+  "styleSlug": "news-in-24-hours"
+}

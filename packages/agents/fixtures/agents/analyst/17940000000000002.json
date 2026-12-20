@@ -1,0 +1,31 @@
+{
+  "hook": "Two bars are the same height. Did the model notice the unit changed?",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Reveal the axis label after viewers have guessed the total."
+    },
+    {
+      "name": "context",
+      "purpose": "Identify a compact model with chart input and build paired charts from one public dataset. Keep prompts and values fixed."
+    },
+    {
+      "name": "the numbers",
+      "purpose": "Plot correct answers by unit format and then absolute rupee error for each pair. Cite the dataset and evaluation log, with the sample count visible."
+    },
+    {
+      "name": "what it means",
+      "purpose": "Trace one response through the unit conversion and compare it with the underlying table before using it in a report."
+    },
+    {
+      "name": "sign-off",
+      "purpose": "Recap the axis check and invite viewers to follow for a test with crowded labels."
+    }
+  ],
+  "lengthSec": 102,
+  "titlePattern": "Why chart labels can trip up small models, in 2 charts",
+  "thumbnailPattern": "A tiny axis multiplier under a magnifying glass beside a model response.",
+  "whyItWorks": "Anyone can read along with a simple bar chart and catch a confident mistake before the reveal.",
+  "gap": "Isolate one formatting change by showing the same values as rupees and as lakhs, then score exact numeric answers.",
+  "styleSlug": "explainer-with-charts"
+}

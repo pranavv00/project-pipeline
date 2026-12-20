@@ -1,0 +1,4 @@
+{
+  "fit": 8,
+  "reason": "A new way to manage Rust dependencies raises practical questions about existing manifests and CI builds."
+}
