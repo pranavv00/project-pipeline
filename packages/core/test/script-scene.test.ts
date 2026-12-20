@@ -295,7 +295,7 @@ describe("validateScenePlan", () => {
     };
     expect(validateScenePlan(ok, script, style)).toEqual([]);
     // L2's words do not count for a scene that speaks only L1.
-    ok.scenes[0]!.props = { highlight: ["imports"] };
+    ok.scenes[0].props = { highlight: ["imports"] };
     expect(validateScenePlan(ok, script, style)).toHaveLength(1);
   });
 
