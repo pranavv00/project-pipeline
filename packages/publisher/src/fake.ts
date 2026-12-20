@@ -1,0 +1,79 @@
+import { type Account, type Publication } from "@studio/db";
+import type { Clock, SourceItem } from "@studio/core";
+import { Fault, type Health, type Instagram, type Job, type YouTube } from "./contracts";
+
+type Script = "timeout_made" | "timeout_absent" | "quota" | "auth" | "private";
+interface Post {
+  account: string;
+  key: string;
+  id: string;
+  at: Date;
+  visible: boolean;
+}
+
+/** The fake deliberately accepts duplicates so that tests can detect them. */
+export class FakeChannel implements YouTube, Instagram {
+  readonly posts: Post[] = [];
+  readonly calls: string[] = [];
+  readonly script: Script[] = [];
+  polls = 0;
+  report: Health = { valid: true, permissions: true, ageDays: 0, remaining: 50 };
+  private containers = 0;
+
+  constructor(private readonly clock: Clock) {}
+
+  private send(a: Account, p: Publication) {
+    this.calls.push("send");
+    const result = this.script.shift();
+    if (result === "auth" || result === "quota") throw new Fault(result);
+    const id = a.platform + "-" + (this.posts.length + 1);
+    if (result !== "timeout_absent")
+      this.posts.push({
+        account: a.id,
+        key: p.idempotency_key,
+        id,
+        at: new Date(Math.max(+p.slot_at, +this.clock.now())),
+        visible: result !== "private",
+      });
+    if (result?.startsWith("timeout")) throw new Fault("unknown");
+    return Promise.resolve(id);
+  }
+  upload(j: Job) {
+    return this.send(j.account, j.publication);
+  }
+  thumbnail() {
+    this.calls.push("thumbnail");
+    return Promise.resolve();
+  }
+  create() {
+    this.calls.push("create");
+    return Promise.resolve("container-" + ++this.containers);
+  }
+  ready() {
+    this.calls.push("poll");
+    const ready = this.polls <= 0;
+    if (!ready) this.polls--;
+    return Promise.resolve(ready);
+  }
+  publish(j: Job) {
+    return this.send(j.account, j.publication);
+  }
+  find(a: Account, key: string) {
+    this.calls.push("lookup");
+    return Promise.resolve(this.posts.find((p) => p.account === a.id && p.key === key)?.id);
+  }
+  confirm(a: Account, id: string) {
+    return Promise.resolve(
+      this.posts.find((p) => p.account === a.id && p.id === id && p.visible)?.at,
+    );
+  }
+  health() {
+    return Promise.resolve(this.report);
+  }
+  stats() {
+    return Promise.resolve({ likes: 1, comments: 0 });
+  }
+  discover() {
+    return Promise.resolve<SourceItem[]>([]);
+  }
+}

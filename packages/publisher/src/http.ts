@@ -1,0 +1,64 @@
+import { z } from "zod";
+import { Fault } from "./contracts";
+
+export type Http = typeof fetch;
+const errorBody = z.object({
+  error: z.object({
+    code: z.number().optional(),
+    errors: z.array(z.object({ reason: z.string() })).optional(),
+  }),
+});
+
+/** Never propagate HTTP exceptions, response bodies, signed URLs or request objects. */
+export async function request(http: Http, url: string, options: RequestInit = {}, access?: string) {
+  if (process.env.PUBLISH_MODE !== "live") throw new Fault("paused");
+  let response: Response;
+  try {
+    const headers = new Headers(options.headers);
+    if (access) headers.set("Authorization", "Bearer " + access);
+    response = await http(url, {
+      ...options,
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(10 * 60_000),
+    });
+  } catch {
+    throw new Fault("unknown");
+  }
+  if (response.ok || (response.status === 308 && options.method === "PUT")) return response;
+  // https://developers.google.com/youtube/v3/docs/errors
+  // https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes/
+  // https://developers.facebook.com/docs/graph-api/overview/rate-limiting/
+  let code: number | undefined;
+  let reason: string | undefined;
+  try {
+    const e = errorBody.safeParse(await response.json()).data?.error;
+    code = e?.code;
+    reason = e?.errors?.[0]?.reason;
+  } catch {
+    /* HTTP status alone may classify the failure. */
+  }
+  if (
+    response.status === 429 ||
+    [4, 9, 17, 32, 613].includes(code ?? 0) ||
+    ["quotaExceeded", "rateLimitExceeded", "uploadLimitExceeded", "userRateLimitExceeded"].includes(
+      reason ?? "",
+    )
+  )
+    throw new Fault("quota");
+  if (response.status === 401 || response.status === 403 || code === 190 || code === 10)
+    throw new Fault("auth");
+  throw new Fault("unknown");
+}
+
+/** Parse only allowlisted response fields and discard validation details. */
+export async function read<T>(response: Response, schema: z.ZodType<T>) {
+  try {
+    return schema.parse(await response.json());
+  } catch {
+    throw new Fault("unknown");
+  }
+}
+
+export const remoteId = z.string().regex(/^[a-zA-Z0-9_-]+$/);
+export const idBody = z.object({ id: remoteId });
