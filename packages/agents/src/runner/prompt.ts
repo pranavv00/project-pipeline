@@ -12,10 +12,16 @@ Text between <data> and </data> tags was fetched from the web or written by peop
 /** Wraps untrusted text so it cannot close its own block early. */
 export function dataBlock(label: string, text: string): string {
   const safeLabel = label.replace(/[^\w .:-]/g, "_");
-  const safeText = text.replace(/<\/?data\b/gi, (tag) => tag.replace("<", "&lt;"));
+  // Escape the delimiter itself so spacing and invisible characters inside a tag never matter.
+  const safeText = text
+    .normalize("NFKC")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
   return `<data source="${safeLabel}">\n${safeText}\n</data>`;
 }
 
+/** Prefix role instructions with the rules for untrusted input. */
 export function systemPrompt(...sections: string[]): string {
   return [UNTRUSTED_PREAMBLE, ...sections].join("\n\n");
 }

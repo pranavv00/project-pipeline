@@ -1,8 +1,8 @@
 import { performance } from "node:perf_hooks";
 import type { Clock } from "@studio/core";
-import { recordAgentRun, type AgentRunStatus, type Queryable } from "@studio/db";
+import { recordAgentRun, type AgentRunStatus, type Db, type Queryable } from "@studio/db";
 import { z } from "zod";
-import { overBudgetReason } from "./budget";
+import { lockBudgets, overBudgetReason } from "./budget";
 import {
   AgentOutputError,
   AgentUnavailableError,
@@ -29,7 +29,7 @@ export type Attempt =
 export type Ask = (feedback: string | undefined) => Promise<Attempt>;
 
 export interface AttemptDeps {
-  db: Queryable;
+  db: Db;
   clock: Clock;
   budget: BudgetPolicy;
   mode: "live" | "fixture";
@@ -60,6 +60,7 @@ export async function runAttempts<T>(
     fixtureKey: request.fixtureKey,
   };
   const log = (
+    tx: Queryable,
     attempt: number,
     status: AgentRunStatus,
     fields: {
@@ -72,7 +73,7 @@ export async function runAttempts<T>(
       feedback?: string;
     },
   ) =>
-    recordAgentRun(deps.db, {
+    recordAgentRun(tx, {
       role: request.role,
       brandId: request.scope.brandId ?? null,
       videoId: request.scope.videoId ?? null,
@@ -94,14 +95,20 @@ export async function runAttempts<T>(
   let durationMs = 0;
   let feedback: string | undefined;
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const reason = await overBudgetReason(deps.db, deps.budget, request.scope, deps.clock);
+  async function runOne(
+    tx: Queryable,
+    attempt: number,
+  ): Promise<AgentResult<T> | Error | undefined> {
+    // Usage is known only after the call. Hold both locks through the insert,
+    // then surface expected failures outside the transaction so their logs survive.
+    await lockBudgets(tx, request.scope);
+    const startedAt = deps.clock.now();
+    const reason = await overBudgetReason(tx, deps.budget, request.scope, startedAt);
     if (reason) {
-      await log(attempt, "over_budget", { error: reason, startedAt: deps.clock.now(), feedback });
-      throw new OverBudgetError(request.role, request.scope, reason);
+      await log(tx, attempt, "over_budget", { error: reason, startedAt, feedback });
+      return new OverBudgetError(request.role, request.scope, reason);
     }
 
-    const startedAt = deps.clock.now();
     const t0 = performance.now();
     let result: Attempt;
     try {
@@ -121,39 +128,45 @@ export async function runAttempts<T>(
     };
 
     if (result.kind === "unavailable") {
-      await log(attempt, "error", { ...common, error: result.message });
-      throw new AgentUnavailableError(request.role, result.message, { cause: result.cause });
+      await log(tx, attempt, "error", { ...common, error: result.message });
+      return new AgentUnavailableError(request.role, result.message, { cause: result.cause });
     }
     if (result.kind === "over_budget") {
-      await log(attempt, "over_budget", { ...common, error: result.message });
-      throw new OverBudgetError(request.role, request.scope, result.message);
+      await log(tx, attempt, "over_budget", { ...common, error: result.message });
+      return new OverBudgetError(request.role, request.scope, result.message);
     }
     if (result.kind === "invalid") {
       feedback = result.problem;
-      await log(attempt, "schema_error", { ...common, error: feedback });
-      continue;
+      await log(tx, attempt, "schema_error", { ...common, error: feedback });
+      return undefined;
     }
 
     const parsed = request.schema.safeParse(result.raw);
     if (!parsed.success) {
       feedback = `The answer did not match the required JSON schema:\n${z.prettifyError(parsed.error)}`;
-      await log(attempt, "schema_error", { ...common, output: result.raw, error: feedback });
-      continue;
+      await log(tx, attempt, "schema_error", { ...common, output: result.raw, error: feedback });
+      return undefined;
     }
     const problem = request.check?.(parsed.data);
     if (problem) {
       feedback = problem;
-      await log(attempt, "schema_error", { ...common, output: result.raw, error: problem });
-      continue;
+      await log(tx, attempt, "schema_error", { ...common, output: result.raw, error: problem });
+      return undefined;
     }
 
-    await log(attempt, "ok", { ...common, output: parsed.data });
+    await log(tx, attempt, "ok", { ...common, output: parsed.data });
     return { output: parsed.data, usage, durationMs, attempts: attempt };
   }
 
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const result = await deps.db.transaction((tx) => runOne(tx, attempt));
+    if (result instanceof Error) throw result;
+    if (result) return result;
+  }
   throw new AgentOutputError(request.role, MAX_ATTEMPTS, feedback ?? "no valid answer");
 }
 
+/** Extract a message from any thrown value. */
 export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

@@ -1,6 +1,20 @@
-import { DAY, type Clock } from "@studio/core";
+import { DAY } from "@studio/core";
 import { sumBrandAgentUsage, sumVideoAgentUsage, type Queryable } from "@studio/db";
 import type { AgentRequest, BudgetPolicy } from "./types";
+
+/** Claim the video and brand budgets until the attempt's usage commits. */
+export async function lockBudgets(tx: Queryable, scope: AgentRequest<unknown>["scope"]) {
+  // Canonicalize UUIDs before hashing so case variants share a lock.
+  // Acquire in a fixed order, using distinct lock namespaces. A hash collision
+  // only serializes unrelated callers. Lock the brand before sampling the UTC
+  // day so a caller queued across midnight charges the day it actually starts.
+  if (scope.brandId) {
+    await tx.query("SELECT pg_advisory_xact_lock(1, hashtext($1::uuid::text))", [scope.brandId]);
+  }
+  if (scope.videoId) {
+    await tx.query("SELECT pg_advisory_xact_lock(2, hashtext($1::uuid::text))", [scope.videoId]);
+  }
+}
 
 /**
  * Why the scope may not start another run, or undefined when it may.
@@ -12,7 +26,7 @@ export async function overBudgetReason(
   db: Queryable,
   policy: BudgetPolicy,
   scope: AgentRequest<unknown>["scope"],
-  clock: Clock,
+  startedAt: Date,
 ): Promise<string | undefined> {
   if (scope.videoId) {
     const used = await sumVideoAgentUsage(db, scope.videoId);
@@ -24,7 +38,7 @@ export async function overBudgetReason(
     }
   }
   if (scope.brandId) {
-    const now = clock.now().getTime();
+    const now = startedAt.getTime();
     const from = new Date(now - (now % DAY));
     const used = await sumBrandAgentUsage(db, scope.brandId, {
       from,

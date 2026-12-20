@@ -9,7 +9,7 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { systemClock, type Clock } from "@studio/core";
-import type { Queryable } from "@studio/db";
+import type { Db } from "@studio/db";
 import { z } from "zod";
 import { errorMessage, NO_USAGE, retryNote, runAttempts, type Attempt } from "./attempts";
 import {
@@ -35,15 +35,8 @@ export const TOOL_ALLOWANCE: Record<AgentTools, readonly string[]> = {
 
 const MAX_TURNS: Record<AgentTools, number> = { none: 6, web_research: 20 };
 
-/**
- * Environment variables the Claude Code process may see. Everything else in
- * this process's environment, account tokens included, stays out of it.
- */
-const ENV_ALLOWED =
-  /^(PATH|HOME|USER|LANG|LC_[A-Z]+|TMPDIR|TZ|NODE_EXTRA_CA_CERTS|HTTPS?_PROXY|NO_PROXY|https?_proxy|no_proxy|CLAUDE_CONFIG_DIR|ANTHROPIC_[A-Z_]+)$/;
-
 export interface LiveRunnerOptions {
-  db: Queryable;
+  db: Db;
   /** The SDK's `query`. Injected so tests can stub it. */
   query: QueryFn;
   model?: string;
@@ -154,12 +147,11 @@ export function buildOptions<T>(
 }
 
 function agentEnv(env: Record<string, string | undefined>): Record<string, string | undefined> {
-  const out: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (ENV_ALLOWED.test(key)) out[key] = value;
-  }
+  // Only forward the executable search path and API key. Other ANTHROPIC_*
+  // variables can redirect requests or select different credentials.
   return {
-    ...out,
+    PATH: env.PATH,
+    ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     ENABLE_CLAUDEAI_MCP_SERVERS: "false",
     CLAUDE_AGENT_SDK_CLIENT_APP: "studio-agents/0.0.0",

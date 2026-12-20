@@ -60,7 +60,7 @@ export const COMPONENT_PROPS = {
     source: text(40).optional(),
   }),
   line_chart: z
-    .object({
+    .strictObject({
       title: text(60),
       unit: text(12).optional(),
       xLabels: z.array(text(10)).min(2).max(12),
