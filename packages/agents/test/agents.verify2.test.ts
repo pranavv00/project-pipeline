@@ -480,10 +480,12 @@ describe("roles: analyst copy check and editor-in-chief guards", () => {
 describe("scout, breaker, instagram, and RSS", () => {
   it("fixtureHttp refuses unrecorded query params and unrecorded POST URLs", async () => {
     const http = fixtureHttp(HTTP_FIXTURES);
-    await expect(http.get("https://hacker-news.firebaseio.com/v0/topstories.json?x=1")).rejects.toThrow(
+    await expect(
+      http.get("https://hacker-news.firebaseio.com/v0/topstories.json?x=1"),
+    ).rejects.toThrow(/unrecorded/i);
+    await expect(http.post("https://example.org/upload", "body", {})).rejects.toThrow(
       /unrecorded/i,
     );
-    await expect(http.post("https://example.org/upload", "body", {})).rejects.toThrow(/unrecorded/i);
   });
 
   it("instagram source uses only injected reader and never calls fetch", async () => {

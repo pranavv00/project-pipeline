@@ -1,0 +1,34 @@
+{
+  "name": "Tech in 24",
+  "colors": {
+    "background": "#0B0E14",
+    "surface": "#161B26",
+    "text": "#F4F6FA",
+    "muted": "#9AA3B5",
+    "accent": "#C8F135",
+    "accentAlt": "#5AA9FF",
+    "positive": "#3DDC84",
+    "negative": "#FF5C5C",
+    "captionText": "#FFFFFF",
+    "captionHighlight": "#C8F135",
+    "captionBackground": "#05070B"
+  },
+  "fonts": {
+    "display": "Bricolage Grotesque",
+    "body": "Inter",
+    "mono": "IBM Plex Mono",
+    "devanagari": "Noto Sans Devanagari"
+  },
+  "radius": 14,
+  "motion": {
+    "easing": [0.16, 1, 0.3, 1],
+    "enterMs": 420,
+    "staggerMs": 70
+  },
+  "captions": {
+    "position": "bottom",
+    "maxWordsPerLine": 3,
+    "uppercase": true
+  },
+  "handle": "@techin24"
+}

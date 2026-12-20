@@ -1,0 +1,40 @@
+{
+  "name": "@studio/render",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "studio": "remotion studio src/remotion/index.ts",
+    "stills": "node --import tsx scripts/stills.ts",
+    "fonts:sync": "node --import tsx scripts/sync-fonts.ts"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.550",
+    "@remotion/fonts": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "@studio/core": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource/anek-devanagari": "5.3.1",
+    "@fontsource/bricolage-grotesque": "5.3.2",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/inter": "5.3.2",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@fontsource/mukta": "5.3.1",
+    "@fontsource/noto-sans-devanagari": "5.3.2",
+    "@remotion/cli": "4.0.550",
+    "@studio/db": "workspace:*",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.4",
+    "fontkit": "^3.1.1",
+    "pngjs": "^7.0.0"
+  }
+}

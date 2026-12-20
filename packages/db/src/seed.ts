@@ -84,6 +84,12 @@ const explainerWithCharts = StyleSpec.parse({
   notes: "Every chart cites its data source in a source card or footer.",
 });
 
+/** The demo brand's styles by slug, for previews and tests. */
+export const DEMO_STYLE_SPECS = {
+  "news-in-24-hours": newsIn24Hours,
+  "explainer-with-charts": explainerWithCharts,
+} as const;
+
 const demoProfile = BrandProfile.parse({
   niche: "Daily tech and AI news",
   audience: "Developers and tech-curious professionals in India, 18 to 35",
