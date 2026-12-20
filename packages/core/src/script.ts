@@ -3,20 +3,26 @@ import { Language } from "./brand";
 
 /** The writer's output. Everything spoken in a video, with a source for every claim. */
 
+/** Text that is trimmed and cannot be blank. */
+const nonBlank = () => z.string().trim().min(1);
+
+/** A page a viewer could open: http or https only, never javascript:, file: or data:. */
+const webUrl = () => z.url({ protocol: /^https?$/ });
+
 /** A number the video shows on screen, taken from a claim so it is always sourced. */
 export const Figure = z.object({
-  label: z.string().min(1).max(60),
+  label: nonBlank().max(60),
   value: z.number(),
   /** Shown after the value: "%", "crore", "ms". */
-  unit: z.string().max(16).optional(),
+  unit: z.string().trim().max(16).optional(),
 });
 export type Figure = z.infer<typeof Figure>;
 
 export const Claim = z.object({
   /** The fact as stated, in the brand's language. */
-  text: z.string().min(1),
+  text: nonBlank(),
   /** Where it can be checked. Must be one of the script's sources. */
-  sourceUrl: z.url(),
+  sourceUrl: webUrl(),
   figure: Figure.optional(),
 });
 export type Claim = z.infer<typeof Claim>;
@@ -29,27 +35,27 @@ export type Claim = z.infer<typeof Claim>;
 export const ScriptLine = z.object({
   id: z.string().regex(/^L\d+$/, "L1, L2, ..."),
   /** Which beat of the style this line belongs to. */
-  beat: z.string().min(1),
+  beat: nonBlank(),
   /** What is said, written natively in the brand's language. Numbers stay as digits here. */
-  text: z.string().min(1).max(320),
+  text: nonBlank().max(320),
   /** Every factual statement in the line. A line of pure framing has none. */
   claims: z.array(Claim).default([]),
 });
 export type ScriptLine = z.infer<typeof ScriptLine>;
 
 export const ScriptSource = z.object({
-  url: z.url(),
-  title: z.string().min(1),
-  publisher: z.string().min(1),
+  url: webUrl(),
+  title: nonBlank(),
+  publisher: nonBlank(),
 });
 export type ScriptSource = z.infer<typeof ScriptSource>;
 
 export const Script = z
   .object({
     language: Language,
-    styleSlug: z.string().min(1),
+    styleSlug: nonBlank(),
     /** A working title. The packager writes the published one. */
-    workingTitle: z.string().min(1).max(100),
+    workingTitle: nonBlank().max(100),
     lines: z.array(ScriptLine).min(3),
     sources: z.array(ScriptSource).min(1),
   })
