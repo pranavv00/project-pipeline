@@ -1,0 +1,56 @@
+{
+  "decisions": [
+    {
+      "verdict": "approve",
+      "sourceItemId": "fxTD-kestrel3",
+      "topic": "Kestrel 3 opens its weights and halves its API price",
+      "angle": "What the price cut saves a small Indian team each month, in rupees, and how far to trust a benchmark the maker ran itself.",
+      "reason": "Lead story. Six times its channel's usual views, fit 9.5, and a number we can chart. Make it today's explainer.",
+      "freshnessHours": 48,
+      "breaking": true,
+      "sensitive": false
+    },
+    {
+      "verdict": "approve",
+      "sourceItemId": "vg-dpdp-rules-2027",
+      "topic": "India's data protection rules reach apps on 1 January",
+      "angle": "A three-item checklist a two-person app team can finish before the date, with the official text on screen.",
+      "reason": "Hard deadline, direct obligation, and almost nobody has done the practical version. Lead the rundown with it.",
+      "freshnessHours": 240,
+      "breaking": false,
+      "sensitive": false
+    },
+    {
+      "verdict": "approve",
+      "sourceItemId": "hn-41870211",
+      "topic": "Serving models on ARM CPUs instead of GPUs to cut inference cost",
+      "angle": "Which teams can copy the move and which cannot, by model size and traffic shape.",
+      "reason": "812 points and a cost number developers will argue about. Verify the 60% against the write-up before scripting.",
+      "freshnessHours": 72,
+      "breaking": false,
+      "sensitive": false
+    },
+    {
+      "verdict": "approve",
+      "sourceItemId": "tc-ec-ai-labels",
+      "topic": "Platforms get three hours to label AI-made campaign videos",
+      "angle": "Only the rule and what it asks of platforms and generative-video tools; nothing on parties or candidates.",
+      "reason": "A clear tech rule with a deadline, but it is election-adjacent, so it goes to the operator before production.",
+      "freshnessHours": 48,
+      "breaking": false,
+      "sensitive": true
+    },
+    {
+      "verdict": "reject",
+      "sourceItemId": "r-technology-1hq7x2",
+      "rejectReason": "banned_topic",
+      "reason": "Founder gossip from anonymous screenshots: celebrity gossip and an unverified leak about a named person. Not for us however many upvotes it has."
+    },
+    {
+      "verdict": "reject",
+      "sourceItemId": "fxCH-budget5g",
+      "rejectReason": "not_enough_to_say",
+      "reason": "A spec-sheet launch every gadget channel will have covered by noon, and fit is only 6.5. Mention the price in tomorrow's rundown if there is room."
+    }
+  ]
+}

@@ -47,8 +47,14 @@ export const EditorAnswer = z.object({ decisions: z.array(AgentDecision) });
 export type EditorAnswer = z.infer<typeof EditorAnswer>;
 
 /** The recording key for a slate: the brand and a hash of the slate's source item ids. */
-export function editorFixtureKey(brandSlug: string, shortlist: readonly { item: SourceItem }[]): string {
-  const ids = shortlist.map((e) => e.item.sourceItemId).sort().join("\n");
+export function editorFixtureKey(
+  brandSlug: string,
+  shortlist: readonly { item: SourceItem }[],
+): string {
+  const ids = shortlist
+    .map((e) => e.item.sourceItemId)
+    .sort()
+    .join("\n");
   return `${brandSlug}-${createHash("sha256").update(ids).digest("hex").slice(0, 12)}`;
 }
 
@@ -69,7 +75,10 @@ function describeEntry(entry: ShortlistEntry): string {
   ].join("\n");
 }
 
-function checkAnswer(answer: EditorAnswer, shortlist: readonly ShortlistEntry[]): string | undefined {
+function checkAnswer(
+  answer: EditorAnswer,
+  shortlist: readonly ShortlistEntry[],
+): string | undefined {
   const wanted = shortlist.map((e) => e.item.sourceItemId);
   const given = answer.decisions.map((d) => d.sourceItemId);
   const missing = wanted.filter((id) => !given.includes(id));
@@ -80,7 +89,9 @@ function checkAnswer(answer: EditorAnswer, shortlist: readonly ShortlistEntry[])
     unknown.length ? `decisions for ids not on the shortlist: ${unknown.join(", ")}` : "",
     doubled.length ? `more than one decision for: ${[...new Set(doubled)].join(", ")}` : "",
   ].filter(Boolean);
-  return problems.length ? `Give exactly one decision per shortlisted candidate: ${problems.join("; ")}.` : undefined;
+  return problems.length
+    ? `Give exactly one decision per shortlisted candidate: ${problems.join("; ")}.`
+    : undefined;
 }
 
 /**
@@ -88,7 +99,10 @@ function checkAnswer(answer: EditorAnswer, shortlist: readonly ShortlistEntry[])
  * what must not depend on an agent: banned topics are rejected, sensitive
  * topics are flagged, and approvals stop at the brand's daily maximum.
  */
-export async function decideTopics(runner: AgentRunner, input: EditorInput): Promise<EditorDecision[]> {
+export async function decideTopics(
+  runner: AgentRunner,
+  input: EditorInput,
+): Promise<EditorDecision[]> {
   const { brand, shortlist } = input;
   if (shortlist.length === 0) return [];
   const approvedToday = input.approvedToday ?? 0;
@@ -135,7 +149,11 @@ export function enforceEditorRules(
   const guarded = decisions.map((d): EditorDecision => {
     const entry = entries.get(d.candidateId);
     if (!entry) return d;
-    const texts = [entry.item.title, entry.item.summary, ...(d.verdict === "approve" ? [d.topic, d.angle] : [])];
+    const texts = [
+      entry.item.title,
+      entry.item.summary,
+      ...(d.verdict === "approve" ? [d.topic, d.angle] : []),
+    ];
     const banned = matchBannedTopic(texts, brand.profile.bannedTopics);
     if (banned) {
       return {
@@ -163,7 +181,11 @@ export function enforceEditorRules(
   const keep = new Set(
     guarded
       .filter((d) => d.verdict === "approve")
-      .sort((a, b) => (entries.get(b.candidateId)?.scores.total ?? 0) - (entries.get(a.candidateId)?.scores.total ?? 0))
+      .sort(
+        (a, b) =>
+          (entries.get(b.candidateId)?.scores.total ?? 0) -
+          (entries.get(a.candidateId)?.scores.total ?? 0),
+      )
       .slice(0, room)
       .map((d) => d.candidateId),
   );
@@ -195,10 +217,16 @@ export function offlineDecisions(input: EditorInput): EditorAnswer {
     const repeat = input.recentTopics.find((t) => overlap(item.title, t) >= 0.6);
     if (repeat) return reject("repeat", `Covers the same ground as a recent topic: "${repeat}".`);
     if (scores.fit !== null && scores.fit < 4) {
-      return reject("off_brand", `Fit is ${scores.fit.toFixed(1)}/10; outside what this audience comes to us for.`);
+      return reject(
+        "off_brand",
+        `Fit is ${scores.fit.toFixed(1)}/10; outside what this audience comes to us for.`,
+      );
     }
     if (scores.total < 35) {
-      return reject("weak_signal", `Ranked ${scores.total.toFixed(0)}/100; not enough pull to earn a slot today.`);
+      return reject(
+        "weak_signal",
+        `Ranked ${scores.total.toFixed(0)}/100; not enough pull to earn a slot today.`,
+      );
     }
     const explainer = brief.styleSlug.includes("explainer");
     const signals = [

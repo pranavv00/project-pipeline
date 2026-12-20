@@ -25,7 +25,9 @@ afterAll(() => db.close());
 
 const Answer = z.object({ score: z.number().min(0).max(10) });
 
-function request(overrides: Partial<AgentRequest<z.infer<typeof Answer>>> = {}): AgentRequest<z.infer<typeof Answer>> {
+function request(
+  overrides: Partial<AgentRequest<z.infer<typeof Answer>>> = {},
+): AgentRequest<z.infer<typeof Answer>> {
   return {
     role: "scout",
     schema: Answer,
@@ -64,7 +66,9 @@ describe("offline runner", () => {
   it("rejects with AgentOutputError after the last attempt", async () => {
     const bad = { output: { score: "high" } };
     const runner = createOfflineRunner({ db, script: { scout: [bad, bad, bad] } });
-    await expect(runner.run(request({ fixtureKey: "always-invalid" }))).rejects.toBeInstanceOf(AgentOutputError);
+    await expect(runner.run(request({ fixtureKey: "always-invalid" }))).rejects.toBeInstanceOf(
+      AgentOutputError,
+    );
     expect((await runsFor("always-invalid")).map((r) => r.status)).toEqual([
       "schema_error",
       "schema_error",
@@ -73,16 +77,27 @@ describe("offline runner", () => {
   });
 
   it("retries an answer that fails the request's check", async () => {
-    const runner = createOfflineRunner({ db, script: { scout: [{ output: { score: 1 } }, { output: { score: 9 } }] } });
+    const runner = createOfflineRunner({
+      db,
+      script: { scout: [{ output: { score: 1 } }, { output: { score: 9 } }] },
+    });
     const result = await runner.run(
-      request({ fixtureKey: "check", check: (o) => (o.score < 5 ? "score must be at least 5" : undefined) }),
+      request({
+        fixtureKey: "check",
+        check: (o) => (o.score < 5 ? "score must be at least 5" : undefined),
+      }),
     );
     expect(result).toMatchObject({ output: { score: 9 }, attempts: 2 });
   });
 
   it("surfaces an unavailable agent as AgentUnavailableError and logs it", async () => {
-    const runner = createOfflineRunner({ db, script: { scout: [{ unavailable: "connection refused" }] } });
-    await expect(runner.run(request({ fixtureKey: "down" }))).rejects.toBeInstanceOf(AgentUnavailableError);
+    const runner = createOfflineRunner({
+      db,
+      script: { scout: [{ unavailable: "connection refused" }] },
+    });
+    await expect(runner.run(request({ fixtureKey: "down" }))).rejects.toBeInstanceOf(
+      AgentUnavailableError,
+    );
     expect(await runsFor("down")).toEqual([{ status: "error", attempt: 1, mode: "fixture" }]);
   });
 
@@ -97,8 +112,12 @@ describe("offline runner", () => {
     await writeFile(join(dir, "scout", "rec-1.json"), JSON.stringify({ score: 3 }));
     const runner = createOfflineRunner({ db, fixturesDir: dir });
     const offline = () => ({ score: 8 });
-    expect((await runner.run(request({ fixtureKey: "rec-1", offline }))).output).toEqual({ score: 3 });
-    expect((await runner.run(request({ fixtureKey: "rec-2", offline }))).output).toEqual({ score: 8 });
+    expect((await runner.run(request({ fixtureKey: "rec-1", offline }))).output).toEqual({
+      score: 3,
+    });
+    expect((await runner.run(request({ fixtureKey: "rec-2", offline }))).output).toEqual({
+      score: 8,
+    });
   });
 
   it("turns any source item id into a safe, distinct key", () => {
@@ -129,7 +148,9 @@ describe("budgets", () => {
     await expect(
       runner.run(request({ fixtureKey: "video-over", scope: { videoId } })),
     ).rejects.toBeInstanceOf(OverBudgetError);
-    expect(await runsFor("video-over")).toEqual([{ status: "over_budget", attempt: 1, mode: "fixture" }]);
+    expect(await runsFor("video-over")).toEqual([
+      { status: "over_budget", attempt: 1, mode: "fixture" },
+    ]);
   });
 
   it("stop a video over its time budget", async () => {
@@ -144,7 +165,12 @@ describe("budgets", () => {
   it("stop a brand over its daily token budget, in the live runner too", async () => {
     const brandDb = await createTestDb();
     try {
-      await recordAgentRun(brandDb, { ...big, brandId: DEMO_BRAND_ID, inputTokens: 1_500_000, durationMs: 0 });
+      await recordAgentRun(brandDb, {
+        ...big,
+        brandId: DEMO_BRAND_ID,
+        inputTokens: 1_500_000,
+        durationMs: 0,
+      });
       let called = false;
       const stub = stubQuery([result({ structured_output: { score: 4 } })]);
       const live = createLiveRunner({
@@ -172,7 +198,13 @@ function result(fields: Record<string, unknown>): SDKMessage {
     result: "",
     total_cost_usd: 0.002,
     modelUsage: {
-      "claude-opus-5-5": { inputTokens: 100, outputTokens: 20, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0.002 },
+      "claude-opus-5-5": {
+        inputTokens: 100,
+        outputTokens: 20,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0,
+        costUSD: 0.002,
+      },
     },
     errors: [],
     ...fields,
@@ -198,13 +230,28 @@ function stubQuery(...replies: (SDKMessage[] | Error)[]) {
 describe("live runner", () => {
   it("gives a tools-none role no tool at all and loads none of the user's setup", async () => {
     const { query, calls } = stubQuery([result({ structured_output: { score: 4 } })]);
-    const env = { PATH: "/bin", HOME: "/home/x", ANTHROPIC_API_KEY: "sk-test", YOUTUBE_REFRESH_TOKEN: "1//secret" };
+    const env = {
+      PATH: "/bin",
+      HOME: "/home/x",
+      ANTHROPIC_API_KEY: "sk-test",
+      YOUTUBE_REFRESH_TOKEN: "1//secret",
+    };
     await createLiveRunner({ db, query, env }).run(request());
     const options = calls[0]!.options;
     expect(options.tools).toEqual([]);
     expect(options.allowedTools).toEqual([]);
     expect(options.disallowedTools).toEqual(
-      expect.arrayContaining(["Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch", "Agent", "Skill", "mcp__*"]),
+      expect.arrayContaining([
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "WebFetch",
+        "WebSearch",
+        "Agent",
+        "Skill",
+        "mcp__*",
+      ]),
     );
     expect(options.permissionMode).toBe("dontAsk");
     expect(options.settingSources).toEqual([]);
@@ -215,7 +262,10 @@ describe("live runner", () => {
     expect(options.persistSession).toBe(false);
     expect(options.outputFormat?.type).toBe("json_schema");
     expect(options.env).not.toHaveProperty("YOUTUBE_REFRESH_TOKEN");
-    expect(options.env).toMatchObject({ ANTHROPIC_API_KEY: "sk-test", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" });
+    expect(options.env).toMatchObject({
+      ANTHROPIC_API_KEY: "sk-test",
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+    });
   });
 
   it("gives a web-research role read-only web search and fetch and nothing else", async () => {
@@ -225,7 +275,9 @@ describe("live runner", () => {
     expect(options.tools).toEqual(["WebSearch", "WebFetch"]);
     expect(options.allowedTools).toEqual(["WebSearch", "WebFetch"]);
     expect(options.disallowedTools).not.toContain("WebFetch");
-    expect(options.disallowedTools).toEqual(expect.arrayContaining(["Bash", "Write", "Edit", "Read", "mcp__*"]));
+    expect(options.disallowedTools).toEqual(
+      expect.arrayContaining(["Bash", "Write", "Edit", "Read", "mcp__*"]),
+    );
   });
 
   it("retries a schema failure with the problem in the prompt, and logs tokens and cost", async () => {
@@ -236,7 +288,12 @@ describe("live runner", () => {
     const out = await createLiveRunner({ db, query }).run(request({ fixtureKey: "live-retry" }));
     expect(out).toMatchObject({ output: { score: 5 }, attempts: 2 });
     expect(String(calls[1]!.prompt)).toContain("previous answer was rejected");
-    const { rows } = await db.query<{ status: string; input_tokens: number; cost_usd: number; mode: string }>(
+    const { rows } = await db.query<{
+      status: string;
+      input_tokens: number;
+      cost_usd: number;
+      mode: string;
+    }>(
       "SELECT status, input_tokens, cost_usd, mode FROM agent_runs WHERE input->>'fixtureKey' = 'live-retry' ORDER BY attempt",
     );
     expect(rows).toEqual([
@@ -247,7 +304,9 @@ describe("live runner", () => {
 
   it("turns a connection failure into AgentUnavailableError", async () => {
     const { query } = stubQuery(new Error("ECONNREFUSED"));
-    await expect(createLiveRunner({ db, query }).run(request())).rejects.toBeInstanceOf(AgentUnavailableError);
+    await expect(createLiveRunner({ db, query }).run(request())).rejects.toBeInstanceOf(
+      AgentUnavailableError,
+    );
   });
 
   it("turns an API error result into AgentUnavailableError", async () => {
@@ -255,7 +314,9 @@ describe("live runner", () => {
       { type: "assistant", error: "rate_limit", message: { content: [] } } as unknown as SDKMessage,
       result({ is_error: true, result: "API Error: 429" }),
     ]);
-    await expect(createLiveRunner({ db, query }).run(request())).rejects.toBeInstanceOf(AgentUnavailableError);
+    await expect(createLiveRunner({ db, query }).run(request())).rejects.toBeInstanceOf(
+      AgentUnavailableError,
+    );
   });
 
   it("sends images as base64 blocks in one user message", async () => {
@@ -265,7 +326,9 @@ describe("live runner", () => {
     const { query, calls } = stubQuery([result({ structured_output: { score: 4 } })]);
     await createLiveRunner({ db, query }).run(request({ images: [png] }));
     const messages = [];
-    for await (const m of calls[0]!.prompt as AsyncIterable<{ message: { content: { type: string }[] } }>) {
+    for await (const m of calls[0]!.prompt as AsyncIterable<{
+      message: { content: { type: string }[] };
+    }>) {
       messages.push(m);
     }
     expect(messages).toHaveLength(1);

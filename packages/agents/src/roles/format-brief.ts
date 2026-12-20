@@ -46,7 +46,11 @@ function briefTexts(brief: FormatBrief): string[] {
 }
 
 /** What is wrong with a brief that the schema cannot see, or undefined. */
-export function checkBrief(brief: FormatBrief, item: SourceItem, styles: readonly Style[]): string | undefined {
+export function checkBrief(
+  brief: FormatBrief,
+  item: SourceItem,
+  styles: readonly Style[],
+): string | undefined {
   const source = [item.title, item.summary].filter(Boolean).join("\n");
   const copied = briefTexts(brief).filter((text) => copiesWording(text, source));
   if (copied.length) {
@@ -61,7 +65,10 @@ export function checkBrief(brief: FormatBrief, item: SourceItem, styles: readonl
 }
 
 /** The analyst: a format brief in its own words, retried if it copies the source. */
-export async function writeFormatBrief(runner: AgentRunner, input: FormatBriefInput): Promise<FormatBrief> {
+export async function writeFormatBrief(
+  runner: AgentRunner,
+  input: FormatBriefInput,
+): Promise<FormatBrief> {
   const { brand, styles, item } = input;
   if (styles.length === 0) throw new Error(`brand ${brand.slug} has no styles to brief against`);
   const { output } = await runner.run({

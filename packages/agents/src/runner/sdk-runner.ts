@@ -39,7 +39,8 @@ const MAX_TURNS: Record<AgentTools, number> = { none: 6, web_research: 20 };
  * Environment variables the Claude Code process may see. Everything else in
  * this process's environment, account tokens included, stays out of it.
  */
-const ENV_ALLOWED = /^(PATH|HOME|USER|LANG|LC_[A-Z]+|TMPDIR|TZ|NODE_EXTRA_CA_CERTS|HTTPS?_PROXY|NO_PROXY|https?_proxy|no_proxy|CLAUDE_CONFIG_DIR|ANTHROPIC_[A-Z_]+)$/;
+const ENV_ALLOWED =
+  /^(PATH|HOME|USER|LANG|LC_[A-Z]+|TMPDIR|TZ|NODE_EXTRA_CA_CERTS|HTTPS?_PROXY|NO_PROXY|https?_proxy|no_proxy|CLAUDE_CONFIG_DIR|ANTHROPIC_[A-Z_]+)$/;
 
 export interface LiveRunnerOptions {
   db: Queryable;
@@ -110,7 +111,13 @@ export function createLiveRunner(options: LiveRunnerOptions): AgentRunner {
 /** Exported for the test that asserts what the SDK is handed. */
 export function buildOptions<T>(
   request: AgentRequest<T>,
-  ctx: { model: string; abort: AbortController; env: Record<string, string | undefined>; cwd: string; maxUsd: number },
+  ctx: {
+    model: string;
+    abort: AbortController;
+    env: Record<string, string | undefined>;
+    cwd: string;
+    maxUsd: number;
+  },
 ): Options {
   const allowed = [...TOOL_ALLOWANCE[request.tools]];
   return {
@@ -134,7 +141,11 @@ export function buildOptions<T>(
     maxBudgetUsd: ctx.maxUsd,
     outputFormat: {
       type: "json_schema",
-      schema: z.toJSONSchema(request.schema, { target: "draft-07", io: "input", unrepresentable: "any" }),
+      schema: z.toJSONSchema(request.schema, {
+        target: "draft-07",
+        io: "input",
+        unrepresentable: "any",
+      }),
     },
     env: agentEnv(ctx.env),
     cwd: ctx.cwd,
@@ -170,7 +181,10 @@ async function* withImages(text: string, paths: readonly string[]): AsyncGenerat
       const mediaType = MEDIA_TYPES[extname(path).toLowerCase() as keyof typeof MEDIA_TYPES];
       if (!mediaType) throw new Error(`unsupported image type: ${path}`);
       const data = (await readFile(path)).toString("base64");
-      return { type: "image" as const, source: { type: "base64" as const, media_type: mediaType, data } };
+      return {
+        type: "image" as const,
+        source: { type: "base64" as const, media_type: mediaType, data },
+      };
     }),
   );
   yield {
@@ -198,7 +212,13 @@ function toAttempt(
   const { model } = seen;
   if (!result) {
     const why = seen.aborted ? "timed out" : seen.thrown ? errorMessage(seen.thrown) : "no result";
-    return { kind: "unavailable", message: seen.assistantError ? `${seen.assistantError}: ${why}` : why, usage: NO_USAGE, model, cause: seen.thrown };
+    return {
+      kind: "unavailable",
+      message: seen.assistantError ? `${seen.assistantError}: ${why}` : why,
+      usage: NO_USAGE,
+      model,
+      cause: seen.thrown,
+    };
   }
   const usage = usageOf(result);
   if (result.subtype === "success") {
@@ -206,7 +226,12 @@ function toAttempt(
       return { kind: "unavailable", message: seen.assistantError ?? result.result, usage, model };
     }
     if (result.structured_output === undefined || result.structured_output === null) {
-      return { kind: "invalid", problem: "The answer had no structured output. Answer with the StructuredOutput tool.", usage, model };
+      return {
+        kind: "invalid",
+        problem: "The answer had no structured output. Answer with the StructuredOutput tool.",
+        usage,
+        model,
+      };
     }
     return { kind: "answer", raw: result.structured_output, usage, model };
   }

@@ -14,16 +14,27 @@ async function sourceFiles(dir: string): Promise<string[]> {
 
 describe("packages/agents boundaries", () => {
   it("does not depend on the publisher", async () => {
-    const pkg = JSON.parse(await readFile(join(pkgDir, "package.json"), "utf8")) as Record<string, unknown>;
-    for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
-      expect(Object.keys((pkg[field] as Record<string, string> | undefined) ?? {})).not.toContain("@studio/publisher");
+    const pkg = JSON.parse(await readFile(join(pkgDir, "package.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    for (const field of [
+      "dependencies",
+      "devDependencies",
+      "peerDependencies",
+      "optionalDependencies",
+    ]) {
+      expect(Object.keys((pkg[field] as Record<string, string> | undefined) ?? {})).not.toContain(
+        "@studio/publisher",
+      );
     }
   });
 
   it("never imports the publisher, in any source file", async () => {
     const offenders: string[] = [];
     for (const file of await sourceFiles(join(pkgDir, "src"))) {
-      if (/@studio\/publisher|packages\/publisher/.test(await readFile(file, "utf8"))) offenders.push(file);
+      if (/@studio\/publisher|packages\/publisher/.test(await readFile(file, "utf8")))
+        offenders.push(file);
     }
     expect(offenders).toEqual([]);
   });

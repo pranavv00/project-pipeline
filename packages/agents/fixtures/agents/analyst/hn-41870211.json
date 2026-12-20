@@ -1,0 +1,25 @@
+{
+  "hook": "Open on the monthly bill before and after, as two numbers, and ask whether a CPU can really serve a model more cheaply than a GPU.",
+  "beats": [
+    { "name": "hook", "purpose": "The before and after cost, and the question it raises" },
+    {
+      "name": "context",
+      "purpose": "Who wrote it up, what they serve, and the one workload trait that made the move possible"
+    },
+    {
+      "name": "the numbers",
+      "purpose": "Cost per thousand requests and latency at the 95th percentile, before and after, as two charts"
+    },
+    {
+      "name": "what it means",
+      "purpose": "Which teams can copy this (small models, steady traffic) and which cannot (large models, bursty load)"
+    },
+    { "name": "sign-off", "purpose": "A one-line rule of thumb and the follow ask" }
+  ],
+  "lengthSec": 110,
+  "titlePattern": "Why one startup ditched GPUs for inference, in 2 charts",
+  "thumbnailPattern": "A GPU card with a red cross and an ARM chip with a green tick, with the percentage saved between them.",
+  "whyItWorks": "Engineers trust a first-hand account with real numbers over a vendor's claim, and inference cost is the line item every AI team is watching this quarter.",
+  "gap": "The post is one company's story. We add the limits it skips: which model sizes and traffic patterns this works for, and what the move costs in engineering time.",
+  "styleSlug": "explainer-with-charts"
+}

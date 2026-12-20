@@ -33,19 +33,23 @@ export function rateFit(
   options: { notes?: readonly BrainNote[]; concurrency?: number } = {},
 ): RateFit {
   return async (brand, candidates) =>
-    mapLimit(candidates, options.concurrency ?? 4, async ({ candidateId, item }): Promise<FitRating> => {
-      const { output } = await runner.run({
-        role: "scout",
-        schema: FitAnswer,
-        system: systemPrompt(describeBrand(brand), renderNotes(options.notes ?? []), TASK),
-        prompt: `Rate this candidate.\n\n${describeItem(item)}`,
-        tools: "none",
-        scope: { brandId: brand.id },
-        fixtureKey: fixtureKeyFor(item.sourceItemId),
-        offline: () => offlineFit(brand, item),
-      });
-      return { candidateId, fit: output.fit, reason: output.reason };
-    });
+    mapLimit(
+      candidates,
+      options.concurrency ?? 4,
+      async ({ candidateId, item }): Promise<FitRating> => {
+        const { output } = await runner.run({
+          role: "scout",
+          schema: FitAnswer,
+          system: systemPrompt(describeBrand(brand), renderNotes(options.notes ?? []), TASK),
+          prompt: `Rate this candidate.\n\n${describeItem(item)}`,
+          tools: "none",
+          scope: { brandId: brand.id },
+          fixtureKey: fixtureKeyFor(item.sourceItemId),
+          offline: () => offlineFit(brand, item),
+        });
+        return { candidateId, fit: output.fit, reason: output.reason };
+      },
+    );
 }
 
 // Words that mark a story as the demo niche's kind of tech news. Used only offline.
@@ -54,7 +58,8 @@ const TECH = new Set(
     " ",
   ),
 );
-const INDIA = /\b(india|indian|bengaluru|bangalore|mumbai|delhi|pune|hyderabad|upi|aadhaar|rupees?|crore|lakh)\b|₹/i;
+const INDIA =
+  /\b(india|indian|bengaluru|bangalore|mumbai|delhi|pune|hyderabad|upi|aadhaar|rupees?|crore|lakh)\b|₹/i;
 
 /** A deterministic fit for any item: banned topics score 0, tech-news words raise it. */
 export function offlineFit(brand: Brand, item: SourceItem): FitAnswer {
@@ -63,11 +68,15 @@ export function offlineFit(brand: Brand, item: SourceItem): FitAnswer {
   if (banned) return { fit: 0, reason: `Touches the brand's banned topic "${banned}".` };
 
   const nicheWords = new Set(words(`${brand.profile.niche} ${brand.profile.audience}`));
-  const hits = [...new Set(words(text))].filter((w) => TECH.has(w) || (nicheWords.has(w) && w.length > 3));
+  const hits = [...new Set(words(text))].filter(
+    (w) => TECH.has(w) || (nicheWords.has(w) && w.length > 3),
+  );
   const india = INDIA.test(text);
   let fit = clamp(2 + hits.length * 1.5 + (india ? 1 : 0), 0, 9);
   const parts = [
-    hits.length ? `Tech-news story (${hits.slice(0, 4).join(", ")}).` : "Little here ties it to tech news.",
+    hits.length
+      ? `Tech-news story (${hits.slice(0, 4).join(", ")}).`
+      : "Little here ties it to tech news.",
   ];
   if (india) parts.push("Has an India angle.");
   const sensitive = detectSensitive(text);

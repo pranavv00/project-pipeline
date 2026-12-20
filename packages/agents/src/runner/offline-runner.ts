@@ -15,7 +15,9 @@ import {
 } from "./types";
 
 /** `packages/agents/fixtures/agents/<role>/<fixtureKey>.json` */
-export const DEFAULT_FIXTURES_DIR = fileURLToPath(new URL("../../fixtures/agents", import.meta.url));
+export const DEFAULT_FIXTURES_DIR = fileURLToPath(
+  new URL("../../fixtures/agents", import.meta.url),
+);
 
 /** One scripted attempt: an answer (valid or not), or an agent that cannot be reached. */
 export type ScriptStep = { output: unknown } | { unavailable: string };
@@ -66,7 +68,11 @@ export function createOfflineRunner(options: OfflineRunnerOptions): AgentRunner 
     }
 
     if (!isSafeFixtureKey(request.fixtureKey)) {
-      return { kind: "unavailable", message: `unsafe fixture key ${JSON.stringify(request.fixtureKey)}`, usage: usageFor("") };
+      return {
+        kind: "unavailable",
+        message: `unsafe fixture key ${JSON.stringify(request.fixtureKey)}`,
+        usage: usageFor(""),
+      };
     }
     const path = join(fixturesDir, request.role, `${request.fixtureKey}.json`);
     const recorded = await readRecording(path);

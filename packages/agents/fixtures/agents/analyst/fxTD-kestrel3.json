@@ -1,0 +1,31 @@
+{
+  "hook": "A price tag struck through on screen in the first second, with the new per-million-token price beside it. The viewer learns the stake before the model's name.",
+  "beats": [
+    {
+      "name": "hook",
+      "purpose": "Old price against new price, as two numbers, then one line on who should care"
+    },
+    {
+      "name": "context",
+      "purpose": "Who makes the model, what 'open-weight' means in one sentence, and the licence that lets companies ship it"
+    },
+    {
+      "name": "the numbers",
+      "purpose": "A bar chart of hosted price per million tokens against two rivals, then its coding benchmark score against the same two"
+    },
+    {
+      "name": "what it means",
+      "purpose": "What a startup in Bengaluru saves a month at a realistic token volume, in rupees"
+    },
+    {
+      "name": "sign-off",
+      "purpose": "One line: cheaper and downloadable, with the caveat that benchmarks are the maker's own"
+    }
+  ],
+  "lengthSec": 120,
+  "titlePattern": "Why <model> just got <N>x cheaper for developers, in <N> charts",
+  "thumbnailPattern": "A large crossed-out price next to the new one, the model's logo small in a corner, and a falling arrow.",
+  "whyItWorks": "Its channel usually gets a sixth of these views, so the topic is pulling. Two concrete changes in one story, a licence and a price, give viewers something to act on today.",
+  "gap": "The source reacts to the launch. It never works out the monthly saving for a real team or says how far to trust a benchmark the maker ran itself. We do both, in rupees.",
+  "styleSlug": "explainer-with-charts"
+}

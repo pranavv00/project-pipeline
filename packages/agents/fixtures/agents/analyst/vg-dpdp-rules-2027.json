@@ -1,0 +1,21 @@
+{
+  "hook": "A calendar flipping to 1 January with a countdown, and one line: if your app has Indian users, three things change on this date.",
+  "beats": [
+    { "name": "hook", "purpose": "The date and the promise of exactly three changes" },
+    {
+      "name": "rundown",
+      "purpose": "The three obligations, one card each: plain-language consent, a named grievance officer, breach reports within a fixed window"
+    },
+    {
+      "name": "why it matters",
+      "purpose": "What a small team should do this week, as a short checklist"
+    },
+    { "name": "sign-off", "purpose": "Where to read the official text, and tomorrow's tease" }
+  ],
+  "lengthSec": 60,
+  "titlePattern": "New data rules from 1 Jan + 2 more | Tech in 24",
+  "thumbnailPattern": "A shield with a padlock, the date in large type, and a three-item checklist with ticks.",
+  "whyItWorks": "A hard date and a direct obligation make it urgent for anyone shipping an app in India, and most coverage talks about the law rather than the to-do list.",
+  "gap": "Coverage explains the law. We turn it into a checklist a two-person team can finish before the date, and link the official text on screen.",
+  "styleSlug": "news-in-24-hours"
+}

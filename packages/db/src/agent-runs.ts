@@ -88,7 +88,10 @@ function toTotals(row: TotalsRow | undefined): AgentUsageTotals {
   };
 }
 
-export async function sumVideoAgentUsage(db: Queryable, videoId: VideoId): Promise<AgentUsageTotals> {
+export async function sumVideoAgentUsage(
+  db: Queryable,
+  videoId: VideoId,
+): Promise<AgentUsageTotals> {
   const { rows } = await db.query<TotalsRow>(
     `SELECT ${TOTALS} FROM agent_runs WHERE video_id = $1`,
     [videoId],

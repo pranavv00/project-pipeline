@@ -31,7 +31,22 @@ export function describeBrand(brand: Brand): string {
   ].join("\n");
 }
 
-const FILLER = new Set(["and", "or", "the", "a", "an", "of", "about", "for", "on", "in", "to", "with", "named", "any"]);
+const FILLER = new Set([
+  "and",
+  "or",
+  "the",
+  "a",
+  "an",
+  "of",
+  "about",
+  "for",
+  "on",
+  "in",
+  "to",
+  "with",
+  "named",
+  "any",
+]);
 
 /** Content words, with a plural "s" dropped so "elections" and "election" agree. */
 function stems(text: string): string[] {

@@ -62,7 +62,15 @@ export async function runAttempts<T>(
   const log = (
     attempt: number,
     status: AgentRunStatus,
-    fields: { usage?: AgentUsage; durationMs?: number; model?: string; output?: unknown; error?: string; startedAt: Date; feedback?: string },
+    fields: {
+      usage?: AgentUsage;
+      durationMs?: number;
+      model?: string;
+      output?: unknown;
+      error?: string;
+      startedAt: Date;
+      feedback?: string;
+    },
   ) =>
     recordAgentRun(deps.db, {
       role: request.role,
@@ -104,7 +112,13 @@ export async function runAttempts<T>(
     const elapsed = performance.now() - t0;
     usage = addUsage(usage, result.usage);
     durationMs += elapsed;
-    const common = { usage: result.usage, durationMs: elapsed, model: result.model, startedAt, feedback };
+    const common = {
+      usage: result.usage,
+      durationMs: elapsed,
+      model: result.model,
+      startedAt,
+      feedback,
+    };
 
     if (result.kind === "unavailable") {
       await log(attempt, "error", { ...common, error: result.message });
