@@ -18,3 +18,4 @@ export * from "./flags";
 export * from "./metrics";
 export * from "./lessons";
 export * from "./dashboard";
+export * from "./brand-admin";

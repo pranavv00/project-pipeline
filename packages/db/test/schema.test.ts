@@ -66,10 +66,14 @@ describe("the demo seed", () => {
   });
 
   it("can run again without duplicating or resetting the operator's settings", async () => {
-    await db.query("UPDATE brands SET autonomy_mode = 'automatic' WHERE id = $1", [DEMO_BRAND_ID]);
+    await db.query(
+      "UPDATE brands SET autonomy_mode = 'automatic', profile = profile || $2::jsonb WHERE id = $1",
+      [DEMO_BRAND_ID, JSON.stringify({ tone: "Edited by operator" })],
+    );
     await seedDemo(db);
     const brand = await getBrandBySlug(db, "demo");
     expect(brand?.autonomyMode).toBe("automatic");
+    expect(brand?.profile.tone).toBe("Edited by operator");
     const { rows } = await db.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM brands WHERE slug = 'demo'",
     );
