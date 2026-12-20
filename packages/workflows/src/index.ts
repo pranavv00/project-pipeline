@@ -22,3 +22,8 @@ export * from "./publishing/local";
 export * from "./publishing/simulation";
 export * from "./publishing/operator";
 export * from "./temporal/publishing-client";
+export * from "./learning/types";
+export * from "./learning/orchestration";
+export * from "./learning/activities";
+export * from "./learning/experiments";
+export * from "./learning/report";

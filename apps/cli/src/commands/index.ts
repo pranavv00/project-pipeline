@@ -7,6 +7,7 @@ import { killSwitchCommand } from "./kill-switch";
 import { produceCommand } from "./produce";
 import { rejectCommand } from "./reject";
 import { releaseCommand } from "./release";
+import { reportCommand } from "./report";
 import { researchCommand } from "./research";
 import { reviewCommand, reviewDemoCommand } from "./review";
 import { simulateCommand } from "./simulate";
@@ -25,4 +26,5 @@ export const COMMANDS: readonly Command[] = [
   accountsCommand,
   autonomyCommand,
   simulateCommand,
+  reportCommand,
 ];

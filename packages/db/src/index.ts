@@ -14,3 +14,6 @@ export * from "./publications";
 export * from "./accounts";
 export * from "./quota";
 export * from "./flags";
+
+export * from "./metrics";
+export * from "./lessons";

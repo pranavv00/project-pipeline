@@ -16,3 +16,5 @@ export { planScenes, offlinePlan, type PlanScenesInput } from "./plan-scenes";
 export { checkFrames, type CheckFramesInput, type SceneFrame } from "./check-frames";
 export * from "./package-video";
 export * from "./review-video";
+
+export * from "./analyze-performance";
