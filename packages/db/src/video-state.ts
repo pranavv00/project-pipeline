@@ -1,4 +1,5 @@
 import {
+  redact,
   ActiveState,
   HoldReason,
   VideoId,
@@ -103,6 +104,16 @@ async function storedEvidenceProblem(
   event: VideoEvent,
   clearedPackageId: string | null,
 ): Promise<string | undefined> {
+  if (
+    event.type === "slot_assigned" ||
+    event.type === "publish_confirmed" ||
+    (event.type === "human_released" && event.to === "scheduled")
+  ) {
+    if (!clearedPackageId || clearedPackageId !== (await latestPackageId(tx, videoId)))
+      return "the package was replaced after it was cleared, so it needs a new review";
+    if (!(await hasReviewOfCurrentPackage(tx, videoId, { passing: true })))
+      return "the latest review must pass for the current package and renders";
+  }
   switch (event.type) {
     case "review_recorded":
       return (await hasReviewOfCurrentPackage(tx, videoId))
@@ -118,13 +129,6 @@ async function storedEvidenceProblem(
       return (await hasReviewOfCurrentPackage(tx, videoId))
         ? undefined
         : "no review is stored for the video's current package";
-    case "slot_assigned":
-    case "publish_confirmed": {
-      const newest = await latestPackageId(tx, videoId);
-      return clearedPackageId !== null && clearedPackageId === newest
-        ? undefined
-        : "the package was replaced after it was cleared, so it needs a new review";
-    }
     default:
       return undefined;
   }
@@ -192,6 +196,13 @@ export async function applyVideoEvent(
       if (seen.rows.length > 0) return { position: current, applied: false };
     }
 
+    if (
+      current.state === "needs_human" &&
+      current.holdReason === "reviewer_unsure" &&
+      event.type === "human_released" &&
+      event.to === "reviewed"
+    )
+      throw new IllegalTransitionError(videoId, "A confident review is required");
     const result = transition(current, event);
     if (!result.ok) throw new IllegalTransitionError(videoId, result.error);
 
@@ -210,7 +221,7 @@ export async function applyVideoEvent(
     );
     const held = next.state === "needs_human" ? next : undefined;
     // The detail is kept on the row only while it explains where the video sits.
-    const detail = held || next.state === "failed" ? (options.detail ?? null) : null;
+    const detail = held || next.state === "failed" ? (redact(options.detail) ?? null) : null;
 
     await allowStateWrite(tx);
     await tx.query(
@@ -236,11 +247,11 @@ export async function applyVideoEvent(
        VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now()))`,
       [
         videoId,
-        JSON.stringify(event),
+        JSON.stringify(redact(event)),
         current.state,
         next.state,
         options.actor,
-        options.detail ?? null,
+        redact(options.detail) ?? null,
         options.idempotencyKey ?? null,
         options.at ?? null,
       ],

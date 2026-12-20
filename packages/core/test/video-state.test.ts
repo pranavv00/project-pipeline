@@ -143,12 +143,12 @@ describe("the review gate", () => {
     );
   });
 
-  it("is passed by the operator only with a review on file, whatever the hold reason", () => {
+  it("requires a review on file and refuses operator approval when the reviewer was unsure", () => {
     const approve: VideoEvent = { type: "human_released", to: "reviewed" };
     for (const reason of HOLD_REASONS) {
       expect(transition(held("packaged", { reason }), approve).ok, reason).toBe(false);
       expect(transition(held("packaged", { reason, reviewOnFile: true }), approve).ok, reason).toBe(
-        true,
+        reason !== "reviewer_unsure",
       );
     }
   });

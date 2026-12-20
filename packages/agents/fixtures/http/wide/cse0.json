@@ -1,0 +1,19 @@
+{
+  "kind": "customsearch#search",
+  "queries": {
+    "nextPage": [
+      {
+        "startIndex": 11
+      }
+    ]
+  },
+  "searchInformation": {
+    "totalResults": "11"
+  },
+  "items": [
+    {
+      "link": "https://example.org/research/0",
+      "title": "New fibre deployment map for Pune"
+    }
+  ]
+}

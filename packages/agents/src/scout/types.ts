@@ -8,9 +8,11 @@ import type {
   SourceItem,
   SourceKind,
 } from "@studio/core";
+import type { FormatCard } from "../watch";
 import type { Brand, Db, ScoutPoll } from "@studio/db";
 
 export interface HttpResponse {
+  headers?: Record<string, string>;
   status: number;
   body: string;
 }
@@ -30,17 +32,29 @@ export interface HttpClient {
  */
 export type InstagramDiscovery = (username: string) => Promise<SourceItem[]>;
 
+export type FeedKind = "x" | "linkedin" | "google" | "google_news" | "google_trends";
+export type Tier = "official" | "licensed" | "collector";
 export interface ResearchSource {
-  readonly kind: SourceKind;
+  readonly tier?: Tier;
+  readonly timeoutMs?: number;
+  readonly origin?: "live" | "recorded";
+  readonly kind: SourceKind | FeedKind;
   /** False when the brand lists nothing for this source or a key it needs is missing. */
   isConfigured(brand: Brand): boolean;
-  poll(brand: Brand): Promise<SourceItem[]>;
+  /** Stream validated page items into completed so a later limit does not erase earlier reads. */
+  poll(brand: Brand, media?: Map<string, string>, completed?: SourceItem[]): Promise<SourceItem[]>;
 }
 
 export interface SourceReport extends Pick<
   ScoutPoll,
-  "source" | "status" | "newItems" | "refreshedItems" | "errorCategory"
+  "status" | "newItems" | "refreshedItems" | "errorCategory"
 > {
+  source: ResearchSource["kind"];
+  tier: Tier;
+  origin: "live" | "recorded";
+  watched: number;
+  duplicateItems: number;
+  lastSuccessAt: string | null;
   /** Raw fetch count. New and refreshed counts cover distinct candidate writes. */
   itemsRead: number;
   error?: string;
@@ -66,6 +80,7 @@ export interface ScoutDeps {
   log: Logger;
   /** Without it, fit is left null and the rank uses the other signals. */
   rateFit?: RateFit;
+  watch?: (url: string) => Promise<FormatCard>;
 }
 
 export interface ScoutReport {

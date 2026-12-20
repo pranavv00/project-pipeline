@@ -5,6 +5,8 @@ import {
   notesForRole,
   rateFit,
   runScout,
+  FormatCard,
+  watchVideo,
   writeFormatBrief,
   type RateFit,
   type ShortlistEntry,
@@ -109,7 +111,14 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
       // answering badly, the scout still ranks on the other three.
       const safeRate: RateFit = async (b, candidates) => {
         try {
-          return await rate(b, candidates);
+          // The fit role makes one call per item. Reserve the daily agent budget for the strongest signals.
+          const weight = (c: (typeof candidates)[number]) =>
+            c.item.stats.views ?? c.item.stats.points ?? c.item.stats.likes ?? 0;
+          const pool =
+            candidates.length <= 80
+              ? candidates
+              : candidates.toSorted((a, b) => weight(b) - weight(a)).slice(0, 80);
+          return await rate(b, pool);
         } catch (err) {
           const stop = stopOf(err);
           if (!stop) throw err;
@@ -119,7 +128,18 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
       };
 
       const report = await runScout(
-        { db, sources: rt.sources, embedder: rt.embedder, clock, log, rateFit: safeRate },
+        {
+          db,
+          sources: rt.sources,
+          embedder: rt.embedder,
+          clock,
+          log,
+          rateFit: safeRate,
+          watch:
+            agents.mode === "live"
+              ? (url) => watchVideo(agents, brand.id, url, { model: rt.whisperModel })
+              : undefined,
+        },
         brand,
       );
 
@@ -129,7 +149,14 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
       // moves on to a second batch.
       const wanted = brand.profile.dailyTopics.max * 2;
       const alreadyOpen = await listVideos(db, { brandId: brand.id, states: ["candidate"] });
-      const picked = report.ranked.slice(0, Math.max(0, wanted - alreadyOpen.length));
+      // Own cleared clips inform other topics without pitching our own published work back to the writer.
+      const picked = report.ranked
+        .filter(
+          ({ item }) =>
+            item.source !== "instagram" ||
+            !brand.profile.sources.watchMediaIds?.includes(item.sourceItemId),
+        )
+        .slice(0, Math.max(0, wanted - alreadyOpen.length));
       const at = clock.now();
       for (const [index, candidate] of picked.entries()) {
         await createVideo(
@@ -177,6 +204,11 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
       return {
         sources: report.sources.map((s) => ({
           source: s.source,
+          tier: s.tier,
+          origin: s.origin,
+          lastSuccessAt: s.lastSuccessAt,
+          watched: s.watched,
+          duplicateItems: s.duplicateItems,
           status: s.status,
           itemsRead: s.itemsRead,
           newItems: s.newItems,
@@ -206,10 +238,31 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
       });
       let brief: FormatBrief;
       try {
+        const row = (
+          await db.query<{ card: unknown; ref: string }>(
+            `SELECT card.key AS ref,card.value AS card
+             FROM scout_polls p CROSS JOIN LATERAL jsonb_each(p.format_cards) card
+             JOIN candidates c ON c.id=card.key::uuid AND c.brand_id=p.brand_id
+             WHERE p.brand_id=$1 AND p.day=$3
+             ORDER BY (card.key=$2::text) DESC,c.outlier_score DESC NULLS LAST,p.id DESC,card.key LIMIT 1`,
+            [brandId, candidate.candidateId, brandDay(clock.now(), brand)],
+          )
+        ).rows[0];
+        const card = row ? FormatCard.parse(row.card) : undefined;
         brief = await writeFormatBrief(agents, {
           brand,
           styles,
-          item: candidate.item,
+          item: card
+            ? {
+                ...candidate.item,
+                summary: [
+                  candidate.item.summary,
+                  "Optional structural reference " + row!.ref + " " + JSON.stringify(card),
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
+              }
+            : candidate.item,
           scope: { brandId, videoId },
           notes: await notesForRole("analyst", brand.slug),
         });

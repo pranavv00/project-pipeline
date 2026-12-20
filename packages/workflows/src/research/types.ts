@@ -1,3 +1,4 @@
+import type { ResearchSource, Tier } from "@studio/agents";
 import type {
   BrandId,
   CandidateId,
@@ -20,7 +21,12 @@ export interface ResearchInput {
 }
 
 export interface SourceSummary {
-  source: SourceKind;
+  source: ResearchSource["kind"];
+  origin?: "live" | "recorded";
+  tier?: Tier;
+  lastSuccessAt?: string | null;
+  watched?: number;
+  duplicateItems?: number;
   status: "ok" | "failed" | "skipped_breaker_open" | "not_configured";
   itemsRead: number;
   /** Items this brand had not seen before, and items already known whose numbers were refreshed. */

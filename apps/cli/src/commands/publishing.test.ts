@@ -57,7 +57,7 @@ it("lists exact actions, enforces the review gate and audits every operator tran
   const topic = await hold("candidate");
   const blocked = await hold("packaged", "reviewer_unavailable");
   const rejected = await hold("candidate");
-  const packaged = await hold("packaged", "reviewer_unsure", true);
+  const packaged = await hold("packaged", "review_exhausted", true);
   const inbox = await command("inbox");
   expect(inbox).toContain("approve " + topic);
   expect(inbox).toContain("Read the evidence");
@@ -119,10 +119,47 @@ it.each([false, true])("prints independent 14-day totals with faults=%s", async 
   const before = await rt.db.query("SELECT id FROM videos ORDER BY id");
   const report = await command("simulate", [], { days: "14", faults });
   expect(report).toMatch(/youtube +expected 14 +posted 14 +held 0 +missed 0 +doubled 0/);
-  expect(report).toMatch(
-    faults
-      ? /instagram +expected 14 +posted 10 +held 4 +missed 0 +doubled 0/
-      : /instagram +expected 14 +posted 14 +held 0 +missed 0 +doubled 0/,
-  );
+  expect(report).toMatch(/instagram +expected 14 +posted 14 +held 0 +missed 0 +doubled 0/);
+  if (faults) expect(report).toContain("recovered 4 held posts");
   expect(await rt.db.query("SELECT id FROM videos ORDER BY id")).toEqual(before);
+});
+
+it("lists a release for a held platform and leaves the confirmed peer untouched", async () => {
+  const id = await createVideoAt(rt.db, "scheduled");
+  for (const platform of ["instagram", "youtube"] as const) {
+    const account = await ensureAccount(rt.db, DEMO_BRAND_ID, platform, "dry_run");
+    await rt.db.query(
+      `INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,status,status_reason)
+    VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        id,
+        account.id,
+        platform,
+        id + ":" + platform,
+        rt.clock.now(),
+        platform === "youtube" ? "confirmed" : "held",
+        platform === "youtube" ? null : "auth",
+      ],
+    );
+  }
+  await applyVideoEvent(
+    rt.db,
+    id,
+    { type: "publish_confirmed" },
+    { actor: "publisher", at: rt.clock.now() },
+  );
+  expect(await command("inbox")).toContain("release " + id + " --platform instagram");
+  await command("release", [id], { platform: "instagram" });
+  expect(
+    (
+      await rt.db.query(
+        "SELECT platform,status FROM publications WHERE video_id=$1 ORDER BY platform",
+        [id],
+      )
+    ).rows,
+  ).toEqual([
+    { platform: "instagram", status: "scheduled" },
+    { platform: "youtube", status: "confirmed" },
+  ]);
+  await expect(command("release", [id], { platform: "instagram" })).rejects.toThrow();
 });

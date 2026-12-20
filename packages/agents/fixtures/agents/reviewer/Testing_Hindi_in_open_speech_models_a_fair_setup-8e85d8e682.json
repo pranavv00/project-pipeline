@@ -1,0 +1,32 @@
+{
+  "scores": {
+    "facts": {
+      "score": 2,
+      "reason": "The 'the numbers' beat holds thirteen lines and not one number: no model, version, error rate or sample count, and no claim cites a source. The only source is a Reddit r/artificial thread, not a model card or the paired recordings the editor asked for."
+    },
+    "originality": {
+      "score": 4,
+      "reason": "The narration is in our own words and shares no phrasing with the Reddit thread's title."
+    },
+    "policy": {
+      "score": 3,
+      "reason": "The title promises a fair test of Hindi in open speech models, but after the opening line the video never mentions Hindi, speech, audio or a model. A viewer would feel the headline oversold it."
+    },
+    "brand_fit": {
+      "score": 2,
+      "reason": "Tech in 24 explains the news, but thirty-two of the thirty-three lines are a generic productivity checklist. It skips the agreed angle of comparing Hindi and mixed Hindi-English voice notes and scoring the six-digit PIN separately."
+    },
+    "quality": {
+      "score": 3,
+      "reason": "Type is legible, but an explainer-with-charts video has no figure to chart, so the long middle runs as one headline after another on a dark background."
+    },
+    "sameness": {
+      "score": 2,
+      "reason": "The same checklist lines, from 'Start with a task you already do every morning' to 'Follow us for the next hands-on test', run in the same order in this brand's other videos from today's slate."
+    }
+  },
+  "summary": "Blocked: a generic checklist with Hindi speech only in its first line and no numbers in 'the numbers'. It needs measured results on named models.",
+  "confident": true,
+  "originalityIn": "script",
+  "thumbnail": 1
+}

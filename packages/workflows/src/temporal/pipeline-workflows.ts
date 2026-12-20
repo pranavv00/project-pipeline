@@ -32,9 +32,3 @@ export function pipelineWorkflow(id: VideoId) {
     },
   );
 }
-
-/** Run one learning tick per brand independently of the per-video timers. */
-export async function learningWorkflow() {
-  const ids = await acts.learningBrands();
-  return Promise.all(ids.map((id) => acts.learnScheduledBrand(id)));
-}

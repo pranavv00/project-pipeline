@@ -4,14 +4,18 @@ import {
   HOUR,
   normalizeText,
   type CandidateId,
+  type BrandId,
+  type SourceItem,
 } from "@studio/core";
 import {
   authorHistory,
+  type Queryable,
   nearestTopics,
   REPEAT_DISTANCE,
   saveScores,
   setCandidateVerdict,
 } from "@studio/db";
+import { watchOutliers } from "./watching";
 import { pollSource, SOURCE_TIMEOUT_MS } from "./breaker";
 import { novelty, outlier, totalScore, velocity } from "./scoring";
 import type { RunScout, ScoredCandidate } from "./types";
@@ -20,7 +24,8 @@ function cosineDistance(a: number[], b: number[]) {
   let dot = 0;
   let aSquared = 0;
   let bSquared = 0;
-  for (const [i, x] of a.entries()) {
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
     const y = b[i]!;
     dot += x * y;
     aSquared += x * x;
@@ -31,12 +36,48 @@ function cosineDistance(a: number[], b: number[]) {
   return distance;
 }
 
+// Keep the velocity numerator and author baseline in the same units. Views stay separate
+// from X interactions and from Instagram likes and comments where view counts are absent.
+async function engagement(
+  tx: Queryable,
+  brandId: BrandId,
+  item: SourceItem,
+  candidateId: CandidateId,
+  at: Date,
+) {
+  const x = item.source === "rss" && item.sourceItemId.startsWith("x:");
+  if (
+    !x &&
+    (item.source !== "instagram" ||
+      item.stats.points === undefined ||
+      item.stats.views !== undefined)
+  ) {
+    return {
+      metric: (stats?: SourceItem["stats"]) => stats?.views,
+      history: item.stats.views === undefined ? [] : await authorHistory(tx, brandId, item, at),
+    };
+  }
+  const metric = (stats?: SourceItem["stats"]) => stats?.points;
+  if (!item.authorId) return { metric, history: [] };
+  const { rows: history } = await tx.query<{ views: number; ageHours: number }>(
+    `SELECT (stats->>'points')::bigint AS views,
+            extract(epoch FROM polled_at-published_at)/3600 AS "ageHours"
+     FROM candidates WHERE brand_id=$1 AND source=$2 AND author_id=$3 AND id<>$4
+       AND polled_at<=$5 AND published_at<polled_at AND stats ? 'points'
+       AND (source='instagram' OR source_item_id LIKE 'x:%')`,
+    [brandId, item.source, item.authorId, candidateId, at],
+  );
+  return { metric, history };
+}
+
 /** Refresh all observations, then rank only pending items that survive both repeat checks. */
 export const runScout: RunScout = async (deps, brand) => {
   const { db, clock, sources, embedder, rateFit } = deps;
   const at = clock.now();
   const results = await Promise.all(
-    sources.map((source) => pollSource(deps, brand, source, SOURCE_TIMEOUT_MS, at)),
+    sources.map((source) =>
+      pollSource(deps, brand, source, source.timeoutMs ?? SOURCE_TIMEOUT_MS, at),
+    ),
   );
   // Wait for all source writes so every score uses the same batch of author history.
   const observations = results.flatMap((result) => result.observations);
@@ -75,15 +116,14 @@ export const runScout: RunScout = async (deps, brand) => {
       if (nearest && !Number.isFinite(nearest.distance)) {
         throw new Error("Undefined topic history distance");
       }
-      const history =
-        item.stats.views === undefined ? [] : await authorHistory(tx, brand.id, item, at);
+      const { metric, history } = await engagement(tx, brand.id, item, candidateId, at);
       const ageHours = (at.getTime() - Date.parse(item.publishedAt ?? "")) / HOUR;
-      const baseline = outlier(item.stats.views, ageHours, history);
+      const baseline = outlier(metric(item.stats), ageHours, history);
       const signals = {
         outlier: baseline.value,
         velocity: velocity(
-          item.stats.views,
-          prevStats?.views,
+          metric(item.stats),
+          metric(prevStats ?? undefined),
           prevPolledAt ? (at.getTime() - prevPolledAt.getTime()) / HOUR : 0,
         ),
         fit: fits.get(candidateId) ?? null,
@@ -157,6 +197,7 @@ export const runScout: RunScout = async (deps, brand) => {
       }
     }
   });
+  await watchOutliers(deps, brand, results, ranked);
   return {
     polledAt: at.toISOString(),
     sources: results.map((r) => r.report),

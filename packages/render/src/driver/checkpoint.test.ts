@@ -1,8 +1,9 @@
-import { writeFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { mkdir, writeFile, readdir } from "node:fs/promises";
 import { it, expect, vi } from "vitest";
 import { temporary } from "../../../media/src/ffmpeg/run";
 import { sampleInput, loadTokens } from "../index";
-import { checkpoint } from "./checkpoint";
+import { checkpoint, pictureHash } from "./checkpoint";
 import type { Renderer } from "./renderer";
 
 const fixture = () =>
@@ -53,5 +54,23 @@ it("kills a renderer that never settles and leaves no reusable file", async () =
     await expect(checkpoint(renderer, fixture(), 0, dir, 20)).rejects.toThrow("video timed out");
     expect(kill).toHaveBeenCalledOnce();
     expect(await readdir(dir)).toEqual([]);
+  });
+});
+
+it("invalidates picture checkpoints on component and font changes", async () => {
+  await temporary(async (dir) => {
+    await mkdir(join(dir, "src"));
+    await mkdir(join(dir, "public"));
+    const component = join(dir, "src", "scene.tsx"),
+      font = join(dir, "public", "font.woff2");
+    await writeFile(component, "one");
+    await writeFile(font, "font");
+    const first = await pictureHash(dir);
+    expect(await pictureHash(dir)).toBe(first);
+    await writeFile(component, "two");
+    const second = await pictureHash(dir);
+    expect(second).not.toBe(first);
+    await writeFile(font, "edit");
+    expect(await pictureHash(dir)).not.toBe(second);
   });
 });

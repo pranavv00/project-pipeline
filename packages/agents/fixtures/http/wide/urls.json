@@ -1,0 +1,13 @@
+{
+  "https://api.x.com/2/tweets/search/recent?tweet.fields=author_id%2Ccreated_at%2Cpublic_metrics&max_results=100&query=india+tech": "x0.json",
+  "https://api.x.com/2/tweets/search/recent?tweet.fields=author_id%2Ccreated_at%2Cpublic_metrics&max_results=100&query=india+tech&next_token=more": "x1.json",
+  "https://api.x.com/2/users/71/tweets?tweet.fields=author_id%2Ccreated_at%2Cpublic_metrics&max_results=100": "x2.json",
+  "https://api.x.com/2/lists/82/tweets?tweet.fields=author_id%2Ccreated_at%2Cpublic_metrics&max_results=100": "x3.json",
+  "https://customsearch.googleapis.com/customsearch/v1?q=india+tech&cx=demo&start=1&num=10": "cse0.json",
+  "https://customsearch.googleapis.com/customsearch/v1?q=india+tech&cx=demo&start=11&num=10": "cse1.json",
+  "https://news.google.com/rss/search?q=india+tech": "feed0.xml",
+  "https://news.google.com/rss/topics/TECH": "feed1.xml",
+  "https://trends.google.com/trending/rss?geo=IN": "feed2.xml",
+  "https://publisher.example/feed": "feed3.xml",
+  "https://publisher.example/older": "feed4.xml"
+}
