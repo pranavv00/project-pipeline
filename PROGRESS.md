@@ -82,7 +82,6 @@ Every row needs a test before M4 is done. "Part" means some of the row is covere
 | Per-video token and time budget for agents | | |
 | Circuit breaker per research source | | |
 | Fetched web text is data; research agents have no publish tools; zod or retry | | |
-| Sensitive topics always go to needs_human | | |
 | Preflight of codec, duration, size, aspect ratio per platform | | |
 | Devanagari fonts bundled; pronunciation dictionary; numbers in words (lakh, crore) | | |
 | Account health check every 6 hours | | |
@@ -90,6 +89,8 @@ Every row needs a test before M4 is done. "Part" means some of the row is covere
 | Secrets only in .env and the vault; logs redact tokens | `packages/core/test/config-log.test.ts` (redaction; PUBLISH_MODE goes live only on the exact word) | Part |
 | No code outside the state machine changes a video's state | `packages/db/test/state-writer-only.test.ts` (source scan), `video-state.test.ts` (database trigger) | Done |
 | At most 3 send-backs, then needs_human | `packages/core/test/video-state.test.ts` | Done |
+| Fail closed: no path to scheduled without a completed review | `packages/core/test/video-state.test.ts` (every move from an unreviewed hold explored), `packages/db/test/video-state.test.ts` | Part |
+| Sensitive topics always go to needs_human | `packages/core/test/sensitive-text.test.ts` (keyword floor in English, Devanagari and romanised Hindi) | Part |
 | A lesson needs at least 10 videos of evidence | `packages/db/test/schema.test.ts` (check constraint) | Part |
 
 ### Who builds what
@@ -101,6 +102,25 @@ Three builders work on this repo. The lead (Claude Fable 5.2) writes the shared 
 | Astra 6.3 (Codex CLI, medium) | Spec-heavy, test-driven backend: research sources and scoring, voice and FFmpeg tooling, publisher, scheduler, Temporal workflows, robustness tests | Its reported edge is on terminal-driven tasks with a pass or fail check |
 | Opus 5.5 (medium) | Claude Agent SDK code and prompts, Remotion components, dashboard UI | It knows the Agent SDK and has the docs skill; visual and prose judgment |
 | Each reviews the other's milestone | | A second opinion should come from a different model family |
+
+## Improvements adopted from the reference reel
+
+Astra 6.3 read the reference reel frame by frame at high effort and matched it against the brief and the plan. The full report is `docs/REEL-ANALYSIS.md`. These are the changes taken from it, in the order of value it gave them.
+
+| # | Change | Lands in | Status |
+| --- | --- | --- | --- |
+| 1 | The review gate cannot be clicked past. A video held because the reviewer never ran cannot be approved; the operator can run the review again, send it back or reject it. | `packages/core/src/video-state.ts` | Done |
+| 1b | A passing review is bound to the exact render and package versions it saw. The scheduler and the publisher both check for a matching pass, so replacing a render voids the approval. The operator's own approval is stored as a sign-off against the same versions. | M3 (review), M4 (dispatch check) | Planned |
+| 2 | Research is recorded per poll, not only per day: for each brand and source, when it ran, how it ended, and how many items were fetched, new, refreshed and duplicate. Autopilot shows "84 new, 316 refreshed, last successful check 12 min ago" and tells apart no new items, unavailable, not configured and no successful check today. A metadata read is never called a watched reel. | M1 (records), M5 (screen) | In progress |
+| 3 | Today is the daily operating screen: a date heading with one sentence of totals, a strip of each brand's slots per platform with their status, and five lanes whose cards show the reason to act without opening them. Videos and platform publications are counted separately, so a YouTube success beside an Instagram hold stays visible. | M5, with a progress record written from M1 on | Planned |
+| 3b | A progress line per video in production ("Checking the brief against its sources"), kept apart from the 12 states. | M2 | Planned |
+| 4 | Controller opens with a health row per channel: connected or paused and why, last check and its age, last confirmed public upload, next slot, daily output against target, autonomy mode, quota, and whether a worker is alive. Every publication records whether it ran in dry_run or live, so simulated posts never count toward live health or performance. DRY RUN or LIVE and the kill switch stay visible on every screen. | M4 (records), M5 (screen) | Planned |
+| 5 | Styles are versioned, and each video keeps a snapshot of the style version and brand tokens it was rendered with, so results are credited to the right version. Each style has a preview rendered from our own demo assets. | M2 (snapshot, previews), M5 (screen) | Planned |
+| 6 | The brain helps explain decisions: each agent run records which notes it read, and opening a note shows the recent decisions that used it. The graph gets search, keyboard navigation and a plain list as an alternative. | M1 (record), M5 (screen) | In progress |
+| 7 | Posting-time advice is earned, not claimed: each publication keeps its slot time, actual public time, weekday, style version and why the slot was chosen. A suggested slot needs at least 10 videos behind it and shows its sample size. | M4 (records), M6 (advice) | Planned |
+| 8 | Optional: a daily allowance of automatic approvals per brand ("auto-approved 0 of 1 used today"), as a finer trust dial than the three autonomy modes. | M4 or M5 | Not decided |
+
+Not taken, on purpose: X and LinkedIn as research sources (no official source the brief allows), the spider animation, the comment-for-access funnel, and any promise of reach.
 
 ## What works
 
@@ -131,6 +151,7 @@ Nothing yet. Voice, stock footage, image generation, embeddings, platform adapte
 | 2026-12-21 | Autonomy modes: `approve_all` gates the topic and the final video; `approve_flagged` gates only videos with any review score under 4 on any attempt; `automatic` gates neither | Sensitive topics, exhausted review loops and an unavailable reviewer go to `needs_human` in every mode |
 | 2026-12-21 | An operator rejection ends a video in `failed` with the reason kept | The brief fixes the 12 states, and none of them is "rejected" |
 | 2026-12-21 | A video is `published` once every one of its publications has settled and at least one is confirmed public | A paused Instagram account holds its publication, not the YouTube one |
+| 2026-12-21 | The operator may approve a held video only when a completed review is there to read: after a pass on `approve_all`, an exhausted review loop, an unsure reviewer or a sensitive topic. Never after an unavailable reviewer. | Rule 5 says fail closed. An unsure reviewer still leaves scores for the operator to judge; an unavailable one leaves nothing. Say so if you want unsure treated like unavailable. |
 | 2026-12-21 | Commits go straight to `main` | The repo was empty and has no remote; a long-lived branch would leave `main` unborn |
 
 ## Needs Pranav
