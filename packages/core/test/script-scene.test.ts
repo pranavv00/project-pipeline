@@ -8,6 +8,7 @@ import {
   type Scene,
 } from "../src/scene";
 import { Script, estimateDurationSec } from "../src/script";
+import { timeScenes, type VoiceTrack } from "../src/media";
 
 const SOURCE = "https://example.com/chip-rules";
 
@@ -212,5 +213,48 @@ describe("validateScenePlan", () => {
     expect(validateScenePlan(noEnd, script, style).map((p) => p.problem)).toContain(
       "the plan must finish with exactly one end_card",
     );
+  });
+});
+
+describe("timeScenes", () => {
+  const voice: VoiceTrack = {
+    provider: "fake",
+    voiceId: "demo-en",
+    audioKey: "videos/x/voice/v1/track.wav",
+    durationMs: 9_600,
+    lines: [
+      { lineId: "L1", startMs: 200, endMs: 3_000, spokenText: "", words: [], captions: [] },
+      { lineId: "L2", startMs: 3_250, endMs: 6_400, spokenText: "", words: [], captions: [] },
+      { lineId: "L3", startMs: 6_650, endMs: 9_000, spokenText: "", words: [], captions: [] },
+    ],
+  };
+
+  it("starts each scene with its first line and leaves no gap between scenes", () => {
+    const timed = timeScenes(good(), voice);
+    expect(timed.map((s) => [s.id, s.startMs, s.endMs])).toEqual([
+      ["S1", 0, 3_250],
+      ["S2", 3_250, 6_650],
+      ["S3", 6_650, 9_600],
+    ]);
+  });
+
+  it("lets one scene span several lines", () => {
+    const two = plan([
+      {
+        component: "headline_card",
+        props: { headline: "Who gets the fast chips?" },
+        lineIds: ["L1", "L2"],
+      },
+      { component: "end_card", props: { cta: "Follow for tomorrow" }, lineIds: ["L3"] },
+    ]);
+    expect(timeScenes(two, voice).map((s) => [s.startMs, s.endMs])).toEqual([
+      [0, 6_650],
+      [6_650, 9_600],
+    ]);
+  });
+
+  it("refuses a plan that speaks a line the voice track lacks", () => {
+    const missing = { ...voice, lines: voice.lines.slice(0, 2) };
+    expect(() => timeScenes(good(), missing)).toThrow(/line L3/);
   });
 });

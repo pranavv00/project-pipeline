@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { AspectRatio } from "./brand";
+import { AspectRatio, Language } from "./brand";
+import { ComponentId } from "./components";
+import { SceneTransition, type ScenePlan } from "./scene";
 
 /** Contracts for what the producer makes: voice, captions, renders, and the frame check. */
 
@@ -146,3 +148,69 @@ export const RENDER_SIZES: Record<AspectRatio, { width: number; height: number }
 export const RENDER_FPS = 30;
 /** Every video is normalised to this loudness. */
 export const TARGET_LUFS = -14;
+
+/** A scene with its place on the timeline, worked out from the voice track. */
+export const TimedScene = z.object({
+  id: z.string(),
+  component: ComponentId,
+  props: z.record(z.string(), z.unknown()),
+  transition: SceneTransition,
+  lineIds: z.array(z.string()).min(1),
+  startMs: z.number().nonnegative(),
+  endMs: z.number().positive(),
+});
+export type TimedScene = z.infer<typeof TimedScene>;
+
+/**
+ * Everything the Remotion composition needs to draw one video. It is purely
+ * visual: the render driver mixes the voice and music in afterwards, which
+ * lets it render scene by scene and resume after a crash.
+ */
+export const RenderInput = z.object({
+  aspect: AspectRatio,
+  fps: z.number().positive(),
+  durationMs: z.number().positive(),
+  language: Language,
+  tokens: DesignTokens,
+  captionStyle: z.enum(["word_by_word", "phrase_block"]),
+  scenes: z.array(TimedScene).min(1),
+  /** The burned-in captions: every line with its timed tokens. */
+  lines: z.array(VoicedLine).min(1),
+});
+export type RenderInput = z.infer<typeof RenderInput>;
+
+/**
+ * Places each scene on the timeline. A scene starts when its first line
+ * starts and runs until the next scene starts, so the picture never goes
+ * empty between lines. The first scene starts at zero and the last one runs
+ * to the end of the audio.
+ */
+export function timeScenes(plan: ScenePlan, voice: VoiceTrack): TimedScene[] {
+  const lineStart = new Map(voice.lines.map((line) => [line.lineId, line.startMs]));
+  const starts = plan.scenes.map((scene, index) => {
+    const first = scene.lineIds[0]!;
+    const start = lineStart.get(first);
+    if (start === undefined) {
+      throw new Error(
+        `scene ${scene.id} speaks line ${first}, which the voice track does not have`,
+      );
+    }
+    return index === 0 ? 0 : start;
+  });
+  return plan.scenes.map((scene, index) => {
+    const startMs = starts[index]!;
+    const endMs = starts[index + 1] ?? voice.durationMs;
+    if (endMs <= startMs) {
+      throw new Error(`scene ${scene.id} would have no time on screen (${startMs} to ${endMs} ms)`);
+    }
+    return {
+      id: scene.id,
+      component: scene.component,
+      props: scene.props,
+      transition: scene.transition,
+      lineIds: scene.lineIds,
+      startMs,
+      endMs,
+    };
+  });
+}
