@@ -1,6 +1,10 @@
 import { type VideoId, type BrandProfile, type Platform } from "@studio/core";
 import {
   applyVideoEvent,
+  observations,
+  metricMedian,
+  onCheckpoint,
+  type Observation,
   ensureAccount,
   getAccount,
   getBrand,
@@ -16,13 +20,57 @@ import { approved, marker, type Context } from "./contracts";
 import { storedDigest } from "./digest";
 import { remaining } from "./budget";
 
+// Match learning/report.slotAdvice without depending on workflows or parsing its prose.
+async function preferredBand(c: Context, tx: Db, a: Account, zone: string) {
+  const enabled = await tx.query<{ enabled: boolean }>(
+    "SELECT use_result_slots AS enabled FROM brands WHERE id=$1",
+    [a.brand_id],
+  );
+  if (!enabled.rows[0]?.enabled) return;
+  const rows = await observations(tx, { brandId: a.brand_id, mode: c.mode }, "7d");
+  const groups = new Map<string, Observation[]>();
+  const hour = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
+  const now = c.clock.now();
+  for (const row of rows) {
+    if (
+      row.platform !== a.platform ||
+      !onCheckpoint(row) ||
+      row.captured > now ||
+      row.stats.views === undefined
+    )
+      continue;
+    const key = hour.format(row.published);
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  const [best, next] = [...groups]
+    .filter(([, group]) => group.length >= 10)
+    .map(([hour, group]) => ({ hour, n: group.length, median: metricMedian(group, "views")! }))
+    .sort((a, b) => b.median - a.median);
+  if (best && next && best.median > next.median) return best;
+}
+
 interface Slot {
+  preferred?: boolean;
+  rule?: "configured" | "operator" | "results";
+  sample?: number;
   at: Date;
   weekday: number;
 }
 
 /** Resolve wall times in the brand zone, skipping times lost to spring DST. */
-export async function slots(db: Db, profile: BrandProfile, platform: Platform, after: Date) {
+export async function slots(
+  db: Db,
+  profile: BrandProfile,
+  platform: Platform,
+  after: Date,
+  preferredHour?: string,
+) {
   return (
     await db.query<Slot>(
       `WITH dates AS (
@@ -34,11 +82,17 @@ export async function slots(db: Db, profile: BrandProfile, platform: Platform, a
          CROSS JOIN jsonb_array_elements($3::jsonb) s
          WHERE s->>'platform' = $4 AND s->'days' @> to_jsonb(extract(dow FROM day)::int)
        )
-       SELECT DISTINCT wall AT TIME ZONE $2 AS at, weekday
+       SELECT DISTINCT wall AT TIME ZONE $2 AS at, weekday, to_char(wall,'HH24')=$5 AS preferred, wall::date AS day
        FROM local_slots
        WHERE wall AT TIME ZONE $2 > $1 AND (wall AT TIME ZONE $2) AT TIME ZONE $2 = wall
-       ORDER BY at`,
-      [after, profile.timezone, JSON.stringify(profile.postingSlots), platform],
+       ORDER BY day,preferred DESC,at`,
+      [
+        after,
+        profile.timezone,
+        JSON.stringify(profile.postingSlots),
+        platform,
+        preferredHour ?? "",
+      ],
     )
   ).rows;
 }
@@ -63,7 +117,8 @@ async function choose(
       [a.id],
     )
   ).rows;
-  for (const slot of await slots(tx, brand.profile, a.platform, after)) {
+  const band = exact ? undefined : await preferredBand(c, tx, a, brand.profile.timezone);
+  for (const slot of await slots(tx, brand.profile, a.platform, after, band?.hour)) {
     if (exact && +exact !== +slot.at) continue;
     const occupant = busy.find((p) => +p.slot_at === +slot.at && p.id !== exclude);
     if (occupant) {
@@ -78,7 +133,11 @@ async function choose(
       const later = await choose(c, tx, a, slot.at, occupant.priority);
       await shift(tx, occupant, later, "displaced by priority", c.clock.now());
     } else if ((await remaining(c, tx, a, slot.at, exclude)) < 1) continue;
-    return slot;
+    return {
+      ...slot,
+      rule: exact ? "operator" : slot.preferred ? "results" : "configured",
+      sample: slot.preferred ? band?.n : undefined,
+    };
   }
   throw new Error("No free slot with quota in the next year");
 }
@@ -86,10 +145,10 @@ async function choose(
 async function shift(tx: Db, p: Publication, slot: Slot, reason: string, at: Date) {
   await tx.query(
     `UPDATE publications
-     SET slot_at = $2, weekday = $3, slot_reason = $4, status = 'scheduled',
+     SET slot_at = $2, weekday = $3, slot_reason = $4,slot_rule=$6,slot_sample=$7, status = 'scheduled',
        status_reason = NULL, container_id = NULL, check_at = NULL, updated_at = $5
      WHERE id = $1`,
-    [p.id, slot.at, slot.weekday, reason, at],
+    [p.id, slot.at, slot.weekday, reason, at, slot.rule, slot.sample ?? null],
   );
 }
 
@@ -146,11 +205,11 @@ export async function schedule(c: Context, id: VideoId) {
       const slot = await choose(c, tx, a, at, video.priority);
       await tx.query(
         `INSERT INTO publications (video_id, account_id, platform, idempotency_key, slot_at, weekday,
-           slot_reason, style_version, mode, package_id, render_id, project, created_at, updated_at,media_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13,$14)
+           slot_reason, style_version, mode, package_id, render_id, project, created_at, updated_at,media_digest,slot_rule,slot_sample)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13,$14,$15,$16)
          ON CONFLICT (video_id, platform) DO UPDATE
          SET media_digest=excluded.media_digest,status = 'scheduled', slot_at = excluded.slot_at, weekday = excluded.weekday,
-           slot_reason = excluded.slot_reason, style_version = excluded.style_version, package_id = excluded.package_id,
+           slot_reason = excluded.slot_reason, slot_rule=excluded.slot_rule,slot_sample=excluded.slot_sample, style_version = excluded.style_version, package_id = excluded.package_id,
            render_id = excluded.render_id, updated_at = excluded.updated_at, status_reason = NULL, check_at = NULL
          WHERE publications.status = 'cancelled'`,
         [
@@ -168,6 +227,8 @@ export async function schedule(c: Context, id: VideoId) {
           c.project,
           at,
           digest,
+          slot.rule,
+          slot.sample ?? null,
         ],
       );
     }
