@@ -133,7 +133,7 @@ it("CLI refuses to approve past an unavailable reviewer", async () => {
 });
 
 // BUG: the dashboard's decide() skips operatorActions, so it releases a reviewer_unavailable hold through the review gate that the CLI refuses.
-it.fails("dashboard refuses to approve past an unavailable reviewer", async () => {
+it("dashboard refuses to approve past an unavailable reviewer", async () => {
   const id = await heldAfterReview("pass", "reviewer_unavailable");
   expect((await decide(await displayed(id, "reviewed"))).ok).toBe(false);
   expect((await getVideoPosition(db, id)).state).toBe("needs_human");
@@ -146,7 +146,7 @@ it("CLI approval of an unsure review leaves a publishable sign-off", async () =>
 });
 
 // BUG: dashboard approval writes no operator sign-off, so an approved unsure/exhausted review is refused by the scheduler and bounces back to needs_human.
-it.fails("dashboard approval of an unsure review can be scheduled", async () => {
+it("dashboard approval of an unsure review can be scheduled", async () => {
   const id = await heldAfterReview("needs_human", "reviewer_unsure");
   expect(await decide(await displayed(id, "reviewed"))).toEqual({ ok: true });
   expect((await getVideoPosition(db, id)).state).toBe("reviewed");
@@ -163,7 +163,7 @@ const wake = (at: number) => {
 };
 
 // BUG: dashboard release to scheduled does not reopen held publications, so a visibility hold is re-escalated instead of re-checked.
-it.fails(
+it(
   "dashboard release of a visibility hold re-checks and settles without resending",
   async () => {
     const rt = await studio();
@@ -208,7 +208,7 @@ it("refuses a decision from a stale screen", async () => {
 });
 
 // BUG: the Accounts page renders the OAuth authorization code into the page HTML as a hidden input.
-it.fails("never renders an OAuth code into a dashboard page", async () => {
+it("never renders an OAuth code into a dashboard page", async () => {
   const page = await readFile(
     resolve(import.meta.dirname, "../src/app/[[...screen]]/page.tsx"),
     "utf8",
