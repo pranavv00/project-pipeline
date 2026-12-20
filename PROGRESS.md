@@ -4,41 +4,53 @@ Studio is an agent-run video studio. For each brand (one YouTube channel paired 
 
 The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.pdf` (the system design).
 
-**Status:** M0 done. M1 in progress. Started 2026-12-21.
+**Status:** M0 and M1 done. M2 to M6 are being built in parallel; their parts are listed below. Started 2026-12-21.
 
 ## Milestones
 
 - [x] **M0 Scaffold.** Monorepo, docker-compose, migrations, state machine with tests, CI script.
-  - [x] pnpm workspace, TypeScript, ESLint, Vitest, `scripts/ci.sh`
-  - [x] `packages/core`: ids, brand profile, style spec, video state machine, config, redacting logger
-  - [x] `packages/db`: migrations for all tables, pg and embedded drivers, the single video-state writer, demo seed
-  - [x] `docker-compose.yml`: Postgres with pgvector, MinIO, Temporal
-  - [x] Tests green on both drivers, compose stack boots, migrations apply to real Postgres
-- [ ] **M1 Research.** Scout, analyst, editor-in-chief, topic memory.
-  - Done when `pnpm studio research --brand demo` prints approved topics with briefs from recorded fixtures.
+- [x] **M1 Research.** Scout, analyst, editor-in-chief, topic memory. `pnpm studio research --brand demo` prints approved topics with briefs from recorded fixtures.
+  - [ ] Recorded agent answers for the real demo slate, so the printed briefs are not the generic fallback (in progress)
 - [ ] **M2 Production.** Writer, scene planner, 15 Remotion components, voice, render, vision check.
-  - Done when one command produces a finished MP4 with no manual edits.
+  - [x] 15 Remotion components, two brands' tokens, bundled fonts with Devanagari coverage, captions (`packages/render`)
+  - [x] Speech text, voice with word timings, music, loudness, preflight (`packages/media`)
+  - [x] Writer, scene planner, frame check (`packages/agents`)
+  - [ ] Render driver and `pnpm studio produce` ending in a finished MP4 (in progress)
 - [ ] **M3 Packaging and review.** Packager, thumbnails, reviewer loop.
-  - Done when a deliberately wrong script is blocked and a fixed one passes.
+  - [x] The review gate in the state machine and database, bound to one package
+  - [ ] Packager, thumbnails, reviewer, review loop, `pnpm studio review-demo` (in progress)
 - [ ] **M4 Publishing.** Vault, fake and live adapters, scheduler, quota ledger, every robustness test.
-  - Done when a 14-day simulated run shows zero missed and zero double posts.
-- [ ] **M5 Dashboard.** Today, Autopilot, Brain, Styles, Controller, Accounts, all on real data.
-- [ ] **M6 Learning.** Performance analyst, lessons, weekly report.
+  - [x] Publisher package: vault, adapters, quota ledger, scheduler, publish service, health check. Its own 14-day simulation shows zero missed and zero double posts.
+  - [x] Research bound to Temporal: one workflow per brand per day
+  - [ ] Publishing through the workflows, operator commands, `pnpm studio simulate` (in progress)
+- [ ] **M5 Dashboard.** Today, Autopilot, Brain, Styles, Controller, Accounts, all on real data (in progress).
+- [ ] **M6 Learning.** Performance analyst, lessons, weekly report (in progress).
 
 ## How to run
 
 ```bash
 pnpm install
-pnpm check         # lint, typecheck, test. Needs no Docker and no keys.
+pnpm check                           # lint, typecheck, test. No Docker, no keys, no network.
+pnpm studio research --brand demo    # M1: today's topics with briefs, fully offline
 
-pnpm stack:up      # Postgres, MinIO, Temporal. Waits until healthy.
-cp .env.example .env
-pnpm db:migrate    # applies migrations, seeds the demo brand
-pnpm test:pg       # the same tests against real Postgres
+pnpm stack:up                        # Postgres, MinIO, Temporal. Waits until healthy.
+cp .env.example .env                 # points the commands at the stack
+pnpm db:migrate                      # applies migrations, seeds the demo brand
+pnpm test:stack                      # the same tests against real Postgres and MinIO
+pnpm test:render                     # renders 60 stills and a short video (downloads a headless browser once)
+pnpm test:temporal                   # Temporal integration tests (downloads a test server once)
+pnpm worker                          # the Temporal worker
 pnpm stack:down
 ```
 
-What you should see after M0: `pnpm check` ends with `== ci passed`. `pnpm db:migrate` logs `database ready` with `"applied":["0001_init.sql"]` the first time and `"applied":[]` after that. Temporal's UI is at http://localhost:8233 and the MinIO console at http://localhost:9001 (user `studio`, password `studio-local-secret`).
+After a reboot, start the container runtime first with `colima start`.
+
+What you should see:
+
+- `pnpm check` ends with `== ci passed`.
+- `pnpm studio research --brand demo` reads 46 items from 6 sources, then lists 5 topics the editor-in-chief approved, each with its angle, signals and format brief, and 5 it rejected with reasons. The demo brand is on `approve_all`, so the 5 are held for you. Run it again the same day and it says the day's research already ran and changes nothing.
+- With `.env` in place the commands use the compose Postgres. Without it they use an embedded database under `.studio/`.
+- Temporal's UI is at http://localhost:8233 and the MinIO console at http://localhost:9001 (user `studio`, password `studio-local-secret`).
 
 ## The plan
 
@@ -124,15 +136,27 @@ Not taken, on purpose: X and LinkedIn as research sources (no official source th
 
 ## What works
 
-- The video state machine: 12 states, the review loop capped at 3 send-backs, `needs_human` with a reason and checked release targets.
-- The database: 18 tables, applied to both real Postgres and the embedded database. State changes go through one function and a trigger rejects any other write.
-- The demo brand "Tech in 24" (English, `approve_all`) with styles "News in 24 hours" and "Explainer with charts".
-- The compose stack: Postgres 17 with pgvector, MinIO, Temporal dev server with its UI.
-- `pnpm check`: lint, typecheck and tests, with no Docker and no keys.
+- **State machine and review gate.** 12 states, send-backs capped at 3, `needs_human` with a reason. A video reaches `reviewed` only with a review stored for its current package, and scheduling needs the cleared package to still be the newest. A trigger rejects any state change made outside the state writer.
+- **Research (M1).** Six sources behind a circuit breaker, scoring by outlier, velocity, fit and novelty, a record of every poll, a topic lock two brands cannot both take, the analyst's brief (retried if it copies wording), and the editor-in-chief with banned-topic, sensitive-topic and daily-cap rules enforced in code. Once per brand per day, in-process or on Temporal.
+- **Agent runner.** One way to call any agent: a zod schema, three attempts, a budget per video and per brand-day that holds under concurrency, every attempt logged with secrets redacted, tools limited to none or read-only web.
+- **Picture, sound and words (parts of M2).** 15 Remotion components that keep text inside the Shorts and Reels safe area in both aspect ratios; captions with highlighted numbers; numbers read in words in English, Hindi and Hinglish with lakh and crore; a voice with a timing per word; loudness to -14 LUFS; preflight per platform.
+- **Publisher (part of M4).** Encrypted token vault, fake and live adapters, quota ledger, scheduler, idempotent publish service, account health. `dry_run` cannot construct a live adapter.
+- **Storage.** S3 (MinIO) and local disk behind one interface.
+- **Verification.** Gemini Helium has attacked the code twice and its 151 adversarial tests are in the suite. `pnpm check` runs about 700 tests in under 30 seconds.
 
 ## What is faked
 
-Nothing yet. Voice, stock footage, image generation, embeddings, platform adapters and agents will each have an offline implementation so the pipeline runs with no paid keys.
+Each of these has an offline implementation so the pipeline runs with no paid keys, and a live one behind the same interface that has **not** been run against the real service:
+
+| Part | Offline | Live (unverified) |
+| --- | --- | --- |
+| Agents | Recorded answers, with deterministic rules as a fallback | Claude Agent SDK; typechecks against 0.3.353, never called |
+| Research sources | Recorded HTTP responses. Hacker News and two RSS feeds are real recordings; YouTube, Reddit and Instagram are synthetic in the documented shape | YouTube Data API, Reddit, Hacker News, RSS |
+| Embeddings | Deterministic lexical vectors | Voyage |
+| Voice | Tones with word timings (`FakeVoice`); macOS `say` | ElevenLabs |
+| Music | Synthesised in-house with FFmpeg | none; no third-party audio by rule |
+| Platforms | Fake YouTube and Instagram that keep what was posted and can be scripted to fail | YouTube Data API v3, Instagram content publishing |
+| Storage | Local disk | S3; verified against MinIO |
 
 ## Decisions
 
@@ -154,15 +178,25 @@ Nothing yet. Voice, stock footage, image generation, embeddings, platform adapte
 | 2026-12-21 | The operator may approve a held video only when a completed review is there to read: after a pass on `approve_all`, an exhausted review loop, an unsure reviewer or a sensitive topic. Never after an unavailable reviewer. | Rule 5 says fail closed. An unsure reviewer still leaves scores for the operator to judge; an unavailable one leaves nothing. Say so if you want unsure treated like unavailable. |
 | 2026-12-21 | The gate is `pnpm check`, not `pnpm check` | pnpm 12 has its own `ci` command (a clean install), which shadows a script of that name |
 | 2026-12-21 | Three models, three jobs: Astra 6.3 builds backend packages, Opus 5.5 builds agent, render and UI code, and Gemini Helium (Antigravity CLI, high or xhigh) verifies tests and cases after each merge | The verifier should not be the model that wrote the code or the tests |
-| 2026-12-21 | Commits go straight to `main` | The repo was empty and has no remote; a long-lived branch would leave `main` unborn |
+| 2026-12-21 | Every unit of work lands on GitHub as a pull request: branch, description written by Gemini Helium from the diff, then `main` fast-forwarded to the merge | Asked for by the operator. The first 13 units had gone straight to `main`, so `main` was rewound once and replayed with the same commits. |
+| 2026-12-21 | The review gate depends on a stored review for the current package, not on the hold reason; scheduling needs the cleared package to still be the newest | Two verification passes showed a label can be re-applied and a package swapped after review |
+| 2026-12-21 | A blank idempotency key is an error | Deduping on it would make every call with a broken key collide and drop real events |
+| 2026-12-21 | The agent budget lock is held through the attempt, so calls charged to one brand or one video run one at a time | The simplest way to make ten concurrent calls respect a budget with room for one. Revisit with reserve-and-settle if throughput matters. |
+| 2026-12-21 | Research runs once per brand per day; a second run returns the first result | The same rule the Temporal workflow id gives, for the in-process runner |
+| 2026-12-21 | `packages/storage` and `packages/media` are packages of their own, and the CLI is `apps/cli` | The renderer, the publisher and the dashboard all need storage; speech and FFmpeg tooling are not Remotion code |
+| 2026-12-21 | When Claude usage ran low, building moved almost entirely to Astra 6.3 workers run side by side | Asked for by the operator |
 
 ## Needs Pranav
 
-Nothing blocks the build. These are needed before real publishing:
+Nothing blocks the build. These are needed before real publishing, or are decisions only you can make:
 
 - [ ] Google Cloud project with YouTube Data API v3, an OAuth client in production mode, and the API compliance audit request
-- [ ] Meta app, and the pilot Instagram account switched to a professional account
-- [ ] `ANTHROPIC_API_KEY` for live agent runs (fixtures need none)
+- [ ] Meta app with Facebook Login, and the pilot Instagram account switched to a professional account
+- [ ] `ANTHROPIC_API_KEY`, and one cheap live agent call to prove the live runner (it has never run)
+- [ ] `YOUTUBE_API_KEY` and Reddit app credentials for live research; the tracked channels and Instagram accounts (the demo brand lists fixture ids)
 - [ ] Brand choices: the real pilot brand's niche, voice and slots; which two brands follow
-- [ ] The tracked YouTube channels and Instagram accounts for research. The demo brand lists fixture ids.
 - [ ] Voice provider and key, if not the offline voice
+- [ ] `VAULT_KEY` (`openssl rand -base64 32`) before connecting any account
+- [ ] Decide: should an unsure reviewer be approvable by you (now: yes, the scores are there to read) or treated like an unavailable one (no)?
+- [ ] Decide: keep the `Co-Authored-By` trailer on commits? It is on every commit so far.
+
