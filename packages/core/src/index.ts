@@ -9,3 +9,6 @@ export * from "./research";
 export * from "./sensitive";
 export * from "./text";
 export * from "./artifacts";
+export * from "./script";
+export * from "./scene";
+export * from "./media";
