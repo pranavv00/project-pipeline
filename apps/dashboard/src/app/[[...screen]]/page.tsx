@@ -1,7 +1,11 @@
 import { notFound } from "next/navigation";
 import { listBrands, publishingPaused, readBoard, readChannels, readSignals } from "@studio/db";
 import { runtime } from "../../runtime";
-import { finishConsent, switchPublishing } from "../../actions";
+import { switchPublishing } from "../../actions";
+import { oauthMessage } from "../../oauth";
+import { Learning } from "../../learning";
+// Imported by path so the Next bundle does not pull in the Temporal worker.
+import { operatorActions } from "../../../../../packages/workflows/src/publishing/operator";
 import { Channels, Slots } from "../../channels";
 import { Board } from "../../board";
 import { Brain } from "../../brain";
@@ -9,13 +13,6 @@ import { Styles, Autopilot } from "../../library";
 import { age, stamp } from "../../format";
 export const dynamic = "force-dynamic";
 const screens = ["Today", "Autopilot", "Brain", "Styles", "Controller", "Accounts"];
-const messages: Record<string, string> = {
-  changed: "Account or mode changed. Refresh before trying again.",
-  configuration: "OAuth configuration missing.",
-  expired: "Consent expired or cancelled. Connect again.",
-  failed: "Connection failed. Check client settings, vault and provider permissions.",
-  connected: "Channel connected.",
-};
 type Query = Record<string, string | undefined>;
 
 // https://nextjs.org/docs/app/getting-started/installation
@@ -51,19 +48,36 @@ export default async function Page({
         )
       : [];
   const signals = today || controller ? await readSignals(db, mode) : null;
-  const cards =
-    today || controller
-      ? (await readBoard(db, mode, now)).flatMap((c) => {
-          const brand = brands.find((b) => b.id === c.brand_id);
-          return brand && (!controller || c.state === "needs_human")
-            ? [{ ...c, name: brand.name, zone: brand.profile.timezone }]
-            : [];
-        })
-      : [];
+  const board = today || controller ? await readBoard(db, mode, now) : [];
+  const cards = await Promise.all(
+    board.flatMap((c) => {
+      const brand = brands.find((b) => b.id === c.brand_id);
+      if (!brand || (controller && c.state !== "needs_human")) return [];
+      return [
+        (async () => {
+          // The same helper the CLI uses decides which buttons exist.
+          const actions =
+            c.state === "needs_human"
+              ? await operatorActions(db, c.id).catch(() => ({ approve: null, targets: [] }))
+              : { approve: null, targets: [] };
+          return {
+            ...c,
+            targets: actions.targets,
+            approve: actions.approve,
+            name: brand.name,
+            zone: brand.profile.timezone,
+          };
+        })(),
+      ];
+    }),
+  );
   const zone = selected?.profile.timezone ?? "Asia/Kolkata";
   const brandQuery = selected ? "?brand=" + selected.slug : "";
   return (
     <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <header>
         <strong>Studio</strong>
         <nav>
@@ -87,7 +101,7 @@ export default async function Page({
         </div>
       </header>
       {paused && <div className="banner">Publishing paused for all brands</div>}
-      <main>
+      <main id="main" tabIndex={-1}>
         <div className="row heading">
           <h1>
             {today
@@ -128,14 +142,20 @@ export default async function Page({
         )}
         {title === "Styles" && <Styles brands={brands} now={now} db={db} />}
         {title === "Brain" && (
-          <Brain db={db} brand={selected?.slug} q={q.q} note={q.note} view={q.view} />
+          <>
+            <Learning brands={brands} db={db} mode={mode} now={now} />
+            <h2>Notes</h2>
+            <Brain db={db} brand={selected?.slug} q={q.q} note={q.note} view={q.view} />
+          </>
         )}
         {controller && (
           <>
             <h2>Channels</h2>
             <p className={!signals?.heartbeat || +now - +signals.heartbeat > 900000 ? "warn" : ""}>
               Publisher heartbeat ·{" "}
-              {signals?.heartbeat ? age(signals.heartbeat, now) : "No heartbeat recorded"}
+              {signals?.heartbeat
+                ? age(signals.heartbeat, now)
+                : "No heartbeat recorded. The publisher has not ticked in this mode yet."}
             </p>
             <Channels groups={groups} now={now} mode={mode} />
             <Board initial={cards} now={now} queue />
@@ -143,17 +163,10 @@ export default async function Page({
         )}
         {accounts && (
           <>
-            {q.result && <p role="status">{messages[q.result]}</p>}
-            {(q.code || q.error) && (
-              <form action={finishConsent}>
-                <input type="hidden" name="code" value={q.code} />
-                <input type="hidden" name="state" value={q.state} />
-                {q.error ? (
-                  <p>Consent declined.</p>
-                ) : (
-                  <button className="primary">Finish OAuth connection</button>
-                )}
-              </form>
+            {q.result && (
+              <p role="status" className={q.result === "connected" ? "ok" : "warn"}>
+                {oauthMessage(q.result, q.platform, q.other)}
+              </p>
             )}
             <Channels groups={groups} now={now} mode={mode} accounts />
           </>

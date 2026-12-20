@@ -1,7 +1,7 @@
-import { AutonomyMode, type PublishMode } from "@studio/core";
+import { AutonomyMode, type Platform, type PublishMode } from "@studio/core";
 import type { Brand, readChannels } from "@studio/db";
-import { autonomy, connectAccount, pause } from "./actions";
-import { clientFor } from "./runtime";
+import { autonomy, connectFake, pause } from "./actions";
+import { oauthReadiness } from "./oauth";
 import { age, stamp, words } from "./format";
 export type Group = { brand: Brand; channels: Awaited<ReturnType<typeof readChannels>> };
 
@@ -44,6 +44,43 @@ export function Slots({ groups, now, paused }: { groups: Group[]; now: Date; pau
     </div>
   );
 }
+/** In live mode: the OAuth button, or exactly which settings are missing instead of it. */
+function Connect(props: { brand: string; platform: Platform; again: boolean }) {
+  const readiness = oauthReadiness(props.platform, process.env, "live");
+  if (!readiness.ready)
+    return (
+      <p className="warn">
+        Cannot connect yet. Set in .env and restart: {readiness.missing.join(", ")}
+      </p>
+    );
+  return (
+    <form method="post" action="/oauth/start">
+      <input type="hidden" name="brand" value={props.brand} />
+      <input type="hidden" name="platform" value={props.platform} />
+      <button className="primary">
+        {props.again ? "Reconnect via " : "Connect via "}
+        {props.platform === "youtube" ? "Google" : "Instagram"}
+      </button>
+      <small>Consent link valid for ten minutes, in this browser only</small>
+    </form>
+  );
+}
+
+/** In dry run: what a real connection would still need, so going live holds no surprise. */
+function LiveNeeds({ platform }: { platform: Platform }) {
+  const readiness = oauthReadiness(platform, process.env, "dry_run");
+  return (
+    <details>
+      <summary>To connect a real account</summary>
+      {readiness.ready
+        ? "Ready"
+        : "Needs " +
+          readiness.missing.join(", ") +
+          ". Real connections are made only in live mode."}
+    </details>
+  );
+}
+
 function Meter({ name, value, max }: { name: string; value: number; max: number }) {
   return (
     <label>
@@ -71,7 +108,7 @@ export function Channels({
       {accounts && (
         <p>
           {dry
-            ? "Dry run connects fake accounts only. No OAuth, real token or upload."
+            ? "Dry run connects fake accounts only. No OAuth, real token or upload. Real accounts connect here once PUBLISH_MODE=live."
             : "Connect a channel through the provider’s OAuth consent screen."}
         </p>
       )}
@@ -116,7 +153,7 @@ export function Channels({
                     </>
                   )}
                   <th>Quota used</th>
-                  {accounts && <th>Action</th>}
+                  {accounts && <th>Connect</th>}
                 </tr>
               </thead>
               <tbody>
@@ -141,6 +178,9 @@ export function Channels({
                         <small>
                           {a?.status_reason || (c.otherMode ? "Account in another mode" : "")}
                         </small>
+                        {!accounts && a?.status !== "active" && (
+                          <a href={"/accounts?brand=" + b.slug}>Open Accounts</a>
+                        )}
                       </td>
                       <td>
                         {stamp(check, b.profile.timezone)}
@@ -190,22 +230,20 @@ export function Channels({
                           {a?.status === "active" ? (
                             <form action={pause}>
                               <input type="hidden" name="id" value={a.id} />
-                              <button>Pause</button>
+                              <button aria-label={`Pause ${b.name} ${c.platform}`}>Pause</button>
                             </form>
                           ) : disabled ? (
                             "Live account protected"
-                          ) : !dry && !clientFor(c.platform) ? (
-                            "OAuth not configured"
-                          ) : (
-                            <form action={connectAccount}>
+                          ) : dry ? (
+                            <form action={connectFake}>
                               <input type="hidden" name="brand" value={b.id} />
                               <input type="hidden" name="platform" value={c.platform} />
-                              <input type="hidden" name="mode" value={mode} />
-                              <button>
-                                {dry ? (a ? "Resume fake" : "Connect fake") : "Connect via OAuth"}
-                              </button>
+                              <button>{a ? "Resume fake" : "Connect fake"}</button>
                             </form>
+                          ) : (
+                            <Connect brand={b.id} platform={c.platform} again={!!a} />
                           )}
+                          {dry && <LiveNeeds platform={c.platform} />}
                         </td>
                       )}
                     </tr>
