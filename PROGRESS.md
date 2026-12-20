@@ -29,7 +29,7 @@ The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.
 
 ```bash
 pnpm install
-pnpm ci            # lint, typecheck, test. Needs no Docker and no keys.
+pnpm check         # lint, typecheck, test. Needs no Docker and no keys.
 
 pnpm stack:up      # Postgres, MinIO, Temporal. Waits until healthy.
 cp .env.example .env
@@ -38,7 +38,7 @@ pnpm test:pg       # the same tests against real Postgres
 pnpm stack:down
 ```
 
-What you should see after M0: `pnpm ci` ends with `== ci passed` and 53 tests. `pnpm db:migrate` logs `database ready` with `"applied":["0001_init.sql"]` the first time and `"applied":[]` after that. Temporal's UI is at http://localhost:8233 and the MinIO console at http://localhost:9001 (user `studio`, password `studio-local-secret`).
+What you should see after M0: `pnpm check` ends with `== ci passed`. `pnpm db:migrate` logs `database ready` with `"applied":["0001_init.sql"]` the first time and `"applied":[]` after that. Temporal's UI is at http://localhost:8233 and the MinIO console at http://localhost:9001 (user `studio`, password `studio-local-secret`).
 
 ## The plan
 
@@ -128,7 +128,7 @@ Not taken, on purpose: X and LinkedIn as research sources (no official source th
 - The database: 18 tables, applied to both real Postgres and the embedded database. State changes go through one function and a trigger rejects any other write.
 - The demo brand "Tech in 24" (English, `approve_all`) with styles "News in 24 hours" and "Explainer with charts".
 - The compose stack: Postgres 17 with pgvector, MinIO, Temporal dev server with its UI.
-- `pnpm ci`: lint, typecheck and 53 tests, with no Docker and no keys.
+- `pnpm check`: lint, typecheck and tests, with no Docker and no keys.
 
 ## What is faked
 
@@ -141,7 +141,7 @@ Nothing yet. Voice, stock footage, image generation, embeddings, platform adapte
 | 2026-12-21 | TypeScript 6.0, not 7.x | typescript-eslint 8.76 supports TypeScript below 6.1 only |
 | 2026-12-21 | Develop on Node 26, target Node 22 and up | Node 26 is what this machine has. `engines` and `.nvmrc` say 22. Not yet run on Node 22. |
 | 2026-12-21 | Packages export TypeScript source and run through `tsx`; no build step | One language server view, no stale build output between packages |
-| 2026-12-21 | Tests use embedded PGlite with pgvector; `pnpm test:pg` runs the same tests on real Postgres | `pnpm ci` needs no Docker, and the second run proves the two drivers agree |
+| 2026-12-21 | Tests use embedded PGlite with pgvector; `pnpm test:pg` runs the same tests on real Postgres | `pnpm check` needs no Docker, and the second run proves the two drivers agree |
 | 2026-12-21 | Installed Colima, the Docker CLI and Compose with Homebrew | The machine had no container runtime and the stack must run from docker-compose. Start it after a reboot with `colima start`. |
 | 2026-12-21 | MinIO runs from Chainguard's image `cgr.dev/chainguard/minio` | MinIO's own images are gone from Docker Hub and Quay |
 | 2026-12-21 | Temporal runs as its single-binary dev server with a volume for its state | One container, UI included, and timers survive a restart. It runs as root because the image's user cannot write to a new volume. |
@@ -152,6 +152,8 @@ Nothing yet. Voice, stock footage, image generation, embeddings, platform adapte
 | 2026-12-21 | An operator rejection ends a video in `failed` with the reason kept | The brief fixes the 12 states, and none of them is "rejected" |
 | 2026-12-21 | A video is `published` once every one of its publications has settled and at least one is confirmed public | A paused Instagram account holds its publication, not the YouTube one |
 | 2026-12-21 | The operator may approve a held video only when a completed review is there to read: after a pass on `approve_all`, an exhausted review loop, an unsure reviewer or a sensitive topic. Never after an unavailable reviewer. | Rule 5 says fail closed. An unsure reviewer still leaves scores for the operator to judge; an unavailable one leaves nothing. Say so if you want unsure treated like unavailable. |
+| 2026-12-21 | The gate is `pnpm check`, not `pnpm ci` | pnpm 12 has its own `ci` command (a clean install), which shadows a script of that name |
+| 2026-12-21 | Three models, three jobs: Astra 6.3 builds backend packages, Opus 5.5 builds agent, render and UI code, and Gemini Helium (Antigravity CLI, high or xhigh) verifies tests and cases after each merge | The verifier should not be the model that wrote the code or the tests |
 | 2026-12-21 | Commits go straight to `main` | The repo was empty and has no remote; a long-lived branch would leave `main` unborn |
 
 ## Needs Pranav
