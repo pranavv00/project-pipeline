@@ -27,3 +27,7 @@ export * from "./learning/orchestration";
 export * from "./learning/activities";
 export * from "./learning/experiments";
 export * from "./learning/report";
+export * from "./pipeline/activities";
+export * from "./pipeline/orchestration";
+export * from "./pipeline/local";
+export * from "./temporal/pipeline-client";

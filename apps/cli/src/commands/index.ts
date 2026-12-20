@@ -9,12 +9,14 @@ import { rejectCommand } from "./reject";
 import { releaseCommand } from "./release";
 import { reportCommand } from "./report";
 import { researchCommand } from "./research";
+import { runDayCommand } from "./run-day";
 import { reviewCommand, reviewDemoCommand } from "./review";
 import { simulateCommand } from "./simulate";
 
 /** Every command, in the order help lists them. Add a command with one import and one entry. */
 export const COMMANDS: readonly Command[] = [
   researchCommand,
+  runDayCommand,
   produceCommand,
   reviewCommand,
   reviewDemoCommand,

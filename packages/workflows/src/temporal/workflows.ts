@@ -49,3 +49,4 @@ export async function scheduledResearch(brandId: BrandId): Promise<void> {
   await records.dispatchResearch(brandId, (scheduled ?? info.startTime).toISOString());
 }
 export * from "./publishing-workflows";
+export * from "./pipeline-workflows";

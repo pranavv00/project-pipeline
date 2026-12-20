@@ -43,6 +43,7 @@ import type { Runtime } from "../runtime";
 import type { ProductionActivities, Outcome, Problem } from "./types";
 
 export interface ProductionOptions {
+  repair?: { eventId: number; from: "approved" | "scripted" | "planned"; detail: string };
   driver?: typeof renderProduction;
   cacheDir?: string;
   onStage?: (line: string) => void;
@@ -70,6 +71,12 @@ export function createProductionActivities(
   options: ProductionOptions = {},
 ): ProductionActivities {
   const { db, store, agents, clock } = rt;
+  // Review repairs need fresh keys even at revision zero. Frame repairs
+  // remain inside that attempt, including after a worker restart.
+  const repair = options.repair;
+  const prefix = repair ? `production:repair-${repair.eventId}:` : "production:";
+  const reuseScript = repair && repair.from !== "approved";
+  const reusePlan = repair?.from === "planned";
   const done = options.onStage ?? (() => {});
   async function context(videoId: VideoId) {
     const video = await getVideo(db, videoId);
@@ -86,9 +93,20 @@ export function createProductionActivities(
   // Read by the exact attempt key. Latest would replay a later revision's
   // verdict against an earlier plan after an interrupted repair loop.
   async function saved(videoId: VideoId, key: string) {
+    if (reuseScript && (key === "script" || key === "voice"))
+      return getLatestArtifact(db, videoId, key);
+    if (reusePlan && key === "plan:0") {
+      // Recover the original plan even if this attempt already repaired some frames.
+      const { rows } = await db.query<{ content: unknown; meta: Record<string, unknown> }>(
+        `SELECT content,meta FROM artifacts WHERE video_id=$1 AND kind='scene_plan'
+         AND coalesce(idempotency_key,'') NOT LIKE $2 ORDER BY version DESC LIMIT 1`,
+        [videoId, prefix + "%"],
+      );
+      return rows[0];
+    }
     const { rows } = await db.query<{ content: unknown; meta: Record<string, unknown> }>(
       "SELECT content, meta FROM artifacts WHERE video_id=$1 AND idempotency_key=$2",
-      [videoId, "production:" + key],
+      [videoId, prefix + key],
     );
     return rows[0];
   }
@@ -107,7 +125,7 @@ export function createProductionActivities(
     await applyVideoEvent(db, videoId, action, {
       actor,
       detail,
-      idempotencyKey: "production:" + key,
+      idempotencyKey: prefix + key,
       at: clock.now(),
     });
   }
@@ -132,6 +150,7 @@ export function createProductionActivities(
   }
   return {
     async write({ videoId }) {
+      if (reuseScript) return { ok: true };
       if (!(await saved(videoId, "script"))) {
         const { brand, video, style, scope } = await context(videoId);
         if (video.sensitive || detectSensitive(video.topic, video.angle).length)
@@ -153,7 +172,7 @@ export function createProductionActivities(
             topic: video.topic,
             angle: video.angle ?? video.topic,
             brief: brief ? FormatBrief.parse(brief.content) : outline(style),
-            lessons: [],
+            lessons: repair ? [repair.detail] : [],
             lead: candidate
               ? { url: candidate.item.url, title: candidate.item.title }
               : {
@@ -168,7 +187,7 @@ export function createProductionActivities(
             kind: "script",
             createdBy: "writer",
             content: script,
-            idempotencyKey: "production:script",
+            idempotencyKey: prefix + "script",
           });
           return {};
         });
@@ -179,6 +198,7 @@ export function createProductionActivities(
       return { ok: true };
     },
     async plan({ videoId, revision, problems }) {
+      if (reusePlan && revision === 0) return { ok: true };
       const key = "plan:" + revision;
       if (!(await saved(videoId, key))) {
         await progress(videoId, "scene_planner", revision ? "Repairing scenes" : "Planning scenes");
@@ -190,7 +210,7 @@ export function createProductionActivities(
             scope,
             style,
             script,
-            problems,
+            problems: repair ? [repair.detail, ...problems] : problems,
             notes: await notesForRole("scene_planner", brand.slug),
           });
           await saveArtifact(db, {
@@ -203,7 +223,7 @@ export function createProductionActivities(
               spec: style.spec,
               tokens: loadTokens(brand.profile.designTokens),
             },
-            idempotencyKey: "production:" + key,
+            idempotencyKey: prefix + key,
           });
           return {};
         });
@@ -214,6 +234,7 @@ export function createProductionActivities(
       return { ok: true };
     },
     async voice({ videoId }) {
+      if (reuseScript && (await saved(videoId, "voice"))) return { ok: true };
       let track = (await saved(videoId, "voice"))?.content;
       if (!track) {
         await progress(videoId, "producer", "Voicing the script and timing captions");
@@ -240,7 +261,7 @@ export function createProductionActivities(
           createdBy: "producer",
           content: audio,
           storageKey: audio.audioKey,
-          idempotencyKey: "production:voice",
+          idempotencyKey: prefix + "voice",
         });
         track = audio;
       }
@@ -252,7 +273,7 @@ export function createProductionActivities(
           lineId,
           captions,
         })),
-        idempotencyKey: "production:captions",
+        idempotencyKey: prefix + "captions",
       });
       done("Voice and captions ready");
       return { ok: true };
@@ -287,7 +308,7 @@ export function createProductionActivities(
           inputs,
           store,
           audioKey: voice.audioKey,
-          prefix: `videos/${videoId}/production/${revision}`,
+          prefix: `videos/${videoId}/production/${repair ? repair.eventId + "/" : ""}${revision}`,
           progress: report,
           cacheDir: options.cacheDir,
         });
@@ -300,7 +321,7 @@ export function createProductionActivities(
             content: video,
             storageKey: video.storageKey,
             meta: { stills },
-            idempotencyKey: `production:render:${revision}:${video.aspect}`,
+            idempotencyKey: `${prefix}render:${revision}:${video.aspect}`,
           });
           files.push(video);
         }
@@ -351,7 +372,7 @@ export function createProductionActivities(
               variant: aspect,
               createdBy: "vision_check",
               content,
-              idempotencyKey: "production:" + key,
+              idempotencyKey: prefix + key,
             });
           }
           for (const scene of FrameCheck.parse(content).scenes)

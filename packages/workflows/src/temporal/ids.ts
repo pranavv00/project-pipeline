@@ -32,3 +32,4 @@ export function publishingWorkflowId(id: VideoId) {
 }
 export const HEALTH_SCHEDULE_ID = "studio-account-health";
 export const DISPATCH_SCHEDULE_ID = "studio-publishing";
+export const LEARNING_SCHEDULE_ID = "studio-learning";
