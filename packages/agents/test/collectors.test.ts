@@ -1,0 +1,165 @@
+import { mkdtemp, rm, writeFile, chmod, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ManualClock, createLogger, type SourceItem } from "@studio/core";
+import { getBrandBySlug, type Brand, type Db } from "@studio/db";
+import { createTestDb } from "@studio/db/testing";
+import { expect, it, vi, beforeAll, afterAll } from "vitest";
+import {
+  collectors,
+  Limited,
+  publicVideo,
+  runScout,
+  FakeEmbedder,
+  watchPublic,
+  Unconfigured,
+} from "../src/scout";
+import { burner, WorkerFailure, workerValue } from "../src/scout/collectors/process";
+
+const clock = new ManualClock("2026-12-21T05:00:00Z");
+let db: Db, brand: Brand, dir: string;
+const env = { COLLECTORS_ENABLED: "true" };
+const reel: SourceItem = {
+  source: "instagram",
+  sourceItemId: "100",
+  url: "https://www.instagram.com/reel/sample/",
+  title: "New solar panels",
+  stats: { views: 112 },
+};
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "collector-test-"));
+  db = await createTestDb();
+  brand = (await getBrandBySlug(db, "demo"))!;
+  brand.profile.collectors = { instagram: true, video: true, x: true, linkedin: true };
+  brand.profile.sources.instagramAccounts = ["example"];
+  brand.profile.sources.instagramHashtags = ["solar"];
+});
+afterAll(async () => {
+  await db.close();
+  await rm(dir, { force: true, recursive: true });
+});
+
+it("rejects arbitrary hosts and strips tracking before dispatch", () => {
+  for (const url of [
+    "http://youtube.com/shorts/abcdefghijk",
+    "https://user:pass@x.com/a/status/1",
+    "file:///etc/passwd",
+    "https://youtube.com.evil/shorts/abcdefghijk",
+    "https://www.linkedin.com:8080/posts/123",
+  ])
+    expect(publicVideo(url)).toBeUndefined();
+  expect(publicVideo("https://youtube.com/shorts/abcdefghijk?secret=s")).toBe(
+    "https://www.youtube.com/watch?v=abcdefghijk",
+  );
+  expect(publicVideo("https://twitter.com/i/web/status/42")).toBe("https://x.com/i/web/status/42");
+  expect(publicVideo("https://www.linkedin.com/feed/update/urn:li:activity:123")).toBeTruthy();
+});
+
+it("requires both switches and private external burner files", async () => {
+  const dispatch = vi.fn(() => Promise.resolve([]));
+  const off = collectors({ db, clock }, {}, dispatch, dir);
+  expect(off.sources).toHaveLength(0);
+  await expect(off.run("instagram", brand, "example")).rejects.toThrow(Unconfigured);
+  const service = collectors({ db, clock }, env, dispatch, dir);
+  expect(
+    service.reason("instagram", { ...brand, profile: { ...brand.profile, collectors: {} } }),
+  ).toBe("disabled for brand");
+  for (const kind of ["x", "linkedin"] as const)
+    await expect(service.run(kind, brand, "example")).rejects.toThrow("BURNER_SESSION");
+  expect(dispatch).not.toHaveBeenCalled();
+  const file = join(dir, "private");
+  await writeFile(file, "{}", { mode: 0o600 });
+  expect(burner(file)).toBeTruthy();
+  await symlink(file, file + ".link");
+  expect(burner(file + ".link")).toBeUndefined();
+  await chmod(file, 0o644);
+  expect(burner(file)).toBeUndefined();
+  expect(burner(import.meta.filename)).toBeUndefined();
+});
+
+it("deduplicates official shortcodes, retains counts, reserves watches and replays without another analysis", async () => {
+  const dispatch = vi.fn(() =>
+    Promise.resolve([
+      reel,
+      {
+        ...reel,
+        sourceItemId: "101",
+        title: "A new language model",
+        url: "https://www.instagram.com/reel/xyz/",
+      },
+    ]),
+  );
+  const service = collectors({ db, clock }, env, dispatch, dir);
+  const official = service.withOfficial([
+    {
+      kind: "instagram",
+      isConfigured: () => true,
+      poll: () =>
+        Promise.resolve([
+          { ...reel, sourceItemId: "graph", url: "https://instagram.com/p/sample/?ref=a" },
+        ]),
+    },
+  ]);
+  const report = await runScout(
+    {
+      db,
+      clock,
+      log: createLogger(() => {}),
+      embedder: new FakeEmbedder(),
+      sources: [...official, service.sources[0]!],
+    },
+    brand,
+  );
+  expect(dispatch.mock.calls).toHaveLength(2);
+  expect(report.sources[1]).toMatchObject({ tier: "collector", itemsRead: 1, newItems: 1 });
+  expect(report.ranked.find((c) => c.item.sourceItemId === "101")?.item.stats.views).toBe(112);
+  const analyze = vi.fn(
+    () =>
+      ({
+        hookFirstTwoSeconds: "question",
+        beats: ["hook"],
+        visual: "mixed",
+        captions: "none",
+        action: "none",
+        likelyDriver: "utility",
+        seconds: 10,
+        cutsPerMinute: 6,
+        wordsPerMinute: 100,
+      }) as const,
+  );
+  for (const replay of [false, false, true])
+    await watchPublic(
+      { db, clock },
+      brand,
+      "2026-12-21",
+      report.sources,
+      service,
+      () => Promise.resolve({ ...analyze(), beats: ["hook"] as ["hook"] }),
+      replay,
+    );
+  expect(analyze).toHaveBeenCalledTimes(2);
+  expect(report.sources.map((s) => s.watched)).toEqual([1, 1]);
+  for (let i = 0; i < 2; i++) await service.run("instagram", brand, "example");
+  await expect(service.run("instagram", brand, "example")).rejects.toThrow(Limited);
+  expect(dispatch).toHaveBeenCalledTimes(4);
+});
+
+it("stops on the first challenge and remembers the block across instances", async () => {
+  const dispatch = vi.fn(() => Promise.reject(new WorkerFailure("HTTP 429")));
+  for (let i = 0; i < 2; i++) {
+    const service = collectors({ db, clock }, env, dispatch, dir);
+    await expect(service.run("video", brand, "https://youtu.be/abcdefghijk")).rejects.toThrow(
+      Limited,
+    );
+    expect((await service.status("video", brand))?.result).toBe("HTTP 429");
+  }
+  expect(dispatch).toHaveBeenCalledTimes(1);
+});
+
+it("preserves error-only responses without exposing arbitrary diagnostics", () => {
+  expect(() => workerValue({ error: "login or challenge" })).toThrow("login or challenge");
+  expect(() => workerValue({ error: "HTTP 403" })).toThrow("HTTP 403");
+  expect(() => workerValue({ error: "secret token" })).toThrow("worker failed");
+  expect(() => workerValue({ value: 1, error: "HTTP 403" })).toThrow();
+  expect(workerValue({ value: 2 })).toBe(2);
+});

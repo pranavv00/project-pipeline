@@ -1,3 +1,5 @@
+import { base, worker, python, cleanPath } from "../scout/collectors/process";
+import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, readFile, readdir, open, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43,6 +45,7 @@ export const FormatCard = structure.extend({
 export type FormatCard = z.infer<typeof FormatCard>;
 export interface WatchOptions {
   model?: string;
+  publicClip?: boolean;
   whisper?: string;
   download?: (url: string, path: string) => Promise<void>;
 }
@@ -74,7 +77,13 @@ async function download(raw: string, path: string) {
 
 // Checked 2026-12-21 https://github.com/ggml-org/whisper.cpp/blob/master/examples/cli/README.md
 // https://ffmpeg.org/ffmpeg-filters.html#select_002c-aselect and https://ffmpeg.org/ffprobe.html
-const limits = { timeout: 90000, killSignal: "SIGKILL" as const, maxBuffer: 4 * 1024 * 1024 };
+const processLimits = (dir: string) => ({
+  env: { PATH: cleanPath, HOME: dir, TMPDIR: dir } as unknown as NodeJS.ProcessEnv,
+  cwd: dir,
+  timeout: 90000,
+  killSignal: "SIGKILL" as const,
+  maxBuffer: 4 * 1024 * 1024,
+});
 async function speech(input: string[], dir: string, options: WatchOptions) {
   if (!options.model) return "";
   try {
@@ -83,12 +92,12 @@ async function speech(input: string[], dir: string, options: WatchOptions) {
     await execute(
       "ffmpeg",
       [...input, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audio],
-      limits,
+      processLimits(dir),
     );
     await execute(
       options.whisper ?? "/opt/homebrew/bin/whisper-cli",
-      ["-m", options.model, "-l", "auto", "-f", audio, "-otxt", "-of", audio],
-      limits,
+      ["-m", options.model, "-l", "auto", "-f", audio, "-otxt", "-of", audio, "-ng"],
+      processLimits(dir),
     );
     return await readFile(audio + ".txt", "utf8");
   } catch {
@@ -105,14 +114,14 @@ export function safeCard(value: unknown, transcript: string) {
   return card;
 }
 
-/** Inspect only an explicitly cleared Graph video. No transcript or media URL enters an agent run. */
+/** Inspect cleared Graph media or a caller-supplied capped local download. No transcript or media URL enters an agent run. */
 export async function watchVideo(
   agents: AgentRunner,
   brandId: BrandId,
   url: string,
   options: WatchOptions = {},
 ) {
-  const dir = await mkdtemp(join(tmpdir(), "studio-watch-"));
+  const dir = await mkdtemp(join(options.publicClip ? base : tmpdir(), "studio-watch-"));
   try {
     const file = join(dir, "clip.mp4");
     await (options.download ?? download)(url, file);
@@ -120,7 +129,7 @@ export async function watchVideo(
     const probe = await execute(
       "ffprobe",
       ["-v", "error", ...local, "-show_entries", "format=duration", "-of", "csv=p=0", file],
-      limits,
+      processLimits(dir),
     );
     const seconds = z.coerce.number().positive().max(180).parse(probe.stdout.trim());
     const input = ["-nostdin", "-threads", "1", ...local, "-i", file];
@@ -145,7 +154,7 @@ export async function watchVideo(
         "24",
         join(dir, "%03d.jpg"),
       ],
-      limits,
+      processLimits(dir),
     );
     const images = (await readdir(dir))
       .filter((f) => f.endsWith(".jpg"))
@@ -162,11 +171,18 @@ export async function watchVideo(
       asksToShare: /\bshare\b|शेयर/iu.test(ending),
       asksForComment: /\bcomment\b|कमेंट/iu.test(ending),
     };
+    let cuts = stderr.match(/showinfo.*pts_time:/g)?.length ?? 0;
+    if (options.publicClip && existsSync(python)) {
+      try {
+        const detected = await worker({ kind: "scenes", target: file });
+        if (typeof detected === "number") cuts = detected;
+      } catch {
+        /* FFmpeg already measured scene changes during frame extraction. */
+      }
+    }
     const pace = {
       seconds,
-      cutsPerMinute: Math.round(
-        ((stderr.match(/showinfo.*pts_time:/g)?.length ?? 0) * 60) / seconds,
-      ),
+      cutsPerMinute: Math.round((cuts * 60) / seconds),
       wordsPerMinute: count ? Math.round((count * 60) / seconds) : null,
     };
     // The runner audits prompts. Reduce speech locally before invoking the tool-free analyst.
@@ -199,3 +215,6 @@ export async function watchVideo(
     await rm(dir, { recursive: true, force: true });
   }
 }
+
+export * from "../scout/collectors";
+export { watchPublic } from "./public";

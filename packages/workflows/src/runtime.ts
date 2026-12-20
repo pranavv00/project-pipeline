@@ -1,5 +1,8 @@
 import {
   createAgentRunner,
+  collectors,
+  type Collectors,
+  model,
   createOfflineRunner,
   HTTP_FIXTURES,
   createEmbedder,
@@ -40,6 +43,7 @@ export interface Runtime {
   agents: AgentRunner;
   embedder: Embedder;
   whisperModel?: string;
+  collectors?: Collectors;
   sources: readonly ResearchSource[];
   store: ObjectStore;
   readonly publisher: ReturnType<typeof bindPublisher>;
@@ -72,7 +76,17 @@ export async function createRuntime(
   const db = overrides.db ?? (await openDb({ databaseUrl: config.databaseUrl }));
   if (!overrides.db) {
     await migrate(db);
+    // The demo seed refreshes its profile at startup. Preserve explicit collector choices.
+    const saved = await db.query<{ switches: unknown }>(
+      "SELECT profile->'collectors' AS switches FROM brands WHERE slug='demo'",
+    );
     await seedDemo(db);
+    const switches = saved.rows[0]?.switches;
+    if (switches)
+      await db.query(
+        "UPDATE brands SET profile=jsonb_set(profile,'{collectors}',$1::jsonb) WHERE slug='demo'",
+        [JSON.stringify(switches)],
+      );
   }
 
   const store = overrides.store ?? openObjectStore(config);
@@ -102,6 +116,7 @@ export async function createRuntime(
               return instagram(getPublisher().discovery(account.id)).poll(brand);
             },
           };
+  const collection = collectors(ledger, env);
   const sources =
     overrides.sources ??
     (config.sourcesMode === "live"
@@ -115,8 +130,12 @@ export async function createRuntime(
     clock,
     agents: overrides.agents ?? runtimeAgents(config, db, clock),
     embedder: overrides.embedder ?? createEmbedder(env),
-    sources,
-    whisperModel: env.WHISPER_MODEL,
+    collectors: collection,
+    sources:
+      config.sourcesMode === "live" && !overrides.sources
+        ? [...collection.withOfficial(sources), ...collection.sources]
+        : sources,
+    whisperModel: env.WHISPER_MODEL || model,
     store,
     get publisher() {
       return getPublisher();
@@ -124,3 +143,15 @@ export async function createRuntime(
     close: () => (overrides.db ? Promise.resolve() : db.close()),
   };
 }
+
+export {
+  cleanPath,
+  root,
+  installed,
+  versions,
+  failureMessage,
+  watchVideo,
+  publicVideo,
+  type Kind,
+} from "@studio/agents";
+export { watchPublic } from "@studio/agents";

@@ -1,7 +1,9 @@
 import { FormatBrief, type CandidateScores } from "@studio/core";
-import { getLatestArtifact, getVideo, listCandidates } from "@studio/db";
+import { getBrandBySlug, getLatestArtifact, getVideo, listCandidates } from "@studio/db";
 import {
   runResearch,
+  watchPublic,
+  watchVideo,
   type IdeaOutcome,
   type ResearchResult,
   type Runtime,
@@ -31,6 +33,27 @@ export async function research(
   options: { brandSlug: string; day?: string },
 ): Promise<ResearchReport> {
   const result = await runResearch(rt, options);
+  const service = rt.collectors;
+  if (rt.config.sourcesMode === "live" && service?.enabled) {
+    const brand = await getBrandBySlug(rt.db, options.brandSlug);
+    if (brand && !brand.paused)
+      await watchPublic(
+        rt,
+        brand,
+        result.day,
+        result.sources,
+        service,
+        (url) =>
+          watchVideo(rt.agents, brand.id, url, {
+            publicClip: true,
+            model: rt.whisperModel,
+            download: async (input, path) => {
+              await service.run("video", brand, input, path);
+            },
+          }),
+        result.alreadyRan,
+      );
+  }
   const ideas: IdeaReport[] = [];
   for (const idea of result.ideas) {
     const video = await getVideo(rt.db, idea.videoId);
