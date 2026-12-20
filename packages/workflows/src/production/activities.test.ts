@@ -142,13 +142,18 @@ it("records sensitive, budget and invalid-answer holds once, with readable detai
     ]) {
       const run = vi.fn(() => Promise.reject(error));
       rt.agents.run = run;
-      const result = await runProduction(rt, { brandSlug: "demo", topic: "Try this device" });
+      const result = await runProduction(rt, {
+        brandSlug: "demo",
+        topic: "Try this device " + error.name,
+      });
       if (result.state !== "needs_human") throw new Error("Expected a hold");
       expect(result.reason).toBe(
         error instanceof OverBudgetError ? "budget_exceeded" : "stage_failed",
       );
       expect(run).toHaveBeenCalledOnce();
-      await createProductionActivities(rt).hold(result);
+      if (result.reason !== "stage_failed" && result.reason !== "budget_exceeded")
+        throw new Error("Unexpected production hold");
+      await createProductionActivities(rt).hold({ ...result, reason: result.reason });
       await assertHeld(result.videoId);
     }
   });

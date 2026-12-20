@@ -126,24 +126,20 @@ async function produced(rt: Runtime): Promise<VideoId> {
   return result.videoId;
 }
 
-// The production activities key every event and the hold with a fixed string per video
-// ("production:written", "production:plan:0", "production:complete:0", "production:hold"),
-// and reuse any saved script, plan and render. After a send-back the remake is a no-op.
-it.fails(
-  "remakes a video the reviewer sent back to the writer and moves it to rendered again",
-  async () => {
-    await testRuntime(async (rt) => {
-      const videoId = await produced(rt);
-      const sent = await runReview(scriptedReview(rt, "facts"), videoId, reviewOptions);
-      expect(sent).toMatchObject({ to: "writer", state: "approved" });
-      await runProduction(rt, { brandSlug: "demo", videoId, driver, retry });
-      expect((await getVideo(rt.db, videoId))?.state).toBe("rendered");
-    });
-  },
-);
+it("remakes a video the reviewer sent back to the writer and moves it to rendered again", async () => {
+  await testRuntime(async (rt) => {
+    const videoId = await produced(rt);
+    const sent = await runReview(scriptedReview(rt, "facts"), videoId, reviewOptions);
+    expect(sent).toMatchObject({ to: "writer", state: "approved" });
+    await runProduction(rt, { brandSlug: "demo", videoId, driver, retry });
+    expect((await getVideo(rt.db, videoId))?.state).toBe("rendered");
+    const renders = (await listArtifacts(rt.db, videoId)).filter((a) => a.kind === "render");
+    expect(renders).toHaveLength(4);
+    expect(new Set(renders.map((a) => a.storageKey)).size).toBe(4);
+  });
+});
 
-// runProduction returns { state: "rendered" } while the stored video is still in approved.
-it.fails("never reports a state the stored video is not in after a send-back", async () => {
+it("never reports a state the stored video is not in after a send-back", async () => {
   await testRuntime(async (rt) => {
     const videoId = await produced(rt);
     await runReview(scriptedReview(rt, "facts"), videoId, reviewOptions);
@@ -152,25 +148,30 @@ it.fails("never reports a state the stored video is not in after a send-back", a
   });
 });
 
-// Nothing hands the review's reasons to the writer: write() passes lessons: [] and reuses the old script.
-it.fails("gives the rewriting writer the reviewer's reason and stores a new script", async () => {
+it("gives the rewriting writer the reviewer's reason and stores a new script", async () => {
   await testRuntime(async (rt) => {
     const videoId = await produced(rt);
     await runReview(scriptedReview(rt, "facts"), videoId, reviewOptions);
+    (rt.clock as ManualClock).advance(1);
     await runProduction(rt, { brandSlug: "demo", videoId, driver, retry });
     const scripts = (await listArtifacts(rt.db, videoId)).filter((a) => a.kind === "script");
     expect(scripts).toHaveLength(2);
     const { rows } = await rt.db.query<{ input: { prompt: string } }>(
-      "SELECT input FROM agent_runs WHERE role='writer' AND video_id=$1 ORDER BY id",
+      "SELECT input FROM agent_runs WHERE role='writer' AND video_id=$1 ORDER BY started_at",
       [videoId],
     );
     expect(rows.at(-1)?.input.prompt).toContain("Planted reason");
+    for (const role of ["scene_planner", "vision_check"]) {
+      const runs = await rt.db.query<{ input: { prompt: string } }>(
+        "SELECT input FROM agent_runs WHERE video_id=$1 AND role=$2 ORDER BY started_at",
+        [videoId, role],
+      );
+      expect(runs.rows.at(-1)?.input.prompt).toContain("Planted reason");
+    }
   });
 });
 
-// hold() always uses the key "production:hold", so a second production failure on a released
-// video is silently dropped: the video sits in an active state with no workflow and no hold.
-it.fails("holds a released video again when production fails a second time", async () => {
+it("holds a released video again when production fails a second time", async () => {
   await testRuntime(async (rt) => {
     failRender = true;
     const first = await runProduction(rt, {
@@ -194,9 +195,7 @@ it.fails("holds a released video again when production fails a second time", asy
   });
 });
 
-// reviewRendered has no catch: an error that survives the retries leaves the video in packaged
-// with no hold and no reason, instead of failing closed to needs_human.
-it.fails("fails closed to needs_human when the media inspection keeps throwing", async () => {
+it("fails closed to needs_human when the media inspection keeps throwing", async () => {
   await testRuntime(async (rt) => {
     const db = rt.db;
     await db.query("UPDATE brands SET autonomy_mode='automatic' WHERE id=$1", [DEMO_BRAND_ID]);
@@ -206,12 +205,11 @@ it.fails("fails closed to needs_human when the media inspection keeps throwing",
       inspect: () => Promise.reject(new Error("render missing from storage")),
     }).catch(() => undefined);
     expect(await getVideo(db, videoId)).toMatchObject({ state: "needs_human" });
+    expect((await getVideo(db, videoId))?.stateDetail).toContain("render missing from storage");
   });
 });
 
-// packageVideo and reviewVideo send scope { videoId } only, so their runs carry no brand_id
-// and are neither counted against nor stopped by the brand's daily token budget.
-it.fails("charges packager and reviewer runs to the brand's daily budget", async () => {
+it("charges packager and reviewer runs to the brand's daily budget", async () => {
   await testRuntime(async (rt) => {
     const videoId = await produced(rt);
     await runReview(scriptedReview(rt), videoId, reviewOptions);
@@ -262,9 +260,7 @@ async function kestrel(rt: Runtime) {
 }
 const kestrelOptions: ReviewOptions = { ...demoOptions, inspect: reviewOptions.inspect };
 
-// checkEvidence looks for copied source wording in the script and captions only; the packager's
-// summary goes into the description and caption unchecked, so a copied source sentence is published.
-it.fails("blocks a package whose summary copies a sentence from a cited source", async () => {
+it("blocks a package whose summary copies a sentence from a cited source", async () => {
   await testRuntime(async (rt) => {
     const videoId = await kestrel(rt);
     const copied = {
@@ -338,16 +334,80 @@ it("resumes a review that crashed after the assessment was stored without asking
   });
 });
 
-// An operator topic creates a new video on every call (no candidate id, no key), and the topic
-// lock admits the same brand again, so a double trigger makes two videos of one topic.
-it.fails("makes one video when the same operator topic is produced twice", async () => {
+it("makes one video when the same operator topic is produced twice", async () => {
   await testRuntime(async (rt) => {
     const first = await produced(rt);
     const second = await produced(rt);
     expect(second).toBe(first);
+    const normalized = await runProduction(rt, {
+      brandSlug: "demo",
+      topic: "  A CODING tool   for small teams! ",
+      driver,
+      retry,
+    });
+    expect(normalized.videoId).toBe(first);
     const { rows } = await rt.db.query("SELECT 1 FROM videos WHERE topic=$1", [
       "A coding tool for small teams",
     ]);
     expect(rows).toHaveLength(1);
+  });
+});
+
+it("holds a rendered video when thumbnail creation keeps throwing", async () => {
+  await testRuntime(async (rt) => {
+    const videoId = await kestrel(rt);
+    let calls = 0;
+    const result = await runReview(rt, videoId, {
+      ...reviewOptions,
+      thumbnails: () => {
+        calls++;
+        return Promise.reject(new Error("thumbnail crash"));
+      },
+    });
+    expect(calls).toBe(3);
+    expect(result).toMatchObject({ state: "needs_human", hold: "stage_failed" });
+    expect((await getVideo(rt.db, videoId))?.stateDetail).toContain("thumbnail crash");
+  });
+});
+
+it("checks Devanagari figures in thumbnail text", async () => {
+  await testRuntime(async (rt) => {
+    const videoId = await kestrel(rt);
+    const draft = { ...packagerAnswer, thumbnails: ["९०% off", "The new rate", "What changed?"] };
+    const agents = createOfflineRunner({
+      db: rt.db,
+      clock: rt.clock,
+      script: {
+        packager: [{ output: draft }],
+        reviewer: [{ output: reviewerAnswer }],
+      },
+    });
+    const result = await runReview({ ...rt, agents }, videoId, kestrelOptions);
+    expect(result.detail).toContain("90%");
+    expect(result.state).not.toBe("reviewed");
+  });
+});
+
+it("refuses an in-place title edit between assessment and recording the verdict", async () => {
+  await testRuntime(async (rt) => {
+    const videoId = await kestrel(rt);
+    const acts = createReviewActivities(rt, kestrelOptions);
+    const { rows } = await rt.db.query<{ id: number }>(
+      "SELECT max(id) AS id FROM video_events WHERE video_id=$1",
+      [videoId],
+    );
+    const pkg = await acts.buildPackage({ videoId, eventId: rows[0]!.id });
+    if ("state" in pkg) throw new Error(pkg.detail);
+    const assessment = await acts.assessVideo(pkg);
+    expect(assessment).toHaveProperty("answer");
+    await rt.db.query(
+      "UPDATE artifacts SET content=jsonb_set(content,'{title}',to_jsonb('Unreviewed'::text)) WHERE id=$1",
+      [pkg.packageId],
+    );
+    expect(await acts.recordAndRoute(pkg, assessment)).toMatchObject({
+      state: "needs_human",
+      hold: "stage_failed",
+    });
+    expect(await listReviews(rt.db, videoId)).toEqual([]);
   });
 });
