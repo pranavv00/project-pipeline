@@ -1,4 +1,12 @@
-import type { Idea, IdeaOutcome, ResearchActivities, ResearchInput, ResearchResult } from "./types";
+import type { CandidateId, EditorDecision } from "@studio/core";
+import type {
+  BriefResult,
+  Idea,
+  IdeaOutcome,
+  ResearchActivities,
+  ResearchInput,
+  ResearchResult,
+} from "./types";
 
 /**
  * One brand's research for one day: scout, analyst, editor-in-chief.
@@ -28,19 +36,25 @@ export async function researchBrandDay(
     ),
   );
 
+  // The budget is shared by the whole day, so one over_budget brief means every
+  // later step would hit it too. Check all of them before dropping any idea, so
+  // a stopped day leaves every idea as a candidate for the operator to see.
+  const overBudget = briefs.find(
+    (brief): brief is Extract<BriefResult, { ok: false }> =>
+      !brief.ok && brief.stop === "over_budget",
+  );
+  if (overBudget) {
+    result.stopped = { stage: "analyst", stop: overBudget.stop, detail: overBudget.detail };
+    await acts.alertResearchStopped({ ...input, stage: "analyst", detail: overBudget.detail });
+    return result;
+  }
+
   const briefed: Idea[] = [];
   for (const [index, idea] of scouted.shortlist.entries()) {
     const brief = briefs[index]!;
     if (brief.ok) {
       briefed.push(idea);
       continue;
-    }
-    if (brief.stop === "over_budget") {
-      // The budget is shared by the whole day, so every later step would hit it too.
-      // The ideas stay as candidates for the operator to see.
-      result.stopped = { stage: "analyst", stop: brief.stop, detail: brief.detail };
-      await acts.alertResearchStopped({ ...input, stage: "analyst", detail: brief.detail });
-      return result;
     }
     await acts.dropIdea({
       videoId: idea.videoId,
@@ -61,10 +75,33 @@ export async function researchBrandDay(
     return result;
   }
 
-  for (const decision of decided.decisions) {
-    result.ideas.push(await acts.admitIdea({ brandId: input.brandId, decision }));
+  // Admit in the scout's rank order, whatever order the editor answered in,
+  // and only for ideas briefed in this run. An idea the editor did not rule on
+  // stays a candidate.
+  const rulings = rulingsByCandidate(decided.decisions);
+  for (const idea of briefed) {
+    const decision = rulings.get(idea.candidateId);
+    if (decision) result.ideas.push(await acts.admitIdea({ brandId: input.brandId, decision }));
   }
   return result;
+}
+
+/**
+ * One ruling per candidate. A candidate the editor ruled on twice in different
+ * ways has no clear ruling, so it gets none and stays a candidate.
+ */
+function rulingsByCandidate(decisions: EditorDecision[]): Map<CandidateId, EditorDecision> {
+  const rulings = new Map<CandidateId, EditorDecision>();
+  const conflicted = new Set<CandidateId>();
+  for (const decision of decisions) {
+    const earlier = rulings.get(decision.candidateId);
+    if (earlier && JSON.stringify(earlier) !== JSON.stringify(decision)) {
+      conflicted.add(decision.candidateId);
+    }
+    rulings.set(decision.candidateId, earlier ?? decision);
+  }
+  for (const id of conflicted) rulings.delete(id);
+  return rulings;
 }
 
 function dropped(idea: Idea, detail: string): IdeaOutcome {

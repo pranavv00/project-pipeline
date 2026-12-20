@@ -160,6 +160,43 @@ describe("researchBrandDay", () => {
     expect(result.stopped?.stage).toBe("editor_in_chief");
   });
 
+  it("leaves an idea the editor did not rule on as a candidate", async () => {
+    const ideas = [idea(1), idea(2), idea(3)];
+    const { acts, calls } = fakeActivities(ideas, {
+      decideTopics: () =>
+        Promise.resolve<DecideResult>({ ok: true, decisions: [approve(ideas[2]!)] }),
+    });
+    const result = await researchBrandDay(acts, input);
+
+    expect(calls.filter((c) => c.startsWith("admit") || c.startsWith("drop"))).toEqual([
+      "admit:03",
+    ]);
+    expect(result.ideas.map((i) => i.candidateId)).toEqual([ideas[2]!.candidateId]);
+    expect(result.stopped).toBeUndefined();
+  });
+
+  it("admits nothing for an idea the editor ruled on twice in different ways", async () => {
+    const ideas = [idea(1), idea(2)];
+    const reject: EditorDecision = {
+      verdict: "reject",
+      candidateId: ideas[0]!.candidateId,
+      rejectReason: "not_enough_to_say",
+      reason: "Thin story",
+    };
+    const { acts, calls } = fakeActivities(ideas, {
+      decideTopics: () =>
+        Promise.resolve<DecideResult>({
+          ok: true,
+          decisions: [approve(ideas[0]!), approve(ideas[1]!), reject],
+        }),
+    });
+    await researchBrandDay(acts, input);
+
+    expect(calls.filter((c) => c.startsWith("admit") || c.startsWith("drop"))).toEqual([
+      "admit:02",
+    ]);
+  });
+
   it("lets a failure that might pass on retry propagate, so the runtime retries it", async () => {
     const { acts } = fakeActivities([idea(1)], {
       decideTopics: () => Promise.reject(new Error("agent unavailable")),
