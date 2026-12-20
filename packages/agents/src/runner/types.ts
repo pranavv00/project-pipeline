@@ -48,6 +48,11 @@ export interface AgentRequest<T> {
   fixtureKey: string;
   /** The offline answer when no recording exists. Lets tests and simulations run on any input. */
   offline?: () => T | Promise<T>;
+  /**
+   * A rule the schema cannot express, such as "do not copy the source's wording".
+   * Returns what is wrong, or undefined. A failed check is retried like a schema failure.
+   */
+  check?: (output: T) => string | undefined;
 }
 
 export interface AgentUsage {
