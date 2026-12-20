@@ -17,7 +17,9 @@
     "studio": "node --env-file-if-exists=.env --import tsx apps/cli/src/main.ts",
     "db:migrate": "node --env-file-if-exists=.env --import tsx packages/db/src/bin/migrate.ts",
     "stack:up": "docker compose up -d --wait",
-    "stack:down": "docker compose down"
+    "stack:down": "docker compose down",
+    "worker": "node --env-file-if-exists=.env --import tsx packages/workflows/src/temporal/main.ts",
+    "test:temporal": "vitest run --config packages/workflows/test/vitest.temporal.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
