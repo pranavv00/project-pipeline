@@ -2,7 +2,14 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { DEMO_BRAND_ID, recordAgentRun, type Db } from "@studio/db";
+import { BrandId, VideoId } from "@studio/core";
+import {
+  connectPostgres,
+  DEMO_BRAND_ID,
+  recordAgentRun,
+  type Db,
+  type Queryable,
+} from "@studio/db";
 import { createTestDb, createVideoAt } from "@studio/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -120,6 +127,15 @@ describe("offline runner", () => {
     });
   });
 
+  it("refuses traversal even when a valid recording exists outside the role directory", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "studio-unsafe-"));
+    await writeFile(join(dir, "outside.json"), JSON.stringify({ score: 7 }));
+    const runner = createOfflineRunner({ db, fixturesDir: dir });
+    await expect(
+      runner.run(request({ fixtureKey: "../outside", offline: () => ({ score: 8 }) })),
+    ).rejects.toThrow(/unsafe fixture key/);
+  });
+
   it("turns any source item id into a safe, distinct key", () => {
     expect(fixtureKeyFor("dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
     const a = fixtureKeyFor("https://example.com/a?id=1");
@@ -129,6 +145,16 @@ describe("offline runner", () => {
     expect(fixtureKeyFor("../../etc/passwd")).not.toContain("/");
   });
 });
+
+// Drain the race connections before the test database is dropped. The shared
+// test helper uses DROP DATABASE WITH (FORCE), which can interrupt retiring clients.
+async function raceConnections(db: Db) {
+  if (db.driver === "pglite") return db;
+  const { rows } = await db.query<{ name: string }>("SELECT current_database() AS name");
+  const url = new URL(process.env.STUDIO_TEST_DATABASE_URL!);
+  url.pathname = "/" + rows[0]!.name;
+  return connectPostgres(url.toString());
+}
 
 describe("budgets", () => {
   const big = {
@@ -140,6 +166,68 @@ describe("budgets", () => {
     costUsd: 0,
     startedAt: new Date(),
   };
+
+  it.each(["video", "brand"] as const)(
+    "admits just one of ten callers sharing a %s budget",
+    async (kind) => {
+      const videoId = await createVideoAt(db, "approved");
+      const scope = kind === "video" ? { videoId } : { brandId: DEMO_BRAND_ID };
+      const uppercase =
+        kind === "video"
+          ? { videoId: VideoId.parse(videoId.toUpperCase()) }
+          : { brandId: BrandId.parse(DEMO_BRAND_ID.toUpperCase()) };
+      const fixtureKey = "race-" + kind;
+      const connections = await raceConnections(db);
+      const pids = new Set<number>();
+      // Force all ten Postgres connections to enter their transactions before
+      // any checks usage. PGlite has one connection and cannot use this barrier.
+      let release!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      // Let a broken implementation fail the PID assertion instead of hanging teardown.
+      const timeout = setTimeout(release, 3000);
+      const pool: Db = {
+        ...connections,
+        transaction<T>(fn: (tx: Queryable) => Promise<T>) {
+          return connections.transaction(async (tx) => {
+            if (db.driver === "postgres") {
+              const { rows } = await tx.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+              pids.add(rows[0]!.pid);
+              if (pids.size === 10) release();
+              await ready;
+            }
+            return fn(tx);
+          });
+        },
+      };
+      let started = 0;
+      const query: QueryFn = async function* () {
+        started++;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        yield result({ structured_output: { score: 4 } });
+      };
+      const calls = Array.from({ length: 10 }, (_, index) =>
+        createLiveRunner({
+          db: pool,
+          query,
+          clock: { now: () => new Date("2030-01-02T12:00:00Z") },
+          budget: { maxTokensPerVideo: 120, maxMillisPerVideo: 60000, maxTokensPerBrandDay: 120 },
+        }).run(request({ scope: index % 2 ? uppercase : scope, fixtureKey })),
+      );
+      const results = await Promise.allSettled(calls).finally(async () => {
+        clearTimeout(timeout);
+        if (connections !== db) await connections.close();
+      });
+      if (db.driver === "postgres") expect(pids.size).toBe(10);
+      expect(started).toBe(1);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      for (const r of results) {
+        if (r.status === "rejected") expect(r.reason).toBeInstanceOf(OverBudgetError);
+      }
+      expect((await runsFor(fixtureKey)).filter((r) => r.status === "over_budget")).toHaveLength(9);
+    },
+  );
 
   it("stop a video over its token budget before the run starts, and log it", async () => {
     const videoId = await createVideoAt(db, "approved");
@@ -228,11 +316,46 @@ function stubQuery(...replies: (SDKMessage[] | Error)[]) {
 }
 
 describe("live runner", () => {
+  it("charges cache reads and writes across models before allowing another attempt", async () => {
+    const videoId = await createVideoAt(db, "approved");
+    const { query, calls } = stubQuery([
+      result({
+        structured_output: { score: 5 },
+        modelUsage: {
+          main: {
+            inputTokens: 3,
+            outputTokens: 2,
+            cacheReadInputTokens: 11,
+            cacheCreationInputTokens: 0,
+          },
+          helper: {
+            inputTokens: 5,
+            outputTokens: 1,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 13,
+          },
+        },
+      }),
+    ]);
+    const runner = createLiveRunner({
+      db,
+      query,
+      budget: { maxTokensPerVideo: 35, maxTokensPerBrandDay: 1000, maxMillisPerVideo: 60000 },
+    });
+    const req = request({ scope: { videoId } });
+    expect((await runner.run(req)).usage).toMatchObject({ inputTokens: 32, outputTokens: 3 });
+    await expect(runner.run(req)).rejects.toBeInstanceOf(OverBudgetError);
+    expect(calls).toHaveLength(1);
+  });
+
   it("gives a tools-none role no tool at all and loads none of the user's setup", async () => {
     const { query, calls } = stubQuery([result({ structured_output: { score: 4 } })]);
     const env = {
       PATH: "/bin",
       HOME: "/home/x",
+      ANTHROPIC_BASE_URL: "https://example.org",
+      ANTHROPIC_AUTH_TOKEN: "secret",
+      HTTPS_PROXY: "secret",
       ANTHROPIC_API_KEY: "sk-test",
       YOUTUBE_REFRESH_TOKEN: "1//secret",
     };
@@ -262,6 +385,9 @@ describe("live runner", () => {
     expect(options.persistSession).toBe(false);
     expect(options.outputFormat?.type).toBe("json_schema");
     expect(options.env).not.toHaveProperty("YOUTUBE_REFRESH_TOKEN");
+    for (const key of ["HOME", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "HTTPS_PROXY"]) {
+      expect(options.env).not.toHaveProperty(key);
+    }
     expect(options.env).toMatchObject({
       ANTHROPIC_API_KEY: "sk-test",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",

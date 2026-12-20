@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { systemClock, type Clock } from "@studio/core";
-import type { Queryable } from "@studio/db";
+import type { Db } from "@studio/db";
 import { runAttempts, type Attempt } from "./attempts";
 import { isSafeFixtureKey } from "./fixture-key";
 import {
@@ -23,7 +23,7 @@ export const DEFAULT_FIXTURES_DIR = fileURLToPath(
 export type ScriptStep = { output: unknown } | { unavailable: string };
 
 export interface OfflineRunnerOptions {
-  db: Queryable;
+  db: Db;
   clock?: Clock;
   budget?: BudgetPolicy;
   fixturesDir?: string;

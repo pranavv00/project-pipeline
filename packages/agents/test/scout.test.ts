@@ -21,6 +21,8 @@ import {
   SOURCE_TIMEOUT_MS,
   reddit,
   hackerNews,
+  instagram,
+  pollSource,
   runScout,
   type ResearchSource,
   type ScoutDeps,
@@ -377,4 +379,54 @@ it("records unconfigured sources and commits successful polls before scoring can
   expect(
     (await scoutSourceSummary(db, brand.id, "2026-12-27")).find((row) => row.source === "rss"),
   ).toMatchObject({ newItems: 1, refreshedItems: 0, fetched: 1 });
+});
+
+it("ignores a stale poll without replacing the latest observations", async () => {
+  const current = { ...item, sourceItemId: "out-of-order" };
+  const newer = source(item.source, () => Promise.resolve([current]));
+  const stale = source(item.source, () =>
+    Promise.resolve([{ ...current, title: "Old title", stats: { views: 1 } }]),
+  );
+  const d = deps([], "2026-12-31T12:00:00Z");
+  expect((await pollSource(d, brand, newer)).observations).toHaveLength(1);
+  const late = await pollSource(d, brand, stale, 1000, new Date("2026-12-31T11:00:00Z"));
+  expect(late.observations).toEqual([]);
+  expect(late.report.refreshedItems).toBe(0);
+  expect(
+    (await listCandidates(db, brand.id)).find(
+      (row) => row.item.sourceItemId === current.sourceItemId,
+    )?.item,
+  ).toMatchObject({ title: current.title, stats: current.stats });
+});
+
+it("makes no Instagram HTTP fallback when discovery is absent or fails", async () => {
+  const fetch = vi.fn(() => Promise.reject(new Error("unexpected HTTP")));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    expect(await instagram().poll(brand)).toEqual([]);
+    const discover = vi.fn(() => Promise.reject(new Error("discovery unavailable")));
+    await expect(instagram(discover).poll(brand)).rejects.toThrow("discovery unavailable");
+    expect(discover).toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("holds unrelated zero vectors without rating or folding them together", async () => {
+  const posts = ["New compiler", "Chip supply"].map((title, i) => ({
+    ...item,
+    title,
+    sourceItemId: "invalid-" + i,
+  }));
+  const d = deps([source(item.source, () => Promise.resolve(posts))], "2027-01-01T12:00:00Z");
+  const rateFit = vi.fn(() => Promise.resolve([]));
+  const invalid = {
+    name: "invalid",
+    embed: () => Promise.resolve([[], Array<number>(1024).fill(0)]),
+  };
+  const report = await runScout({ ...d, embedder: invalid, rateFit }, brand);
+  expect(rateFit).not.toHaveBeenCalled();
+  expect(report.ranked).toEqual([]);
+  expect(report.duplicatesFolded).toBe(0);
 });

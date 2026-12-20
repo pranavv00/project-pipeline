@@ -55,18 +55,37 @@ function stems(text: string): string[] {
     .map((w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w));
 }
 
+// Apply the same vocabulary to the operator's free text and the candidate.
+// Keep this separate from overlap(), where broad aliases would conflate unrelated stories.
+const topicAliases = new Map(
+  [
+    "crypto cryptocurrency cryptocurrencies bitcoin btc ethereum ether eth altcoin",
+    "prediction predict predicted predicting forecast forecasted forecasting projection outlook",
+    "leak leaked leaking disclosure disclosed",
+    "unverified unconfirmed alleged rumour rumor",
+    "people person individual founder executive celebrity politician",
+  ].flatMap((group) => {
+    const terms = stems(group);
+    return terms.map((term) => [term, terms[0]!] as const);
+  }),
+);
+
+function topicTerms(text: string) {
+  return new Set(stems(text).map((term) => topicAliases.get(term) ?? term));
+}
+
 /**
- * The banned topic the text touches, if any. A topic phrase matches when the
- * text holds two of its content words, or its only one. Tuned to catch the
- * obvious cases; the sensitive-topic check covers the rest.
+ * Reject on two distinct concepts, or one for a single-term ban. Broad aliases
+ * intentionally overmatch (even a debunked forecast counts). This lexical floor
+ * cannot recognize arbitrary paraphrases or translations outside its vocabulary.
  */
 export function matchBannedTopic(
   texts: readonly (string | undefined)[],
   bannedTopics: readonly string[],
 ): string | undefined {
-  const have = new Set(stems(texts.filter(Boolean).join("\n")));
+  const have = topicTerms(texts.filter(Boolean).join("\n"));
   return bannedTopics.find((topic) => {
-    const need = [...new Set(stems(topic))];
+    const need = [...topicTerms(topic)];
     const hits = need.filter((w) => have.has(w)).length;
     return need.length > 0 && hits >= Math.min(2, need.length);
   });

@@ -146,35 +146,36 @@ export function enforceEditorRules(
 ): EditorDecision[] {
   const entries = new Map(shortlist.map((e) => [e.candidateId, e]));
 
-  const guarded = decisions.map((d): EditorDecision => {
-    const entry = entries.get(d.candidateId);
-    if (!entry) return d;
-    const texts = [
-      entry.item.title,
-      entry.item.summary,
-      ...(d.verdict === "approve" ? [d.topic, d.angle] : []),
-    ];
-    const banned = matchBannedTopic(texts, brand.profile.bannedTopics);
-    if (banned) {
-      return {
-        verdict: "reject",
-        candidateId: d.candidateId,
-        rejectReason: "banned_topic",
-        reason: `Matches the brand's banned topic "${banned}". Rejected by rule, whatever the editor said.`,
-      };
-    }
-    if (d.verdict === "approve") {
-      const categories = detectSensitive(...texts);
-      if (categories.length && !d.sensitive) {
+  const guarded = decisions
+    .filter((d) => entries.has(d.candidateId))
+    .map((d): EditorDecision => {
+      const entry = entries.get(d.candidateId)!;
+      const texts = [
+        entry.item.title,
+        entry.item.summary,
+        ...(d.verdict === "approve" ? [d.topic, d.angle] : []),
+      ];
+      const banned = matchBannedTopic(texts, brand.profile.bannedTopics);
+      if (banned) {
         return {
-          ...d,
-          sensitive: true,
-          reason: `${d.reason} Flagged sensitive by the keyword check (${categories.join(", ")}), so it goes to the operator.`,
+          verdict: "reject",
+          candidateId: d.candidateId,
+          rejectReason: "banned_topic",
+          reason: `Matches the brand's banned topic "${banned}". Rejected by rule, whatever the editor said.`,
         };
       }
-    }
-    return d;
-  });
+      if (d.verdict === "approve") {
+        const categories = detectSensitive(...texts);
+        if (categories.length && !d.sensitive) {
+          return {
+            ...d,
+            sensitive: true,
+            reason: `${d.reason} Flagged sensitive by the keyword check (${categories.join(", ")}), so it goes to the operator.`,
+          };
+        }
+      }
+      return d;
+    });
 
   // Keep the strongest approvals up to today's remaining room.
   const room = Math.max(0, brand.profile.dailyTopics.max - approvedToday);
