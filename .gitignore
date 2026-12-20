@@ -1,0 +1,16 @@
+node_modules/
+dist/
+out/
+.next/
+coverage/
+*.tsbuildinfo
+
+# Secrets live only here and in the encrypted vault.
+.env
+.env.*
+!.env.example
+
+# Local state: embedded database, object storage, renders, caches.
+.studio/
+
+.DS_Store

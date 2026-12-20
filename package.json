@@ -1,0 +1,31 @@
+{
+  "name": "studio",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "pnpm -r --no-bail typecheck",
+    "test": "vitest run",
+    "test:pg": "STUDIO_TEST_DATABASE_URL=postgres://studio:studio@localhost:5432/studio vitest run",
+    "ci": "bash scripts/ci.sh",
+    "format": "prettier --write .",
+    "studio": "node --env-file-if-exists=.env --import tsx apps/cli/src/main.ts",
+    "db:migrate": "node --env-file-if-exists=.env --import tsx packages/db/src/bin/migrate.ts",
+    "stack:up": "docker compose up -d --wait",
+    "stack:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.0.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}
