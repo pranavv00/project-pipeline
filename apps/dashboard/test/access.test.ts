@@ -167,3 +167,23 @@ it("checks the operator again inside the action before opening the database", as
   vi.stubEnv("DASHBOARD_PASSPHRASE", "required phrase");
   await expect(switchPublishing(new FormData())).rejects.toThrow("Forbidden");
 });
+
+it("sends every answer, refusals included, with a policy that blocks injected scripts", async () => {
+  vi.stubEnv("DASHBOARD_PASSPHRASE", "a long enough phrase");
+  const answers = await Promise.all([
+    send("/today", "GET", { host: "evil.example" }),
+    send("/today"),
+    send("/session"),
+    send("/oauth/callback?code=x"),
+  ]);
+  const nonces = answers.map((answer) => {
+    const policy = answer.headers.get("content-security-policy") ?? "";
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).not.toMatch(/script-src[^;]*'unsafe-/);
+    expect(answer.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(answer.headers.get("referrer-policy")).toBe("same-origin");
+    return /'nonce-([^']+)'/.exec(policy)?.[1];
+  });
+  expect(new Set(nonces).size).toBe(answers.length);
+  expect(await answers[3].text()).toContain(`<script nonce="${nonces[3]}">`);
+});

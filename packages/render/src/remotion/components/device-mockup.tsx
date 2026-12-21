@@ -14,7 +14,14 @@ type Props = ComponentProps["device_mockup"];
  * out above the captions; in 16:9 it stands at the left with the headline
  * beside it.
  */
-function layout(props: Props, { stage, tokens }: SceneContext) {
+function layout(props: Props, context: SceneContext, ratio = 1.55): ReturnType<typeof draw> {
+  const drawn = draw(props, context, ratio);
+  // The longest screens need a wider phone.
+  const crowded = Object.values(drawn.texts).some((t) => t.overflow);
+  return crowded && ratio > 1.25 ? layout(props, context, 1.25) : drawn;
+}
+
+function draw(props: Props, { stage, tokens }: SceneContext, ratio: number) {
   const portrait = stage.aspect === "9:16";
   const c = stage.content;
   const texts: Record<string, PlacedText> = {};
@@ -54,8 +61,9 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
   let screen: Rect;
   let chrome: number;
   if (phone) {
-    const w = side ? Math.min(area.w * 0.36, 600) : Math.min(area.w * 0.74, 640);
-    const h = side ? area.h + 160 : w * 2.05;
+    // Beside its headline the phone stands whole above the captions, so the height sets the width.
+    const w = side ? Math.min(area.w * 0.36, area.h / ratio) : Math.min(area.w * 0.74, 640);
+    const h = side ? area.h : w * 2.05;
     body = { x: side ? area.x + area.w * 0.06 : area.x + (area.w - w) / 2, y: area.y, w, h };
     const bezel = w * 0.04;
     screen = { x: body.x + bezel, y: body.y + bezel, w: w - bezel * 2, h: h - bezel * 2 };

@@ -111,7 +111,6 @@ ${failed ? '<p role="alert">Incorrect passphrase. Try again.</p>' : ""}
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
-        "X-Frame-Options": "DENY",
       },
     },
   );
