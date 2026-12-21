@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Cutaway, EditPlan, GRAPHICS } from "@studio/core";
+import { Cutaway, EditPlan, GRAPHICS, LOOKS, NO_CUTOUT_LOOKS } from "@studio/core";
 
 // react-dom is installed without its optional declaration package.
 // https://react.dev/reference/react-dom/server/renderToStaticMarkup
@@ -29,6 +29,7 @@ import {
   framingAtFrame,
   layoutCaption,
   layoutMinimalEmphasis,
+  IMPLEMENTED_REEL_LOOKS,
   MIN_BODY_CAPTION_PX,
   MinimalReel,
   rectsOverlap,
@@ -578,21 +579,25 @@ describe("reel render driver checkpoints", () => {
     });
   });
 
-  it("refuses a valid plan whose look is not drawn yet", async () => {
-    await temporary(async (dir) => {
-      const cutFile = join(dir, "cut.mp4");
-      await writeFile(cutFile, "fake-mp4-bytes");
-      const plan = makeMinimalFixturePlan();
-      const dataPlan = EditPlan.parse({
-        ...plan,
-        look: { ...plan.look, id: "data" },
-        captions: { ...plan.captions, mode: "word_by_word" },
+  for (const id of NO_CUTOUT_LOOKS.filter(
+    (id) => !IMPLEMENTED_REEL_LOOKS.some((look) => look === id),
+  )) {
+    it(`refuses a valid plan whose look ${id} is not drawn yet`, async () => {
+      await temporary(async (dir) => {
+        const cutFile = join(dir, "cut.mp4");
+        await writeFile(cutFile, "fake-mp4-bytes");
+        const plan = makeMinimalFixturePlan();
+        const unsupportedPlan = EditPlan.parse({
+          ...plan,
+          look: { ...plan.look, id },
+          captions: { ...plan.captions, mode: LOOKS[id].captions.mode },
+        });
+        await expect(
+          renderReel({ plan: unsupportedPlan, cutFile, aspect: "9:16", outDir: join(dir, "out") }),
+        ).rejects.toThrow(`reel look "${id}" is not implemented yet`);
       });
-      await expect(
-        renderReel({ plan: dataPlan, cutFile, aspect: "9:16", outDir: join(dir, "out") }),
-      ).rejects.toThrow('reel look "data" is not implemented yet');
     });
-  });
+  }
 
   it("kills a hung reel renderer on timeout and leaves no partial checkpoint", async () => {
     await temporary(async (dir) => {
