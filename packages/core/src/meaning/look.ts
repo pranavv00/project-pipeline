@@ -19,18 +19,16 @@ function select(
   requested: LookId | null,
   available: readonly LookId[],
 ): LookChoice {
+  if (available.length === 0)
+    throw new RangeError("No look can be drawn: the available list is empty");
+  if (requested !== null && !available.includes(requested))
+    throw new RangeError(requested + " cannot be drawn today. Drawable: " + available.join(", "));
   const { beats } = analysis;
   const count = (...kinds: BeatKind[]) =>
     beats.reduce((n, b) => n + b.kinds.filter((k) => kinds.includes(k)).length, 0);
   const has = (...names: string[]) =>
     beats.some((b) => b.concepts.some((c) => names.includes(c.name)));
   const eligible = available.filter((id) => !missingRequirement(analysis, id));
-  if (requested && !eligible.includes(requested))
-    throw new RangeError(
-      requested +
-        " is unavailable or needs " +
-        (missingRequirement(analysis, requested) ?? "renderer support"),
-    );
   const rules: [string, boolean, string][] = [
     ["data", count("number") >= 2, "two number beats"],
     [
@@ -58,14 +56,33 @@ function select(
       (match ? "matched" : "failed") +
       (eligible.some((id) => id === name) ? "" : " but unavailable or ineligible"),
   );
+  if (requested !== null) {
+    const missing = missingRequirement(analysis, requested);
+    return {
+      id: requested,
+      how: "operator",
+      rule: "operator",
+      reason:
+        "Operator chose " +
+        requested +
+        "." +
+        (missing
+          ? " It needs a " +
+            missing +
+            " beat and the speech has none, so the plan builder will refuse it."
+          : "") +
+        " " +
+        trace.join(". "),
+    };
+  }
   const winner = rules.find(([name, match]) => match && eligible.some((id) => id === name));
-  const id = requested ?? eligible.find((id) => id === winner?.[0]) ?? eligible[0];
+  const id = eligible.find((id) => id === winner?.[0]) ?? eligible[0];
   if (!id) throw new RangeError("No available look meets its beat requirements");
   return {
     id,
-    how: requested ? "operator" : "rule",
-    rule: requested ? "operator" : (winner?.[2] ?? "first eligible"),
-    reason: (requested ? "Operator chose " + id + ". " : "") + trace.join(". "),
+    how: "rule",
+    rule: winner?.[2] ?? "first eligible",
+    reason: trace.join(". "),
   };
 }
 

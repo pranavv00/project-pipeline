@@ -1,6 +1,7 @@
 import {
   EditPlan,
   FOOTAGE_SCHEMA_VERSION,
+  LOOKS,
   type BuildEditPlan,
   type PlanDecision,
 } from "../footage";
@@ -8,7 +9,7 @@ import { missingRequirement, requestsLookChange } from "./look";
 import { opening, cutaways, cameraMoves } from "./picture";
 import { scheduleSounds } from "./sound";
 export { analyseSpeech } from "./analysis";
-export { chooseWindow } from "./window";
+export { chooseWindow, type WindowResult } from "./window";
 export { chooseLook, reviseLook } from "./look";
 
 /** Assemble and validate the complete edit once, returning an explicit refusal on inconsistent inputs. */
@@ -17,6 +18,13 @@ export const buildEditPlan: BuildEditPlan = (input) => {
   const { beats, hookCandidates } = analysis;
   const missing = missingRequirement(analysis, look.id);
   if (missing) return { ok: false, reason: look.id + " requires a " + missing + " beat" };
+  const framed = framing.map((f) => f.aspect);
+  const aspects = framed.filter((a) => LOOKS[look.id].aspects.includes(a));
+  if (!aspects.length)
+    return {
+      ok: false,
+      reason: look.id + " has no layout for the framed aspects: " + framed.join(", "),
+    };
   if (
     cut.sourceSha256 !== clip.normalised.sha256 ||
     cut.sourceDurationMs !== clip.normalised.durationMs
@@ -49,6 +57,15 @@ export const buildEditPlan: BuildEditPlan = (input) => {
   )
     return { ok: false, reason: "Beat or caption outside transcript" };
   const decisions: PlanDecision[] = [];
+  const dropped = framed.filter((a) => !aspects.includes(a));
+  if (dropped.length)
+    decisions.push({
+      stage: "look",
+      subject: "aspects",
+      choice: aspects.join(", "),
+      reason: look.id + " is drawn for " + LOOKS[look.id].aspects.join(", ") + " only",
+      rejected: dropped,
+    });
   if (input.revision > 0 && requestsLookChange(input.feedback)) {
     if (look.how === "operator")
       decisions.push({
@@ -115,7 +132,7 @@ export const buildEditPlan: BuildEditPlan = (input) => {
     clipSha256: clip.original.sha256,
     cut,
     transcript,
-    aspects: framing.map((f) => f.aspect),
+    aspects,
     framing,
     beats,
     hook,

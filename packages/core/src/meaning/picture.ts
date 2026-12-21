@@ -50,7 +50,7 @@ export function opening(
   const tension = beats.map((b) => b.emphasis).filter((i): i is number => i !== null);
   const inRange = (i: number) => words[i]!.cutStartMs >= 1500 && words[i]!.cutStartMs <= 3600;
   const index = tension.find(inRange) ?? words.findIndex((_, i) => inRange(i) && i > 0);
-  const firstCutMs = words[index >= 0 ? index : focus]?.cutStartMs || null;
+  const firstCutMs = index >= 0 ? words[index]!.cutStartMs : null;
   const trimmed = cut.removed.some((r) => r.why === "outside_window");
   decisions.push(
     {
@@ -90,7 +90,7 @@ export function opening(
       reason:
         index >= 0
           ? "Spoken onset in the hook interval, preferring emphasis"
-          : "No onset in the interval, use opening emphasis if after frame zero",
+          : "No spoken word starts between 1500 and 3600 ms, so the opening shot holds",
       rejected: ["off-word cut"],
     },
   );

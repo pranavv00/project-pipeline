@@ -22,14 +22,19 @@ function narrow(cut: CutList, start: number, end: number) {
     cutDurationMs: end - start,
   });
 }
-/** Select the best complete stretch within targetMs. Use the returned analysis to retain all original candidates. */
+/** A narrower edit that opens on the best hook and ends on a resolved sentence, or why none fits. */
+export type WindowResult =
+  | { ok: true; cut: CutList; transcript: Transcript; analysis: SpeechAnalysis }
+  | { ok: false; reason: string };
+
+/** Choose the stretch of the cut, at most targetMs long, that opens on the best hook and ends on a resolved sentence. */
 export function chooseWindow(
   cut: CutList,
   transcript: Transcript,
   targetMs: number,
   analysis: SpeechAnalysis = analyseSpeech(transcript),
-) {
-  if (cut.cutDurationMs <= targetMs) return { cut, transcript, analysis };
+): WindowResult {
+  if (cut.cutDurationMs <= targetMs) return { ok: true, cut, transcript, analysis };
   const { beats, hookCandidates } = analysis;
   const { words } = transcript;
   const scores = new Map(hookCandidates.map((c) => [c.sourceStartMs, c.total]));
@@ -85,10 +90,14 @@ export function chooseWindow(
         })),
     });
     return {
+      ok: true,
       cut: selected,
       transcript: rebased,
       analysis: { beats: analyseSpeech(rebased).beats, hookCandidates },
     };
   }
-  throw new RangeError("No complete, resolved sentence fits the target duration");
+  return {
+    ok: false,
+    reason: "No complete, resolved sentence fits in " + String(targetMs) + " ms",
+  };
 }
