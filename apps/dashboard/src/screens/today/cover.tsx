@@ -16,7 +16,7 @@ export function Cover({
 }: {
   card: Pick<
     Card,
-    "id" | "topic" | "thumbnail" | "render" | "source" | "outlier_score" | "velocity" | "score"
+    "topic" | "thumbnail" | "render" | "source" | "outlier_score" | "velocity" | "score"
   >;
   size: "hero" | "row" | "strip";
   /** Rows are too small to watch; only the hero and the day strip play. */
@@ -72,9 +72,7 @@ export function Cover({
       onPointerEnter={canPlay ? start : undefined}
       onPointerLeave={canPlay ? stop : undefined}
     >
-      {c.thumbnail && (
-        <img src={"/media/" + c.thumbnail} alt="" loading="lazy" decoding="async" />
-      )}
+      {c.thumbnail && <img src={"/media/" + c.thumbnail} alt="" loading="lazy" decoding="async" />}
       {canPlay && (
         <>
           <video

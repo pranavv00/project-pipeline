@@ -52,7 +52,15 @@ const POLL_MS = 4000;
  * changes. A refresh keeps client state, so scroll position, focus and a half-typed reject
  * reason survive it. Polling pauses while the tab is hidden and resumes at once when it returns.
  */
-export function LiveProvider({ serverNow, stamp, children }: { serverNow: string; stamp: string; children: ReactNode }) {
+export function LiveProvider({
+  serverNow,
+  stamp,
+  children,
+}: {
+  serverNow: string;
+  stamp: string;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const serverMs = +new Date(serverNow);
   const skew = useRef(0);
@@ -144,7 +152,11 @@ export function UpdatedAgo({ prefix = "Updated" }: { prefix?: string }) {
     <span className="updated" data-tone={tone} aria-live="off">
       {tone !== "neutral" && <Dot tone={tone} />}
       <span suppressHydrationWarning>
-        {!online ? "Offline · last updated " + since(age) : refreshing ? "Updating…" : (prefix ? prefix + " " : "") + since(age)}
+        {!online
+          ? "Offline · last updated " + since(age)
+          : refreshing
+            ? "Updating…"
+            : (prefix ? prefix + " " : "") + since(age)}
       </span>
     </span>
   );
@@ -190,15 +202,28 @@ export function KillSwitch({ paused }: { paused: boolean }) {
         setConfirm(false);
         toast(
           intent === "pause"
-            ? { tone: "danger", title: "Publishing paused", body: "Nothing uploads until you resume." }
-            : { tone: "done", title: "Publishing resumed", body: "Booked posts go out at their slots." },
+            ? {
+                tone: "danger",
+                title: "Publishing paused",
+                body: "Nothing uploads until you resume.",
+              }
+            : {
+                tone: "done",
+                title: "Publishing resumed",
+                body: "Booked posts go out at their slots.",
+              },
         );
       }),
     [toast],
   );
   if (!paused)
     return (
-      <button className="kill" onClick={() => submit("pause")} disabled={pending} aria-busy={pending || undefined}>
+      <button
+        className="kill"
+        onClick={() => submit("pause")}
+        disabled={pending}
+        aria-busy={pending || undefined}
+      >
         <OctagonPause aria-hidden="true" />
         <span>Pause all publishing</span>
       </button>
@@ -245,10 +270,17 @@ export function RailNav({ waiting }: { waiting: number }) {
   const brand = params.get("brand");
   const query = brand ? "?brand=" + encodeURIComponent(brand) : "";
   const link = ({ key, title, icon: Icon }: (typeof SCREENS)[number]) => (
-    <Link key={key} href={"/" + key + query} className="rail-link" aria-current={current === key ? "page" : undefined}>
+    <Link
+      key={key}
+      href={"/" + key + query}
+      className="rail-link"
+      aria-current={current === key ? "page" : undefined}
+    >
       <Icon aria-hidden="true" />
       <span>{title}</span>
-      {key === "today" && waiting > 0 && <CountBadge value={waiting} label={waiting + " need you"} />}
+      {key === "today" && waiting > 0 && (
+        <CountBadge value={waiting} label={waiting + " need you"} />
+      )}
       <Pending />
     </Link>
   );
@@ -262,11 +294,20 @@ export function RailNav({ waiting }: { waiting: number }) {
 }
 
 /** Below 900 px: a top bar with the screen name and mode, and the rail in a drawer. */
-export function MobileBar({ mode, waiting, rail }: { mode: "dry_run" | "live"; waiting: number; rail: ReactNode }) {
+export function MobileBar({
+  mode,
+  waiting,
+  rail,
+}: {
+  mode: "dry_run" | "live";
+  waiting: number;
+  rail: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const key = screenOf(pathname);
-  const title = key === "design" ? "Design system" : (SCREENS.find((s) => s.key === key)?.title ?? "Studio");
+  const title =
+    key === "design" ? "Design system" : (SCREENS.find((s) => s.key === key)?.title ?? "Studio");
   useEffect(() => setOpen(false), [pathname]);
   return (
     <div className="topbar">
@@ -318,7 +359,12 @@ interface Commands {
   list: () => Command[];
   version: number;
 }
-const CommandContext = createContext<Commands>({ open: () => {}, register: () => () => {}, list: () => [], version: 0 });
+const CommandContext = createContext<Commands>({
+  open: () => {},
+  register: () => () => {},
+  list: () => [],
+  version: 0,
+});
 
 /** Add commands to the palette while the calling component is mounted. */
 export function useCommands(key: string, list: Command[]) {
@@ -372,7 +418,14 @@ export function CommandProvider({
         priority: 100 - i,
         perform: () => router.push("/" + s.key),
       })),
-      { id: "go-design", name: "Design system", subtitle: "Tokens and parts", section: "Go to", priority: 1, perform: () => router.push("/design") },
+      {
+        id: "go-design",
+        name: "Design system",
+        subtitle: "Tokens and parts",
+        section: "Go to",
+        priority: 1,
+        perform: () => router.push("/design"),
+      },
       {
         id: "brand-all",
         name: "All brands",
@@ -393,7 +446,8 @@ export function CommandProvider({
         subtitle: paused ? "Asks before anything uploads again" : "Stops every upload at once",
         section: "Publishing",
         keywords: "kill switch stop",
-        perform: () => document.querySelector<HTMLButtonElement>(".rail .kill, .drawer .kill")?.click(),
+        perform: () =>
+          document.querySelector<HTMLButtonElement>(".rail .kill, .drawer .kill")?.click(),
       },
     ];
   }, [brands, paused, pathname, router]);
@@ -414,7 +468,13 @@ export function CommandProvider({
         return;
       }
       const t = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || t.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        t.closest("input, textarea, select, [contenteditable], [role=dialog]")
+      )
+        return;
       if (e.key === "g") {
         g = Date.now();
         return;

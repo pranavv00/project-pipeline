@@ -22,7 +22,14 @@ import { Kbd } from "./parts";
 import type { Command } from "./shell-client";
 
 /** Sections in the order the operator needs them: what needs him, then where to go. */
-const SECTION_ORDER: Record<string, number> = { "Needs you": 50, "Go to": 40, Videos: 30, "Show one brand": 20, Publishing: 10, Help: 0 };
+const SECTION_ORDER: Record<string, number> = {
+  "Needs you": 50,
+  "Go to": 40,
+  Videos: 30,
+  "Show one brand": 20,
+  Publishing: 10,
+  Help: 0,
+};
 
 interface VideoHit {
   id: string;
@@ -33,7 +40,12 @@ interface VideoHit {
 
 function Results({ shortcuts }: { shortcuts: Map<string, string[]> }) {
   const { results } = useMatches();
-  if (!results.length) return <div className="palette-empty">Nothing matches. Try a screen, a brand or part of a video title.</div>;
+  if (!results.length)
+    return (
+      <div className="palette-empty">
+        Nothing matches. Try a screen, a brand or part of a video title.
+      </div>
+    );
   return (
     <div className="palette-list">
       <KBarResults
@@ -118,15 +130,33 @@ function Bridge({ commands, openSignal }: { commands: Command[]; openSignal: num
 }
 
 /** The palette itself. Opens on each new openSignal. */
-export default function Palette({ commands, openSignal }: { commands: Command[]; openSignal: number }) {
-  const shortcuts = useMemo(() => new Map(commands.filter((c) => c.shortcut).map((c) => [c.id, c.shortcut!])), [commands]);
+export default function Palette({
+  commands,
+  openSignal,
+}: {
+  commands: Command[];
+  openSignal: number;
+}) {
+  const shortcuts = useMemo(
+    () => new Map(commands.filter((c) => c.shortcut).map((c) => [c.id, c.shortcut!])),
+    [commands],
+  );
   return (
-    <KBarProvider options={{ animations: { enterMs: 160, exitMs: 100 }, toggleShortcut: "$mod+Shift+F19", disableScrollbarManagement: true }}>
+    <KBarProvider
+      options={{
+        animations: { enterMs: 160, exitMs: 100 },
+        toggleShortcut: "$mod+Shift+F19",
+        disableScrollbarManagement: true,
+      }}
+    >
       <Bridge commands={commands} openSignal={openSignal} />
       <KBarPortal>
         <KBarPositioner className="palette-scrim">
           <KBarAnimator className="palette">
-            <KBarSearch className="palette-input" defaultPlaceholder="Jump to a screen, brand or video, or run an action" />
+            <KBarSearch
+              className="palette-input"
+              defaultPlaceholder="Jump to a screen, brand or video, or run an action"
+            />
             <Results shortcuts={shortcuts} />
             <div className="palette-foot" aria-hidden="true">
               <span>

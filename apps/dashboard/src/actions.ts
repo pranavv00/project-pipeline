@@ -113,7 +113,12 @@ export async function reschedule(input: Reschedule): Promise<RescheduleResult> {
     const id = VideoId.parse(input.videoId);
     const platform = Platform.parse(input.platform);
     const row = (
-      await rt.db.query<{ idempotency_key: string; slot_at: Date; status: string; brand_id: string }>(
+      await rt.db.query<{
+        idempotency_key: string;
+        slot_at: Date;
+        status: string;
+        brand_id: string;
+      }>(
         `SELECT p.idempotency_key,p.slot_at,p.status,v.brand_id FROM publications p JOIN videos v ON v.id=p.video_id
  WHERE p.video_id=$1 AND p.platform=$2 AND p.mode=$3`,
         [id, platform, rt.mode],

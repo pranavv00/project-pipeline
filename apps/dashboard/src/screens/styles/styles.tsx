@@ -77,7 +77,11 @@ export async function StylesScreen({ query }: { query: Query }) {
               </div>
               <div className="style-body">
                 <p className="style-meta">
-                  {spec.format === "short" ? "Short" : spec.format === "long" ? "Long" : label(spec.format)}
+                  {spec.format === "short"
+                    ? "Short"
+                    : spec.format === "long"
+                      ? "Long"
+                      : label(spec.format)}
                   {" · "}
                   {owners.length === all.length && all.length > 1
                     ? "every brand"
@@ -89,7 +93,8 @@ export async function StylesScreen({ query }: { query: Query }) {
                   <span className="figure">
                     {spec.lengthSec.min}–{spec.lengthSec.max}
                   </span>{" "}
-                  seconds, {spec.aspects.map(shapeWords).join(" and ")}, {words(spec.captionStyle)} captions.
+                  seconds, {spec.aspects.map(shapeWords).join(" and ")}, {words(spec.captionStyle)}{" "}
+                  captions.
                 </p>
                 <details className="disclosure">
                   <summary>How it is built</summary>
@@ -120,7 +125,9 @@ export async function StylesScreen({ query }: { query: Query }) {
                 </details>
                 <div className="style-results">
                   {!stats.length ? (
-                    <span className="faint">No live results yet. They appear here after its first real posts are measured.</span>
+                    <span className="faint">
+                      No live results yet. They appear here after its first real posts are measured.
+                    </span>
                   ) : (
                     <ul role="list">
                       {stats.map((p) => (

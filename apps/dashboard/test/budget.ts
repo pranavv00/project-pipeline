@@ -9,12 +9,12 @@ import { gzipSync } from "node:zlib";
 
 /** Budgets in kB of gzip, set from the measured build plus a little headroom. */
 export const BUDGET_KB: Record<string, number> = {
-  today: 190,
-  autopilot: 170,
-  brain: 170,
-  styles: 175,
-  controller: 170,
-  accounts: 170,
+  today: 170,
+  autopilot: 158,
+  brain: 158,
+  styles: 158,
+  controller: 158,
+  accounts: 158,
 };
 
 /** The scripts a page loads up front, and their gzip size in bytes. */

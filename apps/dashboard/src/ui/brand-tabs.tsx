@@ -17,7 +17,12 @@ export function BrandTabs({
   if (brands.length < 2) return null;
   return (
     <nav className="tabs brand-tabs" aria-label="Filter by brand">
-      <Link className="tab" href={path} scroll={false} aria-current={!selected ? "true" : undefined}>
+      <Link
+        className="tab"
+        href={path}
+        scroll={false}
+        aria-current={!selected ? "true" : undefined}
+      >
         All brands
       </Link>
       {brands.map((b) => (

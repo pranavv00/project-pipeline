@@ -41,7 +41,11 @@ export function Shell(props: ShellProps) {
           </Link>
           <span
             className={"rail-mode " + mode}
-            title={mode === "live" ? "PUBLISH_MODE=live: posting to real accounts" : "PUBLISH_MODE=dry_run: fake platforms, nothing posts"}
+            title={
+              mode === "live"
+                ? "PUBLISH_MODE=live: posting to real accounts"
+                : "PUBLISH_MODE=dry_run: fake platforms, nothing posts"
+            }
           >
             {mode === "live" ? "LIVE" : "DRY RUN"}
           </span>

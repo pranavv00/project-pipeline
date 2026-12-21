@@ -7,7 +7,9 @@
     "build": "next build --webpack",
     "start": "node node_modules/next/dist/bin/next start -H 127.0.0.1",
     "typecheck": "tsc --noEmit -p .",
-    "smoke": "node --import tsx test/smoke.ts"
+    "smoke": "node --import tsx test/smoke.ts",
+    "budget": "node --import tsx test/budget.ts",
+    "screens": "node --import tsx test/screens.ts"
   },
   "dependencies": {
     "@remotion/player": "4.0.550",

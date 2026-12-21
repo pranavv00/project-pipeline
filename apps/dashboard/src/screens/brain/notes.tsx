@@ -13,11 +13,28 @@ import { Graph } from "./graph";
  * decisions that read it. A note is resolved against the graph's own list, never a path from the
  * URL.
  */
-export async function Notes({ db, brand, note, q = "", view }: { db: Db; brand?: string; note?: string; q?: string; view?: string }) {
+export async function Notes({
+  db,
+  brand,
+  note,
+  q = "",
+  view,
+}: {
+  db: Db;
+  brand?: string;
+  note?: string;
+  q?: string;
+  view?: string;
+}) {
   const dir = resolve(root, "brain");
-  const [graph, notes] = await Promise.all([brainGraph({ brandSlug: brand, root: dir }), loadBrain(dir)]);
+  const [graph, notes] = await Promise.all([
+    brainGraph({ brandSlug: brand, root: dir }),
+    loadBrain(dir),
+  ]);
   const nodes = graph.nodes.filter((n) =>
-    (n.title + " " + n.id + " " + notes.find((t) => t.id === n.id)?.body).toLowerCase().includes(q.toLowerCase()),
+    (n.title + " " + n.id + " " + notes.find((t) => t.id === n.id)?.body)
+      .toLowerCase()
+      .includes(q.toLowerCase()),
   );
   const current = notes.find((n) => n.id === note && graph.nodes.some((v) => v.id === n.id));
   const uses = current ? await readNoteUses(db, current.path) : [];
@@ -25,7 +42,13 @@ export async function Notes({ db, brand, note, q = "", view }: { db: Db; brand?:
   const list = view !== "graph";
   const keep = (extra: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ brand, q: q || undefined, view: list ? undefined : "graph", ...extra })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({
+      brand,
+      q: q || undefined,
+      view: list ? undefined : "graph",
+      ...extra,
+    }))
+      if (v) p.set(k, v);
     const s = p.toString();
     return "/brain" + (s ? "?" + s : "");
   };
@@ -36,13 +59,30 @@ export async function Notes({ db, brand, note, q = "", view }: { db: Db; brand?:
         <Form action="/brain" className="notes-search" role="search">
           {brand && <input type="hidden" name="brand" value={brand} />}
           {!list && <input type="hidden" name="view" value="graph" />}
-          <input className="input" type="search" placeholder="Search notes" aria-label="Search notes" name="q" defaultValue={q} />
+          <input
+            className="input"
+            type="search"
+            placeholder="Search notes"
+            aria-label="Search notes"
+            name="q"
+            defaultValue={q}
+          />
         </Form>
         <span className="segmented" role="group" aria-label="View">
-          <Link className="segment" aria-pressed={list} href={keep({ view: undefined, note })} scroll={false}>
+          <Link
+            className="segment"
+            aria-pressed={list}
+            href={keep({ view: undefined, note })}
+            scroll={false}
+          >
             List
           </Link>
-          <Link className="segment" aria-pressed={!list} href={keep({ view: "graph", note })} scroll={false}>
+          <Link
+            className="segment"
+            aria-pressed={!list}
+            href={keep({ view: "graph", note })}
+            scroll={false}
+          >
             Graph
           </Link>
         </span>
@@ -53,19 +93,30 @@ export async function Notes({ db, brand, note, q = "", view }: { db: Db; brand?:
       <div className="notes-split">
         <div className="notes-map">
           {nodes.length === 0 ? (
-            <EmptyState title="No note matches">Try a shorter word, or clear the search.</EmptyState>
+            <EmptyState title="No note matches">
+              Try a shorter word, or clear the search.
+            </EmptyState>
           ) : list ? (
             <ul className="notes-list" role="list">
               {nodes.map((n) => (
                 <li key={n.id}>
-                  <Link href={href(n.id) + "#note"} aria-current={current?.id === n.id ? "true" : undefined} scroll={false}>
+                  <Link
+                    href={href(n.id) + "#note"}
+                    aria-current={current?.id === n.id ? "true" : undefined}
+                    scroll={false}
+                  >
                     <span className="faint">{n.folder}</span> {n.title}
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <Graph nodes={nodes} edges={graph.edges} hrefs={Object.fromEntries(nodes.map((n) => [n.id, href(n.id)]))} selected={current?.id} />
+            <Graph
+              nodes={nodes}
+              edges={graph.edges}
+              hrefs={Object.fromEntries(nodes.map((n) => [n.id, href(n.id)]))}
+              selected={current?.id}
+            />
           )}
         </div>
         <article id="note" tabIndex={-1} className="note-reader">
@@ -105,7 +156,9 @@ export async function Notes({ db, brand, note, q = "", view }: { db: Db; brand?:
               </ul>
             </>
           ) : (
-            <EmptyState title="Open a note">Pick one on the left to read its markdown and see which recent decisions used it.</EmptyState>
+            <EmptyState title="Open a note">
+              Pick one on the left to read its markdown and see which recent decisions used it.
+            </EmptyState>
           )}
         </article>
       </div>

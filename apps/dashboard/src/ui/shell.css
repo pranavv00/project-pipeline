@@ -267,6 +267,8 @@
   @media (max-width: 899px) {
     .app {
       grid-template-columns: minmax(0, 1fr);
+      /* The top bar keeps its height; the page takes the rest. */
+      grid-template-rows: auto 1fr;
     }
     .app > .rail {
       display: none;

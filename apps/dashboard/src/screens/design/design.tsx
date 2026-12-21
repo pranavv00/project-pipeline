@@ -1,4 +1,6 @@
 import "./design.css";
+import { ReviewLine } from "../today/card";
+import { Cover } from "../today/cover";
 import "../today/today.css";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -439,87 +441,63 @@ export async function DesignScreen() {
         </div>
       </Section>
 
-      <Section title={<h2>Cards and lanes</h2>} aside="Rest, hover, selected, focus, saving">
-        <div className="card-states">
-          {(
-            [
-              ["Rest", ""],
-              ["Hover", "is-hover"],
-              ["Selected", "selected"],
-              ["Focus", "is-focus"],
-              ["Saving", "syncing"],
-            ] as const
-          ).map(([label, cls]) => (
-            <Labelled key={label} label={label}>
-              <article className={cx("card interactive today-card", cls)}>
-                <div className="card-meta">
-                  <span className="card-brand">Tech in 24</span>
-                  <span className="card-time figure">
-                    {cls === "syncing" ? <span className="spinner" /> : "12 min"}
-                  </span>
-                </div>
-                <h3 className="card-title">India’s rules for app stores explained</h3>
-                <div className="card-hold">
-                  <Status tone="attention">Final sign-off</Status>
-                </div>
-                <div className="scores">
-                  {(
-                    [
-                      ["F", 5],
-                      ["O", 4],
-                      ["P", 5],
-                      ["B", 3],
-                      ["Q", 4],
-                      ["S", 5],
-                    ] as const
-                  ).map(([k, n]) => (
-                    <span key={k} className={cx("score", toneClass(n >= 4 ? "done" : "pending"))}>
-                      <span>{k}</span>
-                      <b>{n}</b>
-                    </span>
-                  ))}
-                </div>
-                <div className="card-actions">
-                  <Button variant="primary" size="sm" icon={Check}>
-                    Approve video
-                  </Button>
-                  <Button variant="quiet-danger" size="sm">
-                    Reject
-                  </Button>
-                </div>
-              </article>
-            </Labelled>
-          ))}
-        </div>
-        <div className="lane-states">
-          {(
-            [
-              ["Empty", undefined],
-              ["Drop allowed", "allowed"],
-              ["Drop over", "over"],
-              ["Drop refused", "refused"],
-            ] as const
-          ).map(([label, drop]) => (
-            <Labelled key={label} label={label}>
-              <section className={cx("lane", toneClass("working"))} data-drop={drop}>
-                <header className="lane-head">
-                  <span className="lane-dot" />
-                  <h2>Being made</h2>
-                  <Count value={0} />
-                </header>
-                <div className="lane-body">
-                  {drop === "over" || drop === "allowed" ? (
-                    <div className="drop-hint">Drop to approve topic</div>
-                  ) : (
-                    <div className="lane-empty">
-                      <b>Nothing in production</b>
-                      <span>Approved topics move here while agents write, render and review.</span>
-                    </div>
-                  )}
-                </div>
-              </section>
-            </Labelled>
-          ))}
+      <Section
+        title={<h2>Decisions and covers</h2>}
+        aside="Today's parts: a cover at 9:16, the review in one line, the decision buttons"
+      >
+        <div className="row" style={{ ["--gap" as string]: "16px", alignItems: "flex-start" }}>
+          <Labelled label="Idea, no video yet">
+            <div style={{ width: 160 }}>
+              <Cover
+                size="hero"
+                card={{
+                  topic: "An idea",
+                  thumbnail: null,
+                  render: null,
+                  source: "youtube_chart",
+                  outlier_score: 6.8,
+                  velocity: 5400,
+                  score: 0.91,
+                }}
+              />
+            </div>
+          </Labelled>
+          <Labelled label="Row, nothing made">
+            <Cover
+              size="row"
+              card={{
+                topic: "x",
+                thumbnail: null,
+                render: null,
+                source: null,
+                outlier_score: null,
+                velocity: null,
+                score: null,
+              }}
+            />
+          </Labelled>
+          <Labelled label="Review in one line">
+            <ReviewLine
+              scores={{
+                facts: { score: 3, reason: "" },
+                originality: { score: 5, reason: "" },
+                policy: { score: 2, reason: "" },
+                brand_fit: { score: 4, reason: "" },
+                quality: { score: 5, reason: "" },
+                sameness: { score: 4, reason: "" },
+              }}
+            />
+          </Labelled>
+          <Labelled label="Decision buttons, large">
+            <div className="card-actions">
+              <Button variant="primary" size="lg" icon={Check}>
+                Approve video
+              </Button>
+              <Button variant="quiet-danger" size="lg">
+                Reject
+              </Button>
+            </div>
+          </Labelled>
         </div>
       </Section>
 

@@ -5,17 +5,18 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
     align-items: start;
+    align-content: start;
   }
   .today.with-panel {
     grid-template-columns: minmax(0, 1fr) var(--panel-width);
   }
   .today-main {
     display: grid;
+    align-content: start;
     gap: var(--space-7);
     min-width: 0;
     max-width: 1080px;
   }
-
 
   /* ---------- Header: the date, the brand, and how many things wait ---------- */
   .today-head {
@@ -514,7 +515,6 @@
     max-width: 160px;
   }
 
-
   /* Production stages: six ticks, the current one lit. */
   .stages {
     display: grid;
@@ -623,7 +623,6 @@
     height: 16px;
     min-width: 16px;
   }
-
 
   /* ---------- Shortcuts sheet ---------- */
   .shortcuts {

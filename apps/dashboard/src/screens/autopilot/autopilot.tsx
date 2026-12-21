@@ -112,10 +112,10 @@ export async function AutopilotScreen({ query }: { query: Query }) {
               <tr>
                 <th>Brand</th>
                 <th>Research today</th>
-                <th className="num">Read</th>
-                <th className="num">New</th>
+                <th className="num wide-only">Read</th>
+                <th className="num wide-only">New</th>
                 <th>Sources</th>
-                <th className="num">Ideas so far</th>
+                <th className="num wide-only">Ideas so far</th>
               </tr>
             </thead>
             <tbody>
@@ -135,12 +135,16 @@ export async function AutopilotScreen({ query }: { query: Query }) {
                     <td>
                       <Status tone={runTone}>{runText}</Status>
                     </td>
-                    <td className="num">{count(sources.reduce((m, s) => m + s.read, 0))}</td>
-                    <td className="num">{count(sources.reduce((m, s) => m + s.fresh, 0))}</td>
+                    <td className="num wide-only">
+                      {count(sources.reduce((m, s) => m + s.read, 0))}
+                    </td>
+                    <td className="num wide-only">
+                      {count(sources.reduce((m, s) => m + s.fresh, 0))}
+                    </td>
                     <td>
                       <Status tone={srcTone}>{srcText}</Status>
                     </td>
-                    <td className="num">{count(ideas.length)}</td>
+                    <td className="num wide-only">{count(ideas.length)}</td>
                   </tr>
                 );
               })}

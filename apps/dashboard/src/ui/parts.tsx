@@ -4,10 +4,21 @@ import { tone as toneClass, type Tone } from "./tone";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 /** Join class names, skipping falsy ones. */
-export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
+export const cx = (...names: (string | false | null | undefined)[]) =>
+  names.filter(Boolean).join(" ");
 
 /** A coloured dot whose colour carries a fixed meaning. Give it a label when it stands alone. */
-export function Dot({ tone, label, pulse, hollow }: { tone: Tone; label?: string; pulse?: boolean; hollow?: boolean }) {
+export function Dot({
+  tone,
+  label,
+  pulse,
+  hollow,
+}: {
+  tone: Tone;
+  label?: string;
+  pulse?: boolean;
+  hollow?: boolean;
+}) {
   return (
     <span
       className={cx("dot", toneClass(tone), pulse && "pulse", hollow && "hollow")}
@@ -19,7 +30,15 @@ export function Dot({ tone, label, pulse, hollow }: { tone: Tone; label?: string
 }
 
 /** The default way to show a state: a dot and a plain word, in the tone's colour. */
-export function Status({ tone, children, title }: { tone: Tone; children: ReactNode; title?: string }) {
+export function Status({
+  tone,
+  children,
+  title,
+}: {
+  tone: Tone;
+  children: ReactNode;
+  title?: string;
+}) {
   return (
     <span className={cx("status", toneClass(tone))} title={title}>
       <Dot tone={tone} />
@@ -29,9 +48,24 @@ export function Status({ tone, children, title }: { tone: Tone; children: ReactN
 }
 
 /** A quiet category label (a brand, a style, a mode). Hairline, no fill unless solid. */
-export function Tag({ children, tone, solid, mono, title }: { children: ReactNode; tone?: Tone; solid?: boolean; mono?: boolean; title?: string }) {
+export function Tag({
+  children,
+  tone,
+  solid,
+  mono,
+  title,
+}: {
+  children: ReactNode;
+  tone?: Tone;
+  solid?: boolean;
+  mono?: boolean;
+  title?: string;
+}) {
   return (
-    <span className={cx("tag", tone && toneClass(tone), solid && "solid", mono && "mono")} title={title}>
+    <span
+      className={cx("tag", tone && toneClass(tone), solid && "solid", mono && "mono")}
+      title={title}
+    >
       {children}
     </span>
   );
@@ -85,12 +119,22 @@ export function Button({
   return (
     <button
       type={type}
-      className={cx("btn", variant !== "default" && "btn-" + variant, size !== "md" && "btn-" + size, iconOnly && "btn-icon", className)}
+      className={cx(
+        "btn",
+        variant !== "default" && "btn-" + variant,
+        size !== "md" && "btn-" + size,
+        iconOnly && "btn-icon",
+        className,
+      )}
       aria-busy={busy || undefined}
       aria-keyshortcuts={shortcut}
       {...rest}
     >
-      {busy ? <span className="spinner" aria-hidden="true" /> : IconPart && <IconPart aria-hidden="true" />}
+      {busy ? (
+        <span className="spinner" aria-hidden="true" />
+      ) : (
+        IconPart && <IconPart aria-hidden="true" />
+      )}
       {iconOnly ? <span className="sr-only">{children}</span> : children}
       {shortcut && !iconOnly && (
         <kbd className="kbd" aria-hidden="true">
@@ -118,7 +162,10 @@ export function TimeChip({
   title?: string;
 }) {
   return (
-    <span className={cx("chip", open && "open", past && "past", tone === "attention" && "hot")} title={title}>
+    <span
+      className={cx("chip", open && "open", past && "past", tone === "attention" && "hot")}
+      title={title}
+    >
       {platform && <Platform platform={platform} label={false} />}
       {time}
       {!open && !past && <Dot tone={tone} />}
@@ -127,7 +174,19 @@ export function TimeChip({
 }
 
 /** A figure with its label. Numbers use the figure face. */
-export function Stat({ label, value, unit, note, tone }: { label: ReactNode; value: ReactNode; unit?: string; note?: ReactNode; tone?: Tone }) {
+export function Stat({
+  label,
+  value,
+  unit,
+  note,
+  tone,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  unit?: string;
+  note?: ReactNode;
+  tone?: Tone;
+}) {
   return (
     <div className="stat">
       <span className="stat-label">
@@ -144,7 +203,17 @@ export function Stat({ label, value, unit, note, tone }: { label: ReactNode; val
 }
 
 /** A labelled bar for quotas and allowances. It warms up as it fills. */
-export function Meter({ label, value, max, tone }: { label: string; value: number; max: number; tone?: Tone }) {
+export function Meter({
+  label,
+  value,
+  max,
+  tone,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  tone?: Tone;
+}) {
   const share = max > 0 ? Math.min(1, value / max) : 0;
   const t = tone ?? (share >= 0.9 ? "danger" : share >= 0.7 ? "pending" : "neutral");
   return (
@@ -155,7 +224,14 @@ export function Meter({ label, value, max, tone }: { label: string; value: numbe
           {value.toLocaleString("en-IN")} / {max.toLocaleString("en-IN")}
         </b>
       </div>
-      <div className="meter-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+      <div
+        className="meter-track"
+        role="meter"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={value}
+      >
         <div className="meter-fill" style={{ width: share * 100 + "%" }} />
       </div>
     </div>
@@ -163,7 +239,17 @@ export function Meter({ label, value, max, tone }: { label: string; value: numbe
 }
 
 /** What a region shows when it is empty: what will appear here, and how. Written, not decorated. */
-export function EmptyState({ icon: IconPart, title, children, action }: { icon?: Icon; title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({
+  icon: IconPart,
+  title,
+  children,
+  action,
+}: {
+  icon?: Icon;
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="empty">
       {IconPart && (
@@ -179,8 +265,18 @@ export function EmptyState({ icon: IconPart, title, children, action }: { icon?:
 }
 
 /** A placeholder block with the size of what it stands for, so nothing shifts when data lands. */
-export function Skeleton({ width = "100%", height = 12, radius }: { width?: number | string; height?: number | string; radius?: number }) {
-  return <span className="skeleton" aria-hidden="true" style={{ width, height, borderRadius: radius }} />;
+export function Skeleton({
+  width = "100%",
+  height = 12,
+  radius,
+}: {
+  width?: number | string;
+  height?: number | string;
+  radius?: number;
+}) {
+  return (
+    <span className="skeleton" aria-hidden="true" style={{ width, height, borderRadius: radius }} />
+  );
 }
 
 /** A keyboard key. */
@@ -189,7 +285,15 @@ export function Kbd({ children }: { children: ReactNode }) {
 }
 
 /** The top of every screen: a title, one sentence of totals, and what is current. */
-export function PageHeader({ title, summary, meta }: { title: ReactNode; summary?: ReactNode; meta?: ReactNode }) {
+export function PageHeader({
+  title,
+  summary,
+  meta,
+}: {
+  title: ReactNode;
+  summary?: ReactNode;
+  meta?: ReactNode;
+}) {
   return (
     <header className="page-head">
       <div>
@@ -202,7 +306,17 @@ export function PageHeader({ title, summary, meta }: { title: ReactNode; summary
 }
 
 /** A titled region under a hairline. Prefer this to a boxed panel. */
-export function Section({ title, aside, children, id }: { title: ReactNode; aside?: ReactNode; children: ReactNode; id?: string }) {
+export function Section({
+  title,
+  aside,
+  children,
+  id,
+}: {
+  title: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+  id?: string;
+}) {
   return (
     <section className="section" id={id}>
       <div className="section-head">
@@ -215,7 +329,17 @@ export function Section({ title, aside, children, id }: { title: ReactNode; asid
 }
 
 /** A page-wide state line: paused publishing, offline, stale. */
-export function Banner({ tone, icon: IconPart, children, action }: { tone: Tone; icon?: Icon; children: ReactNode; action?: ReactNode }) {
+export function Banner({
+  tone,
+  icon: IconPart,
+  children,
+  action,
+}: {
+  tone: Tone;
+  icon?: Icon;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className={cx("banner", toneClass(tone))} role="status">
       {IconPart && <IconPart aria-hidden="true" width={15} height={15} />}

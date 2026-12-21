@@ -20,14 +20,26 @@ async function latestReport(slug: string, mode: PublishMode) {
     .filter((f) => /^\d{4}-W\d{2}\.md$/.test(f))
     .sort()
     .at(-1);
-  return latest ? { week: latest.slice(0, -3), body: await readFile(join(folder, latest), "utf8") } : undefined;
+  return latest
+    ? { week: latest.slice(0, -3), body: await readFile(join(folder, latest), "utf8") }
+    : undefined;
 }
 
 /**
  * What measuring and learning stored for each brand, read in the server's publish mode only.
  * In dry run every heading says so, and nothing here is ever called live performance.
  */
-export async function Learning({ brands, db, mode, now }: { brands: Brand[]; db: Db; mode: PublishMode; now: Date }) {
+export async function Learning({
+  brands,
+  db,
+  mode,
+  now,
+}: {
+  brands: Brand[];
+  db: Db;
+  mode: PublishMode;
+  now: Date;
+}) {
   const live = mode === "live";
   return (
     <>
@@ -35,8 +47,8 @@ export async function Learning({ brands, db, mode, now }: { brands: Brand[]; db:
         <p className="note" role="note">
           <Dot tone="neutral" />
           <span>
-            Dry run: every figure here comes from simulated platforms, not real viewers. Real results
-            appear here once Studio publishes for real.
+            Dry run: every figure here comes from simulated platforms, not real viewers. Real
+            results appear here once Studio publishes for real.
           </span>
         </p>
       )}
@@ -60,7 +72,11 @@ export async function Learning({ brands, db, mode, now }: { brands: Brand[]; db:
           const open = data.experiments.filter((e) => !e.finished_at);
           const done = data.experiments.filter((e) => e.finished_at);
           return (
-            <details className={"learning" + (live ? "" : " simulated")} key={brand.id} open={brands.length === 1}>
+            <details
+              className={"learning" + (live ? "" : " simulated")}
+              key={brand.id}
+              open={brands.length === 1}
+            >
               <summary>
                 <span className="learning-title">{brand.name}</span>
                 <span className="learning-counts">
@@ -75,7 +91,11 @@ export async function Learning({ brands, db, mode, now }: { brands: Brand[]; db:
               <div className="learning-body">
                 <div className="learning-col">
                   <h3>Lessons</h3>
-                  {!data.lessons.length && <p className="faint">None yet. A lesson needs ten measured videos of evidence.</p>}
+                  {!data.lessons.length && (
+                    <p className="faint">
+                      None yet. A lesson needs ten measured videos of evidence.
+                    </p>
+                  )}
                   <ul className="learning-list" role="list">
                     {data.lessons.map((l) => (
                       <li key={l.id}>
@@ -119,7 +139,8 @@ export async function Learning({ brands, db, mode, now }: { brands: Brand[]; db:
                     <p className="faint">No weekly report saved for {brand.name} yet.</p>
                   )}
                   <h3>
-                    Measurements · {data.posts.length} confirmed {data.posts.length === 1 ? "post" : "posts"}
+                    Measurements · {data.posts.length} confirmed{" "}
+                    {data.posts.length === 1 ? "post" : "posts"}
                   </h3>
                   {data.posts.length ? (
                     <details className="disclosure">
@@ -142,17 +163,27 @@ export async function Learning({ brands, db, mode, now }: { brands: Brand[]; db:
                                 <th scope="row">
                                   {p.topic}
                                   <small>
-                                    {platformName(p.platform)} · {stamp(p.published_at, zone)} · {p.style_version ?? "version unknown"}
+                                    {platformName(p.platform)} · {stamp(p.published_at, zone)} ·{" "}
+                                    {p.style_version ?? "version unknown"}
                                   </small>
                                 </th>
                                 {checkpoints.map((c) => {
                                   const r = p.readings[c];
                                   return (
                                     <td key={c} className="num">
-                                      {r ? (r.stats.views != null ? count(r.stats.views) : "—") : <span className="faint">Not yet</span>}
+                                      {r ? (
+                                        r.stats.views != null ? (
+                                          count(r.stats.views)
+                                        ) : (
+                                          "—"
+                                        )
+                                      ) : (
+                                        <span className="faint">Not yet</span>
+                                      )}
                                       {r && (
                                         <small>
-                                          {r.stats.likes ?? "—"} likes · {r.stats.comments ?? "—"} comments
+                                          {r.stats.likes ?? "—"} likes · {r.stats.comments ?? "—"}{" "}
+                                          comments
                                         </small>
                                       )}
                                     </td>
@@ -165,7 +196,9 @@ export async function Learning({ brands, db, mode, now }: { brands: Brand[]; db:
                       </div>
                     </details>
                   ) : (
-                    <p className="faint">No confirmed posts yet. Readings start 24 hours after a post goes public.</p>
+                    <p className="faint">
+                      No confirmed posts yet. Readings start 24 hours after a post goes public.
+                    </p>
                   )}
                 </div>
               </div>
@@ -179,6 +212,8 @@ export async function Learning({ brands, db, mode, now }: { brands: Brand[]; db:
 
 /** "2 lessons · 5 measured posts", leaving out what is zero; undefined when everything is. */
 function summaryWords(parts: [number, string, string][]) {
-  const said = parts.filter(([n]) => n > 0).map(([n, one, many]) => n + " " + (n === 1 ? one : many));
+  const said = parts
+    .filter(([n]) => n > 0)
+    .map(([n, one, many]) => n + " " + (n === 1 ? one : many));
   return said.length ? said.join(" · ") : undefined;
 }

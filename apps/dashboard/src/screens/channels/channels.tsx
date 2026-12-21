@@ -49,7 +49,8 @@ function Connect(props: { brand: string; platform: Platform; again: boolean }) {
   if (!readiness.ready)
     return (
       <p className="cell-note tone-pending tone-text">
-        Needs these settings in the server&apos;s environment: <span className="figure">{readiness.missing.join(", ")}</span>
+        Needs these settings in the server&apos;s environment:{" "}
+        <span className="figure">{readiness.missing.join(", ")}</span>
       </p>
     );
   return (
@@ -117,17 +118,17 @@ export function Channels({
             <th>Connection</th>
             {accounts ? (
               <>
-                <th>Last check</th>
-                {!dry && <th>Sign-in</th>}
-                <th>Use today</th>
+                <th className="wide-only">Last check</th>
+                {!dry && <th className="wide-only">Sign-in</th>}
+                <th className="wide-only">Use today</th>
                 <th className="action-col">
                   <span className="sr-only">Action</span>
                 </th>
               </>
             ) : (
               <>
-                <th>Last post</th>
-                <th className="num">Posted today</th>
+                <th className="wide-only">Last post</th>
+                <th className="num wide-only">Posted today</th>
                 <th>Next slot</th>
               </>
             )}
@@ -142,7 +143,10 @@ export function Channels({
               const conn = connection(c, dry);
               const stale = !check || +now - +check > 6 * 3600_000;
               return (
-                <tr key={b.id + c.platform} className={i === channels.length - 1 ? "group-end" : undefined}>
+                <tr
+                  key={b.id + c.platform}
+                  className={i === channels.length - 1 ? "group-end" : undefined}
+                >
                   <th scope="row" className="channels-brand">
                     {i === 0 && (
                       <>
@@ -169,16 +173,22 @@ export function Channels({
                   </td>
                   {accounts ? (
                     <>
-                      <td>
-                        <span className={stale ? "tone-pending tone-text" : undefined}>{age(check, now)}</span>
+                      <td className="wide-only">
+                        <span className={stale ? "tone-pending tone-text" : undefined}>
+                          {age(check, now)}
+                        </span>
                       </td>
                       {!dry && (
-                        <td>
-                          {a?.token_obtained_at ? "Signed in " + age(a.token_obtained_at, now) : "—"}
-                          {a?.token_expires_at && <small>Expires {stamp(a.token_expires_at, zone)}</small>}
+                        <td className="wide-only">
+                          {a?.token_obtained_at
+                            ? "Signed in " + age(a.token_obtained_at, now)
+                            : "—"}
+                          {a?.token_expires_at && (
+                            <small>Expires {stamp(a.token_expires_at, zone)}</small>
+                          )}
                         </td>
                       )}
-                      <td>
+                      <td className="wide-only">
                         <Quota c={c} />
                       </td>
                       <td className="action-col">
@@ -187,13 +197,19 @@ export function Channels({
                     </>
                   ) : (
                     <>
-                      <td className="figure">{c.last ? age(c.last, now) : "None yet"}</td>
-                      <td className="num">
+                      <td className="figure wide-only">{c.last ? age(c.last, now) : "None yet"}</td>
+                      <td className="num wide-only">
                         {c.total} of {c.slots.length}
                       </td>
                       <td>
                         <span className="figure">{stamp(c.next?.at, zone)}</span>
-                        <small>{c.next ? (c.next.status ? label(c.next.status) : "Open") : "No slot this week"}</small>
+                        <small>
+                          {c.next
+                            ? c.next.status
+                              ? label(c.next.status)
+                              : "Open"
+                            : "No slot this week"}
+                        </small>
                       </td>
                     </>
                   )}
@@ -208,7 +224,15 @@ export function Channels({
 }
 
 /** Pause, connect or reconnect one channel's account. */
-function AccountAction({ brand: b, channel: c, dry }: { brand: Brand; channel: Channel; dry: boolean }) {
+function AccountAction({
+  brand: b,
+  channel: c,
+  dry,
+}: {
+  brand: Brand;
+  channel: Channel;
+  dry: boolean;
+}) {
   const a = c.account;
   if (a?.status === "active")
     return (
@@ -233,7 +257,10 @@ function AccountAction({ brand: b, channel: c, dry }: { brand: Brand; channel: C
 
 /** In dry run: what connecting real accounts will need, said once for the page. */
 export function GoingLive() {
-  const rows = (["youtube", "instagram"] as const).map((p) => ({ p, r: oauthReadiness(p, process.env, "dry_run") }));
+  const rows = (["youtube", "instagram"] as const).map((p) => ({
+    p,
+    r: oauthReadiness(p, process.env, "dry_run"),
+  }));
   return (
     <details className="disclosure">
       <summary>What connecting real accounts will need</summary>

@@ -47,13 +47,14 @@ export async function ControllerScreen({ query }: { query: Query }) {
         summary={
           <>
             <b>
-              <span className="figure">{healthy}</span> of <span className="figure">{channels.length}</span>
+              <span className="figure">{healthy}</span> of{" "}
+              <span className="figure">{channels.length}</span>
             </b>{" "}
             channels healthy.{" "}
             {shell.waiting > 0 ? (
               <Link className="link" href="/today">
-                <span className="figure">{shell.waiting}</span> {shell.waiting === 1 ? "thing waits" : "things wait"} for
-                you on Today
+                <span className="figure">{shell.waiting}</span>{" "}
+                {shell.waiting === 1 ? "thing waits" : "things wait"} for you on Today
               </Link>
             ) : (
               "Nothing waits for you."
@@ -71,7 +72,9 @@ export async function ControllerScreen({ query }: { query: Query }) {
               : "The publisher has not started in this mode."}
           </Status>
           {beatTone !== "done" && beatTone !== "neutral" && (
-            <small>It checks every few minutes while the worker runs. Booked posts wait until it does.</small>
+            <small>
+              It checks every few minutes while the worker runs. Booked posts wait until it does.
+            </small>
           )}
         </li>
         {alerts.map((a) => (

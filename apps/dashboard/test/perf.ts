@@ -13,7 +13,7 @@ import { launch, type Cdp } from "./screens";
 
 const SCREENS = ["today", "autopilot", "brain", "styles", "controller", "accounts"];
 const TITLES: Record<string, RegExp> = {
-  today: /\w+day \d+ \w+/,
+  today: /need you|Nothing needs you/,
   autopilot: /Autopilot/,
   brain: /Brain/,
   styles: /Styles/,

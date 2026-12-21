@@ -21,7 +21,9 @@ export async function BrainScreen({ query }: { query: Query }) {
       <Snapshot at={now.toISOString()} />
       <PageHeader
         title="Brain"
-        summary={<>What measuring taught each brand, and the notes every agent reads before it decides.</>}
+        summary={
+          <>What measuring taught each brand, and the notes every agent reads before it decides.</>
+        }
       />
       <BrandTabs path="/brain" brands={all} selected={selected?.slug} />
       <Section title={<h2>What we learned</h2>}>
