@@ -1461,9 +1461,9 @@ describe("service_flags, openDb surfaces, and transaction-local binding", () => 
       const { db } = two.a;
       await publisherHeartbeat(db, "dry_run", NOW);
       await publisherHeartbeat(db, "dry_run", NOW);
-      await expect(setServicePublishingPaused(db, false, NOW)).rejects.toThrow(
-        /row-level security/,
-      );
+      await expect(
+        db.query("INSERT INTO service_flags (key,value) VALUES ('publishing_paused','false')"),
+      ).rejects.toThrow(/row-level security/);
       await setServicePublishingPaused(two.admin, true, NOW);
       expect(await servicePublishingPaused(two.b.db)).toBe(true);
       await expect(
