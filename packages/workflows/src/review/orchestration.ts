@@ -1,4 +1,4 @@
-import { redact } from "@studio/core";
+import { failure } from "../pipeline/failure";
 import type { ReviewActivities, ReviewInput, ReviewResult } from "./types";
 
 /** One pass through the gate. A send-back ends this run so production can resume. */
@@ -16,11 +16,10 @@ export async function reviewRendered(
     const assessment = await acts.assessVideo(pkg);
     return await acts.recordAndRoute(pkg, assessment);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const failure = String(redact(stage + " failed after retries. " + message)).slice(0, 1500);
+    const { detail, ...diagnostics } = failure(error, stage + " failed after retries.");
     // The pipeline forwards these three activities only. Use the same transactional
     // entry point for failures before and after a package exists.
-    const held = await acts.buildPackage({ ...pending, failure });
+    const held = await acts.buildPackage({ ...pending, failure: detail, ...diagnostics });
     if ("state" in held) return held;
     throw error;
   }

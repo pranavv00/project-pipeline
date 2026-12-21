@@ -46,6 +46,7 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
       weight: 800,
       size: portrait ? 132 : 124,
       minSize: 64,
+      keepWords: true,
       maxLines: portrait ? 6 : 3,
       lineHeight: band ? 1.14 : 1.0,
       letterSpacing: -0.025,

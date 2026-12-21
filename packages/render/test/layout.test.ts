@@ -81,6 +81,28 @@ describe("text fitting", () => {
     for (const line of lines) expect(measure(line, font, 40)).toBeLessThanOrEqual(300);
   });
 
+  it("keeps headline words whole until the minimum readable size", () => {
+    const spec = {
+      text: "We tried TypeScript 6.1's nightly build with its experimental Content",
+      role: "display" as const,
+      weight: 800,
+      size: 132,
+      minSize: 64,
+      maxLines: 6,
+      lineHeight: 1,
+      letterSpacing: -0.025,
+      keepWords: true,
+    };
+    const fitted = fitText(spec, 863, fonts);
+    expect(fitted.lines.join(" ")).toBe(spec.text);
+    expect(fitted.fontSize).toBe(125);
+    expect(fitted.width).toBeLessThanOrEqual(863);
+    const atFloor = fitText({ ...spec, minSize: 132 }, 863, fonts);
+    expect(atFloor.fontSize).toBe(132);
+    expect(atFloor.lines.join(" ")).not.toBe(spec.text);
+    expect(atFloor.lines.join("")).toContain("experimental");
+  });
+
   it("shrinks from the preferred size until the line limit holds, and says when it cannot", () => {
     const spec = {
       text: fill(70, "latin"),

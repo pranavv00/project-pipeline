@@ -1,3 +1,4 @@
+import { failure } from "../pipeline/failure";
 import { join } from "node:path";
 import {
   dataBlock,
@@ -159,9 +160,9 @@ export function createProductionActivities(
       return { ok: true, ...(await work()) };
     } catch (error) {
       if (error instanceof OverBudgetError)
-        return { ok: false, reason: "budget_exceeded", detail: error.message };
+        return { ok: false, reason: "budget_exceeded", ...failure(error) };
       if (error instanceof AgentOutputError || error instanceof NoOfflineScriptError)
-        return { ok: false, reason: "stage_failed", detail: error.message };
+        return { ok: false, reason: "stage_failed", ...failure(error) };
       throw error;
     }
   }
@@ -446,8 +447,9 @@ export function createProductionActivities(
       await event(videoId, { type: "render_completed" }, "complete:" + revision, "producer");
       await progress(videoId, "rendered", "Render and frame check complete");
     },
-    async hold({ videoId, reason, detail }) {
-      await event(videoId, { type: "escalated", reason }, "hold", "producer", detail);
+    async hold({ videoId, reason, detail, stack, service }) {
+      const action = { type: "escalated" as const, reason, stack, service };
+      await event(videoId, action, "hold", "producer", detail);
       await progress(videoId, "needs_human", detail);
     },
   };

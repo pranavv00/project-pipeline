@@ -1,5 +1,8 @@
+import { getVideo } from "@studio/db";
 import { VideoId, redact } from "@studio/core";
 import {
+  checkStorage,
+  failure,
   packagedByFallback,
   reviewDemo,
   runReview,
@@ -22,7 +25,16 @@ function report(r: ReviewResult) {
 export const FALLBACK_NOTE =
   "Package built by the offline fallback from the script: no packager answered for it.";
 
-/** With --verbose, print the errors behind a stop: the agent runs for this video that did not end well. */
+/** Read only the current event so a released video never shows an old stack. */
+export async function stopDiagnostics(rt: Runtime, id: VideoId) {
+  const { rows } = await rt.db.query<{ stack: string | null; service: string | null }>(
+    "SELECT event->>'stack' AS stack, event->>'service' AS service FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
+    [id],
+  );
+  return rows[0];
+}
+
+/** Show the underlying trace and any failed agent attempts. */
 export async function explainFailure(rt: Runtime, videoId: VideoId, out: (text: string) => void) {
   const { rows } = await rt.db.query<{
     role: string;
@@ -34,7 +46,9 @@ export async function explainFailure(rt: Runtime, videoId: VideoId, out: (text: 
      WHERE video_id=$1 AND status <> 'ok' ORDER BY started_at DESC, id DESC LIMIT 5`,
     [videoId],
   );
-  if (!rows.length) out("No failed agent runs recorded for " + videoId + ".");
+  const trace = (await stopDiagnostics(rt, videoId))?.stack;
+  if (trace) out(String(redact(trace)));
+  if (!rows.length && !trace) out("No failed agent runs recorded for " + videoId + ".");
   for (const run of rows.reverse())
     out(
       `  ${run.role} attempt ${run.attempt} ${run.status}: ${String(redact(run.error ?? "no message"))}`,
@@ -49,6 +63,15 @@ export const reviewCommand: Command = {
   async run({ values, rt, out, fail }) {
     const id = VideoId.safeParse(values.video);
     if (!id.success) return fail("review needs --video <id> with a valid video UUID");
+    if ((await getVideo(rt.db, id.data))?.state === "rendered") {
+      try {
+        await checkStorage(rt);
+      } catch (error) {
+        const problem = failure(error);
+        if (values.verbose && problem.stack) out(problem.stack);
+        return fail(problem.detail);
+      }
+    }
     const result = await runReview(rt, id.data);
     out(report(result));
     if (await packagedByFallback(rt.db, id.data)) out(FALLBACK_NOTE);

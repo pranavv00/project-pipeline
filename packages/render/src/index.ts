@@ -17,6 +17,7 @@ export const ENTRY_POINT = join(packageRoot, "src", "remotion", "index.ts");
 export const PUBLIC_DIR = join(packageRoot, "public");
 
 export { COMPOSITION_IDS } from "./ids";
+export * from "./remotion/icons";
 export { loadTokens, TOKEN_NAMES } from "./tokens";
 export { stylePreview, showcaseInput, sampleInput, sampleVoicedLine } from "./samples";
 export { SAFE_AREA, safeRect } from "./layout/safe-area";
