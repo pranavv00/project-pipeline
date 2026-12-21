@@ -94,7 +94,7 @@ async function resetWorld(db: Db): Promise<Manifest | undefined> {
         )
       ).rows[0]?.value;
       if (!previous) return undefined;
-      await removeRows(tx, previous.ids);
+      await removeRows(tx, previous.ids, workspace);
       if (previous.slots) {
         // Keep subsequent operator edits, including changes to other profile fields.
         await tx.query(
@@ -118,6 +118,8 @@ async function resetWorld(db: Db): Promise<Manifest | undefined> {
 export async function demoWorld(host: Runtime, options: WorldOptions = {}) {
   if (host.config.publishMode !== "dry_run")
     throw new Error("demo-world requires PUBLISH_MODE=dry_run");
+  if (host.config.surface === "hosted")
+    throw new Error("demo-world runs only on a desktop install");
   const days = options.days ?? 14;
   if (!Number.isSafeInteger(days) || days < 1)
     throw new Error("Use a positive whole number of days");

@@ -61,10 +61,12 @@ const APPEND_ONLY: Record<string, string | undefined> = {
 };
 
 /**
- * Remove an owned set atomically. New foreign references abort the entire reset.
+ * Remove one workspace's own set atomically. The list comes from a row that workspace can write,
+ * and the owner bypasses row security, so every delete names the workspace too.
+ * New foreign references abort the entire reset.
  * Only the tables' owner may lift a trigger, so `db` must be the owner's transaction.
  */
-export async function removeRows(db: Queryable, ids: Inventory) {
+export async function removeRows(db: Queryable, ids: Inventory, workspace: string) {
   // The three audit tables are append-only. Take exclusive locks before the scoped
   // deletes. No other session can see a disabled trigger, even on rollback.
   // https://www.postgresql.org/docs/current/sql-altertable.html
@@ -73,15 +75,15 @@ export async function removeRows(db: Queryable, ids: Inventory) {
     if (table === "videos") continue;
     const trigger = APPEND_ONLY[table];
     if (trigger) await db.exec(`ALTER TABLE ${table} DISABLE TRIGGER ${trigger}`);
-    const remove = `DELETE FROM ${table} WHERE ${keyOf(table)}=ANY($1::text[])`;
+    const remove = `DELETE FROM ${table} WHERE ${keyOf(table)}=ANY($1::text[]) AND workspace_id=$2`;
     // A cleared video references its own package, so both sides must go in one statement.
     // https://www.postgresql.org/docs/current/queries-with.html
     if (table === "artifacts")
       await db.query(
-        `WITH removed AS (${remove}) DELETE FROM videos WHERE ${keyOf("videos")}=ANY($2::text[])`,
-        [ids.artifacts, ids.videos],
+        `WITH removed AS (${remove}) DELETE FROM videos WHERE ${keyOf("videos")}=ANY($3::text[]) AND workspace_id=$2`,
+        [ids.artifacts, workspace, ids.videos],
       );
-    else await db.query(remove, [ids[table]]);
+    else await db.query(remove, [ids[table], workspace]);
     if (trigger) await db.exec(`ALTER TABLE ${table} ENABLE TRIGGER ${trigger}`);
   }
 }

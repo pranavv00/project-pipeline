@@ -6,6 +6,7 @@ import {
   StyleId,
   StyleSpec,
   type Language,
+  type Surface,
 } from "@studio/core";
 import { isDeepStrictEqual } from "node:util";
 import { runAsOwner, type Db, type Queryable } from "./client";
@@ -551,7 +552,8 @@ export async function seedDemoBrand(
  * The demo brand: a daily tech news channel in English with two styles.
  * Leave existing brand settings and profile edits intact on startup.
  */
-export async function seedDemo(db: Db): Promise<void> {
+export async function seedDemo(db: Db, surface: Surface = "desktop"): Promise<void> {
   if (!(await builtinStylesMatch(db))) await seedBuiltinStyles(db);
-  await seedDemoBrand(db);
+  // A hosted start belongs to no workspace, so there is nobody to give a demo brand to.
+  if (surface === "desktop") await seedDemoBrand(db);
 }

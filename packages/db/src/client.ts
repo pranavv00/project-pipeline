@@ -254,6 +254,15 @@ export async function openEmbedded(
   const appRole = options.appRole ?? false;
   let switched = false;
 
+  // There is one session, and its role is shared. Work takes turns, so nothing else can run
+  // while the owner's role is on. As with PGlite's own lock, never wait on `db` inside a transaction.
+  let last: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = last.then(work);
+    last = turn.catch(() => undefined);
+    return turn;
+  }
+
   async function ensureRole() {
     if (!appRole || switched) return;
     const { isApp, hasRole } = await probeAppRole(lite);
@@ -279,7 +288,7 @@ export async function openEmbedded(
 
   if (appRole) await ensureRole();
 
-  const ownerRunner: OwnerRunner = async (fn) => {
+  const asOwner: OwnerRunner = async (fn) => {
     const wasSwitched = switched;
     if (wasSwitched) {
       await lite.exec("RESET ROLE");
@@ -304,23 +313,26 @@ export async function openEmbedded(
 
   const db: DbWithOwner = {
     driver: "pglite",
-    async query<T>(sql: string, params?: readonly unknown[]) {
-      await ensureRole();
-      return wrap(lite).query<T>(sql, params);
-    },
-    async exec(sql) {
-      await ensureRole();
-      return wrap(lite).exec(sql);
-    },
-    async transaction(fn) {
-      await ensureRole();
-      return lite.transaction((tx) => fn(wrap(tx)));
-    },
+    query: <T>(sql: string, params?: readonly unknown[]) =>
+      inTurn(async () => {
+        await ensureRole();
+        return wrap(lite).query<T>(sql, params);
+      }),
+    exec: (sql) =>
+      inTurn(async () => {
+        await ensureRole();
+        return wrap(lite).exec(sql);
+      }),
+    transaction: (fn) =>
+      inTurn(async () => {
+        await ensureRole();
+        return lite.transaction((tx) => fn(wrap(tx)));
+      }),
     async close() {
       await lite.close();
       await release?.();
     },
-    [OWNER_EXEC]: ownerRunner,
+    [OWNER_EXEC]: (fn) => inTurn(() => asOwner(fn)),
   };
   return db;
 }

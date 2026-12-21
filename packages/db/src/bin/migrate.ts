@@ -7,7 +7,7 @@ const config = loadConfig(process.env);
 const db = await openDb({ databaseUrl: config.databaseUrl, surface: config.surface });
 try {
   const applied = await migrate(db);
-  await seedDemo(db);
+  await seedDemo(db, config.surface);
   log.info("database ready", { driver: db.driver, applied });
 } finally {
   await db.close();

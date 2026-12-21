@@ -21,7 +21,7 @@ async function connect() {
   try {
     await migrate(db, resolve(root, "packages/db/migrations"));
     if (!config.databaseUrl && !(await db.query("SELECT 1 FROM brands LIMIT 1")).rows.length)
-      await seedDemo(db);
+      await seedDemo(db, config.surface);
     return db;
   } catch (e) {
     await db.close();

@@ -143,7 +143,7 @@ export async function createRuntime(
       const saved = await db.query<{ switches: unknown }>(
         "SELECT profile->'collectors' AS switches FROM brands WHERE slug='demo'",
       );
-      await seedDemo(db);
+      await seedDemo(db, config.surface);
       const switches = saved.rows[0]?.switches;
       if (switches)
         await db.query(

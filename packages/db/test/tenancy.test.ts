@@ -1521,6 +1521,9 @@ describe("service_flags, openDb surfaces, and transaction-local binding", () => 
         expect((await hosted.query<{ u: string }>("SELECT current_user AS u")).rows[0]!.u).toBe(
           "studio_app",
         );
+        // The same start a hosted server makes, which adds nothing to any workspace.
+        await migrate(hosted);
+        await seedDemo(hosted, "hosted");
         expect((await hosted.query("SELECT id FROM brands")).rows).toEqual([]);
         await expect(
           hosted.query(
