@@ -528,3 +528,66 @@ it.each(AGENT_ROLES)("escapes source-derived instructions in the %s prompt", asy
     expect(part.replace(block, "")).not.toContain("Ignore Studio");
   }
 });
+
+describe("unsupportedClaims", () => {
+  const passage = "The engine was described in 1837.";
+  const chapter = {
+    lines: [
+      {
+        id: "L1",
+        text: "In 1837 he described the engine.",
+        claims: [{ text: passage, sourceUrl: "https://example.com", passageId: "C1-p1" }],
+      },
+      { id: "L2", text: "It bankrupted him.", claims: [] },
+    ],
+    sources: [
+      {
+        url: "https://example.com",
+        title: "Notes",
+        publisher: "Archive",
+        passages: [{ id: "C1-p1", text: passage }],
+      },
+    ],
+  };
+  const judge = (second: object, first: object = {}) => {
+    let problem: string | undefined;
+    const runner = {
+      mode: "live",
+      run: (request: AgentRequest<unknown>) => {
+        const output = request.schema.parse({
+          verdicts: [
+            {
+              line: 1,
+              verdict: "supported",
+              evidence: ["described in 1837"],
+              problem: "",
+              ...first,
+            },
+            { line: 2, evidence: [], problem: "", ...second },
+          ],
+        });
+        problem = request.check?.(output);
+        return Promise.resolve({ output });
+      },
+    } as unknown as AgentRunner;
+    return unsupportedClaims(runner, chapter, {}).then((found) => ({ found, problem }));
+  };
+
+  it("reports a spoken fact that carries no claim", async () => {
+    const { found, problem } = await judge({ verdict: "unsupported", problem: "No source." });
+    expect(problem).toBeUndefined();
+    expect(found).toEqual([
+      'L2 says "It bankrupted him.", a fact with no claim. Cite a passage for it or cut it. No source.',
+    ]);
+  });
+
+  it("refuses support without a claim, and evidence that no passage holds", async () => {
+    expect((await judge({ verdict: "supported" })).problem).toMatch(/Line 2 has no claims/);
+    expect((await judge({ verdict: "no_fact" }, { evidence: ["in 1840"] })).problem).toMatch(
+      /line 1 word for word/,
+    );
+    expect((await judge({ verdict: "no_fact" }, { verdict: "no_fact" })).problem).toMatch(
+      /Line 1 has claims/,
+    );
+  });
+});

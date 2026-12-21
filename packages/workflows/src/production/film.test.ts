@@ -11,8 +11,9 @@ import {
   type FilmOutline,
   type FrameCheck,
   type ReviewCheck,
+  type VideoId,
 } from "@studio/core";
-import { getLatestArtifact, getVideo, listArtifacts } from "@studio/db";
+import { applyVideoEvent, getLatestArtifact, getVideo, listArtifacts } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import type { AgentRequest, ChapterDraft } from "@studio/agents";
 import { DiskStore } from "@studio/storage";
@@ -161,13 +162,14 @@ async function world(
 }
 
 function verdicts(prompt: string, supported: (text: string) => boolean) {
-  const json = /<data source="claims">\s*(\[.*\])\s*<\/data>/s.exec(prompt)![1]!;
-  const claims = JSON.parse(json) as { claim: number; text: string; passage: string }[];
+  const json = /<data source="lines">\s*(\[.*\])\s*<\/data>/s.exec(prompt)![1]!;
+  const lines = JSON.parse(json) as { line: number; text: string; claims: { passage: string }[] }[];
   return {
-    verdicts: claims.map(({ claim, text, passage }) => ({
-      claim,
-      supported: supported(text),
-      evidence: passage.split("\n")[0]!,
+    verdicts: lines.map(({ line, text, claims }) => ({
+      line,
+      verdict: !supported(text) ? "unsupported" : claims.length ? "supported" : "no_fact",
+      evidence: claims.map(({ passage }) => passage.split("\n")[0]!),
+      problem: "",
     })),
   };
 }
@@ -237,7 +239,7 @@ it("sends an unsupported claim back to its writer, then holds the film", async (
     async ({ calls, render, run }) => {
       expect(await run()).toMatchObject({
         state: "needs_human",
-        detail: expect.stringContaining("does not support") as string,
+        detail: expect.stringContaining("do not support") as string,
       });
       expect(calls.filter((c) => c.startsWith("writer"))).toEqual([
         "writer C1",
@@ -370,6 +372,118 @@ it("rewrites only the chapter a review names, with the review in hand", async ()
     ({ role, prompt }) => {
       if (role === "writer") seen.push(prompt);
       return role === "reviewer" ? scored({ facts: "L303 is vague." }) : undefined;
+    },
+  );
+});
+
+/** The operator lets a held film go on from an earlier stage. */
+async function release(
+  { rt }: World,
+  videoId: VideoId,
+  to: "approved" | "scripted" | "planned",
+  detail?: string,
+) {
+  const opts = { actor: "operator", detail, at: rt.clock.now() };
+  if ((await getVideo(rt.db, videoId))!.state !== "needs_human")
+    await applyVideoEvent(rt.db, videoId, { type: "escalated", reason: "stage_failed" }, opts);
+  await applyVideoEvent(rt.db, videoId, { type: "human_released", to }, opts);
+}
+const written = (calls: string[]) => calls.filter((c) => c.startsWith("writer"));
+
+it("writes only the unfinished chapters of a held film that the operator releases", async () => {
+  let refuse = true;
+  await world(
+    async (w) => {
+      const { videoId, state } = await w.run();
+      expect(state).toBe("needs_human");
+      refuse = false;
+      w.calls.length = 0;
+      await release(w, videoId, "approved");
+      expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+      expect(written(w.calls)).toEqual(["writer C2", "writer C3"]);
+      expect(w.calls).not.toContain("film_outliner");
+    },
+    ({ role, prompt }) =>
+      role === "claim_checker" && refuse
+        ? verdicts(prompt, (text) => !text.includes("1964"))
+        : undefined,
+  );
+});
+
+it("writes a finished film again when the operator sends it back to writing", async () => {
+  await world(async (w) => {
+    const { videoId } = await w.run();
+    w.calls.length = 0;
+    await release(w, videoId, "approved");
+    expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+    expect(written(w.calls)).toEqual(["writer C1", "writer C2", "writer C3"]);
+    expect(w.calls).not.toContain("film_outliner");
+  });
+});
+
+it("replans only the chapter the operator names, and tells the planner why", async () => {
+  const seen: string[] = [];
+  await world(
+    async (w) => {
+      const { videoId } = await w.run();
+      const scenes = async () =>
+        ScenePlan.parse((await getLatestArtifact(w.rt.db, videoId, "scene_plan"))!.content).scenes;
+      const before = await scenes();
+      w.calls.length = 0;
+      seen.length = 0;
+      await release(w, videoId, "scripted", "S303 is dull");
+      expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+      expect(written(w.calls)).toEqual([]);
+      expect(w.calls).not.toContain("film_outliner");
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContain("S303 is dull");
+      expect(await scenes()).toHaveLength(before.length);
+    },
+    ({ role, prompt }) => {
+      if (role === "scene_planner") seen.push(prompt);
+      return undefined;
+    },
+  );
+});
+
+it("shows the frame checker the scene an operator names in a finished plan", async () => {
+  const looks: string[] = [];
+  await world(
+    async (w) => {
+      const { videoId } = await w.run();
+      expect(sceneIds(looks[0]!)).not.toContain("S302");
+      looks.length = 0;
+      await release(w, videoId, "planned", "S302 is cut off");
+      expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+      expect(sceneIds(looks[0]!)).toContain("S302");
+      expect(looks[0]).toContain("S302 is cut off");
+    },
+    ({ role, prompt }) => {
+      if (role === "vision_check") looks.push(prompt);
+      return undefined;
+    },
+  );
+});
+
+it("keeps the asked length for a process that continues the film without it", async () => {
+  let died = false;
+  const prompts: string[] = [];
+  await world(
+    async (w) => {
+      const { rt, render, run } = w;
+      const { videoId, state } = await run();
+      expect(state).toBe("needs_human");
+      died = true;
+      await release(w, videoId, "approved");
+      await runProduction(rt, { brandSlug: "demo", videoId, film: { render } });
+      expect(prompts.at(-1)).toBe(prompts[0]);
+    },
+    ({ role, prompt, scope }) => {
+      if (role !== "film_outliner") return undefined;
+      expect(scope.chapters).toBe(4);
+      prompts.push(prompt);
+      if (!died) throw new Error("The process died");
+      return undefined;
     },
   );
 });

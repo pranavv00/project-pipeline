@@ -25,6 +25,7 @@ export const ARTIFACT_KINDS = [
   "sound_mix",
   "craft_check",
   // Films: one outline, then a script and a plan per chapter (the variant is the chapter id).
+  "film_target",
   "film_outline",
   "chapter_script",
   "chapter_plan",

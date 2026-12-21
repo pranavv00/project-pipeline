@@ -4,6 +4,8 @@ import { YearRange } from "./parts";
 import { numbersIn } from "./facts";
 import { LookPackId } from "./look-pack";
 
+export const MAX_FILM_CHAPTERS = 20;
+
 /** The outliner's answer. Ids, numbers and the closing credits are added by code. */
 export const FilmOutline = z.strictObject({
   title: z.string().trim().min(1).max(100),
@@ -26,7 +28,7 @@ export const FilmOutline = z.strictObject({
       }),
     )
     .min(1)
-    .max(20),
+    .max(MAX_FILM_CHAPTERS),
 });
 export type FilmOutline = z.infer<typeof FilmOutline>;
 

@@ -8,19 +8,26 @@ import type { ChapterDraft } from "./write-chapter";
 const Verdicts = z.strictObject({
   verdicts: z.array(
     z.strictObject({
-      claim: z.int().positive(),
-      supported: z.boolean(),
-      /** The words of the passage that settle it, copied exactly. Empty when nothing does. */
-      evidence: z.string(),
+      line: z.int().positive(),
+      /** `no_fact` is only for a line that states nothing checkable. */
+      verdict: z.enum(["supported", "unsupported", "no_fact"]),
+      /** For a supported line, the deciding words of each claim's passage, in claim order. */
+      evidence: z.array(z.string()),
+      /** For an unsupported line, what is missing or stronger than its passages. */
+      problem: z.string(),
     }),
   ),
 });
 
-const TASK = `Your task: judge whether each passage supports its claim. Use the passage alone, never what you know. Supported means a careful reader would accept the whole claim from the passage, including every name, number, date and cause in it. If any part is missing or stronger than the passage, it is not supported. Copy the deciding words exactly from the passage as evidence. Return one verdict per claim, by number.`;
+const TASK = `Your task: judge every spoken line of a documentary against the passages its claims cite. Use the passages alone, never what you know.
+supported: each claim is borne out by its own passage, and the line says nothing factual beyond its claims. That covers every name, number, date, cause and superlative, in the line and in the claim. Copy the deciding words of each claim's passage exactly into evidence, one entry per claim in order.
+unsupported: a claim or the line is missing from its passages or stronger than them, or the line states a fact and has no claims. Say what is wrong in problem.
+no_fact: the line has no claims and states nothing that could be true or false, such as a turn of phrase or a pointer to what comes next.
+Return one verdict per line, by number. Leave evidence empty and problem blank where they do not apply.`;
 
 const plain = (text: string) => normalizeText(text).replace(/\s+/g, " ").trim();
 
-/** The claims a chapter's own passages do not bear out, as sentences its writer can act on. */
+/** The lines a chapter's own passages do not bear out, as sentences its writer can act on. */
 export async function unsupportedClaims(
   runner: AgentRunner,
   { lines, sources }: Pick<ChapterDraft, "lines" | "sources">,
@@ -29,42 +36,50 @@ export async function unsupportedClaims(
   const passages = new Map(
     sources.flatMap((s) => (s.passages ?? []).map((p) => [p.id, p.text] as const)),
   );
-  const claims = lines.flatMap((line) =>
-    line.claims.map((claim) => ({
-      line: line.id,
-      text: claim.text,
-      passage: passages.get(claim.passageId ?? "") ?? "",
-    })),
-  );
-  if (!claims.length) return [];
+  const spoken = lines.map(({ text, claims }, i) => ({
+    line: i + 1,
+    text,
+    claims: claims.map((c) => ({ text: c.text, passage: passages.get(c.passageId ?? "") ?? "" })),
+  }));
   const { output } = await runner.run({
     role: "claim_checker",
     schema: Verdicts,
     system: systemPrompt(TASK),
-    prompt: dataBlock(
-      "claims",
-      JSON.stringify(claims.map(({ text, passage }, i) => ({ claim: i + 1, text, passage }))),
-    ),
+    prompt: dataBlock("lines", JSON.stringify(spoken)),
     tools: "none",
     scope,
-    fixtureKey: fixtureKeyFor(JSON.stringify(claims)),
+    fixtureKey: fixtureKeyFor(JSON.stringify(spoken)),
     check: ({ verdicts }) => {
-      const seen = new Set(verdicts.map((v) => v.claim));
-      if (seen.size !== claims.length || verdicts.length !== claims.length)
-        return `Return exactly one verdict for each of the ${claims.length} claims.`;
-      for (const { claim, supported, evidence } of verdicts) {
-        const passage = claims[claim - 1]?.passage;
-        if (passage === undefined) return `There is no claim ${claim}.`;
-        if (supported && !(plain(evidence) && plain(passage).includes(plain(evidence))))
-          return `Copy the evidence for claim ${claim} word for word from its passage.`;
+      const seen = new Set(verdicts.map((v) => v.line));
+      if (seen.size !== spoken.length || verdicts.length !== spoken.length)
+        return `Return exactly one verdict for each of the ${spoken.length} lines.`;
+      for (const { line, verdict, evidence } of verdicts) {
+        const claims = spoken[line - 1]?.claims;
+        if (!claims) return `There is no line ${line}.`;
+        if (verdict === "supported" && !claims.length)
+          return `Line ${line} has no claims, so it is no_fact or unsupported.`;
+        if (verdict === "no_fact" && claims.length)
+          return `Line ${line} has claims, so judge them as supported or unsupported.`;
+        if (
+          verdict === "supported" &&
+          (evidence.length !== claims.length ||
+            claims.some(({ passage }, i) => {
+              const words = plain(evidence[i]!);
+              return !words || !plain(passage).includes(words);
+            }))
+        )
+          return `Copy the evidence for each claim of line ${line} word for word from its passage.`;
       }
       return undefined;
     },
   });
   return output.verdicts
-    .filter((v) => !v.supported)
-    .map(({ claim }) => {
-      const { line, text } = claims[claim - 1]!;
-      return `${line} claims "${text}", which its passage does not support. Correct it or cite a passage that does.`;
+    .filter((v) => v.verdict === "unsupported")
+    .map(({ line, problem }) => {
+      const { id, text, claims } = lines[line - 1]!;
+      const why = claims.length
+        ? "which its passages do not support. Correct it or cite a passage that does."
+        : "a fact with no claim. Cite a passage for it or cut it.";
+      return `${id} says "${text}", ${why} ${problem}`.trim();
     });
 }

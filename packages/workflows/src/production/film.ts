@@ -20,6 +20,7 @@ import {
   FrameCheck,
   LookPackId,
   MAX_FALLBACK_SHARE,
+  MAX_FILM_CHAPTERS,
   outlineChapters,
   PARTS,
   RenderedVideo,
@@ -55,13 +56,16 @@ import {
 import { sceneTextMetrics } from "@studio/render/text-metrics";
 import { tokensForStyle } from "@studio/render/tokens";
 import { join } from "node:path";
+import { z } from "zod";
 import type { Runtime } from "../runtime";
 import type { Outcome, Problem, ProductionActivities } from "./types";
 
-export interface FilmOptions {
+const FilmLength = z.strictObject({
   /** Numbered chapters. The outliner decides when absent. */
-  chapters?: number;
-  minutes?: number;
+  chapters: z.int().positive().optional(),
+  minutes: z.int().positive().optional(),
+});
+export interface FilmOptions extends z.infer<typeof FilmLength> {
   render?: typeof renderFilmProduction;
 }
 
@@ -83,8 +87,13 @@ export interface Stage {
     videoId: VideoId,
     key: string,
   ) => Promise<{ content?: unknown; meta: Record<string, unknown> } | undefined>;
-  /** What the review asked for, when this attempt is a rework. */
-  feedback: (videoId: VideoId) => Promise<string>;
+  /**
+   * Why this attempt follows an earlier one: the last review that sent the video back, or
+   * else the operator's release. `attempt` numbers the first attempt that could act on it.
+   */
+  asked: (
+    videoId: VideoId,
+  ) => Promise<{ attempt: number; sentBack: boolean; detail: string } | undefined>;
   /** The agents, told the review's feedback with every request. */
   producer: (feedback: string) => Runtime["agents"];
   progress: (videoId: VideoId, stage: string, activity: string) => Promise<void>;
@@ -138,10 +147,10 @@ export function joinChapters(
   });
 }
 
-/** The chapters whose lines a review names, as "L304" is in C2. */
+/** The chapters whose lines or scenes a review names, as "L304" is in C2. */
 export function chaptersNamed(feedback: string): Set<string> {
   return new Set(
-    Array.from(feedback.matchAll(/\bL(\d+)\d{2}\b/g), ([, n]) => "C" + (Number(n) - 1)),
+    Array.from(feedback.matchAll(/\b[LS](\d+)\d{2}\b/g), ([, n]) => "C" + (Number(n) - 1)),
   );
 }
 
@@ -188,27 +197,78 @@ export function createFilmActivities(
   const linesOf = (script: Script, chapter: Chapter) =>
     script.lines.filter((l) => l.chapterId === chapter.id);
 
+  const feedback = async (videoId: VideoId) => (await stage.asked(videoId))?.detail ?? "";
+
+  /** What earlier attempts made of each chapter that this one keeps. Nothing on a first attempt. */
+  async function kept(
+    videoId: VideoId,
+    kind: "chapter_script" | "chapter_plan",
+    ids: readonly string[],
+    fits: (id: string, meta: Record<string, unknown>) => boolean = () => true,
+  ): Promise<Map<string, unknown>> {
+    const ask = await stage.asked(videoId);
+    if (!ask) return new Map();
+    // Rows of this attempt are left out, so a restart decides the same way again.
+    const { rows } = await db.query<{
+      id: string;
+      content: unknown;
+      meta: Record<string, unknown>;
+      attempt: number;
+    }>(
+      `SELECT DISTINCT ON (variant) variant AS id, content, meta,
+              coalesce(substring(idempotency_key from 'repair-([0-9]+):')::int, 0) AS attempt
+         FROM artifacts WHERE video_id=$1 AND kind=$2 AND idempotency_key NOT LIKE $3
+        ORDER BY variant, version DESC`,
+      [videoId, kind, prefix + "%"],
+    );
+    const named = chaptersNamed(ask.detail);
+    const unwanted = (id: string) => (named.size ? named.has(id) : ask.sentBack);
+    const usable = rows.filter((r) => ids.includes(r.id) && fits(r.id, r.meta));
+    let keep = usable.filter((r) => !unwanted(r.id) || r.attempt >= ask.attempt);
+    // With nothing left to finish, coming back here means making it again.
+    if (keep.length === ids.length)
+      keep = ids.some(unwanted) ? usable.filter((r) => !unwanted(r.id)) : [];
+    return new Map(keep.map((r) => [r.id, r.content]));
+  }
+
+  /** The length the operator asked for, kept with the video for any process that continues it. */
+  async function targetOf(videoId: VideoId) {
+    const { chapters, minutes } = options;
+    if (chapters === undefined && minutes === undefined)
+      return FilmLength.parse((await getLatestArtifact(db, videoId, "film_target"))?.content ?? {});
+    await saveArtifact(db, {
+      videoId,
+      kind: "film_target",
+      createdBy: "operator",
+      content: { chapters, minutes },
+      idempotencyKey: `film-target:${chapters}:${minutes}`,
+    });
+    return { chapters, minutes };
+  }
+
   async function outlineOf(videoId: VideoId): Promise<FilmOutline> {
-    // A rework keeps the film's chapters and changes what they say or show.
+    // Every later attempt keeps the film's chapters and changes what they say or show.
     const row =
       (await saved(videoId, "outline")) ??
-      ((await stage.feedback(videoId))
+      ((await stage.asked(videoId))
         ? await getLatestArtifact(db, videoId, "film_outline")
         : undefined);
     if (row) return FilmOutline.parse(row.content);
+    const target = await targetOf(videoId);
     await progress(videoId, "film_outliner", "Outlining the chapters");
     const { brand, video, style, scope } = await context(videoId);
     const brief = await getLatestArtifact(db, videoId, "brief");
     const { lengthSec, lookPacks } = style.spec;
-    const seconds = options.minutes ? options.minutes * 60 : undefined;
+    const seconds = target.minutes ? target.minutes * 60 : undefined;
     const outline = await outlineFilm(agents, {
       brand,
-      scope: { ...scope, chapters: 1 },
+      // The film may have as many chapters as the outline settles on.
+      scope: { ...scope, chapters: (target.chapters ?? MAX_FILM_CHAPTERS) + 1 },
       topic: video.topic,
       angle: video.angle ?? video.topic,
       brief: brief ? FormatBrief.parse(brief.content) : undefined,
       target: {
-        chapters: options.chapters,
+        chapters: target.chapters,
         seconds: seconds ? { min: seconds * 0.8, max: seconds * 1.15 } : lengthSec,
         lookPacks: lookPacks ?? LookPackId.options,
       },
@@ -263,11 +323,20 @@ export function createFilmActivities(
     const script = await scriptOf(videoId);
     const { ruler } = await outlineOf(videoId);
     const notes = await notesForRole("scene_planner", brand.slug);
-    const planner = stage.producer(await stage.feedback(videoId));
+    const planner = stage.producer(await feedback(videoId));
     const scenes: Scene[] = [];
-    for (const chapter of script.chapters!) {
+    const chapters = script.chapters!;
+    // A plan holds only for the very lines it was drawn from.
+    const said = new Map(chapters.map((c) => [c.id, JSON.stringify(linesOf(script, c))]));
+    const drawnBefore = await kept(
+      videoId,
+      "chapter_plan",
+      chapters.map((c) => c.id),
+      (id, meta) => meta.said === said.get(id),
+    );
+    for (const chapter of chapters) {
       const key = "chapter-plan:" + chapter.id;
-      let content = (await saved(videoId, key))?.content;
+      let content = (await saved(videoId, key))?.content ?? drawnBefore.get(chapter.id);
       if (!content) {
         await progress(videoId, "scene_planner", "Planning " + chapter.title);
         const lines = linesOf(script, chapter);
@@ -298,6 +367,7 @@ export function createFilmActivities(
           variant: chapter.id,
           createdBy: "scene_planner",
           content,
+          meta: { said: said.get(chapter.id) },
         });
         done("Planned " + chapter.title);
       }
@@ -327,6 +397,7 @@ export function createFilmActivities(
     const before = await saved(videoId, "plan:" + (revision - 1));
     const { scenes } = ScenePlan.parse(before?.content);
     const fallback = new Set(before?.meta.fallback as string[] | undefined);
+    const planner = stage.producer(await feedback(videoId));
     for (const { sceneId, issues } of problems) {
       const at = scenes.findIndex((s) => s.id === sceneId);
       const scene = scenes[at];
@@ -347,7 +418,7 @@ export function createFilmActivities(
             id !== scenes[at - 1]?.component &&
             id !== scenes[at + 1]?.component,
         );
-        [next] = await planChapter(agents, {
+        [next] = await planChapter(planner, {
           brand,
           scope,
           script,
@@ -385,18 +456,17 @@ export function createFilmActivities(
         const chapters = outlineChapters(outline);
         const notes = await notesForRole("writer", brand.slug);
         const drafts: ChapterDraft[] = [];
-        const feedback = await stage.feedback(videoId);
-        const writer = stage.producer(feedback);
-        const named = chaptersNamed(feedback);
+        const writer = stage.producer(await feedback(videoId));
+        const writtenBefore = await kept(
+          videoId,
+          "chapter_script",
+          chapters.map((c) => c.id),
+        );
         for (const [index, chapter] of chapters.entries()) {
           const key = "chapter:" + chapter.id;
-          const row =
-            (await saved(videoId, key)) ??
-            (named.size && !named.has(chapter.id)
-              ? await getLatestArtifact(db, videoId, "chapter_script", chapter.id)
-              : undefined);
-          if (row) {
-            drafts.push(ChapterDraft.parse(row.content));
+          const written = (await saved(videoId, key))?.content ?? writtenBefore.get(chapter.id);
+          if (written) {
+            drafts.push(ChapterDraft.parse(written));
             continue;
           }
           const previous =
@@ -531,7 +601,13 @@ export function createFilmActivities(
             const sampled = new Set(
               film.chapters.flatMap((c) => c.scenes[Math.floor(c.scenes.length / 2)]?.id ?? []),
             );
-            const looked = plan.scenes.filter((s) => sampled.has(s.id) || !measured.has(s.id));
+            const wanted = await feedback(videoId);
+            const looked = plan.scenes.filter(
+              (s) =>
+                sampled.has(s.id) ||
+                !measured.has(s.id) ||
+                [s.id, ...s.lineIds].some((id) => wanted.includes(id)),
+            );
             const seen = await look(videoId, revision, aspect, looked, script, {
               scope,
               notes: await notesForRole("vision_check", brand.slug),
@@ -596,7 +672,7 @@ export function createFilmActivities(
             .join(" "),
         });
       }
-      return checkFrames(agents, { ...options, frames, aspect });
+      return checkFrames(stage.producer(await feedback(videoId)), { ...options, frames, aspect });
     });
   }
 }

@@ -85,16 +85,21 @@ export function createProductionActivities(
   const prefix = repair ? `production:repair-${repair.eventId}:` : "production:";
   const reuseScript = repair && repair.from !== "approved";
   const reusePlan = repair?.from === "planned";
-  async function feedback(videoId: VideoId) {
-    if (!repair) return "";
+  async function asked(videoId: VideoId) {
+    if (!repair) return undefined;
     // An operator release may resume a send-back after an intervening hold.
-    const { rows } = await db.query<{ detail: string }>(
-      `SELECT detail FROM video_events WHERE video_id=$1 AND id<=$2
+    const { rows } = await db.query<{ id: number; detail: string | null }>(
+      `SELECT id,detail FROM video_events WHERE video_id=$1 AND id<=$2
        AND event->>'type'='review_sent_back' ORDER BY id DESC LIMIT 1`,
       [videoId, repair.eventId],
     );
-    return rows[0]?.detail ?? repair.detail;
+    return {
+      attempt: Number(rows[0]?.id ?? repair.eventId),
+      sentBack: rows.length > 0,
+      detail: rows[0]?.detail ?? repair.detail,
+    };
   }
+  const feedback = async (videoId: VideoId) => (await asked(videoId))?.detail ?? "";
   function producer(detail: string): Runtime["agents"] {
     return detail
       ? {
@@ -463,7 +468,7 @@ export function createProductionActivities(
       done,
       context,
       saved,
-      feedback,
+      asked,
       producer,
       progress,
       event,
