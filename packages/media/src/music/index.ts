@@ -23,3 +23,7 @@ export class SynthMusic implements MusicProvider {
     await ffmpeg(["-f", "lavfi", "-i", source, "-af", envelope, resolve(output)]);
   }
 }
+
+export { renderScore, duckMusic } from "./engine";
+export { ScoreEngine, masterScore } from "./mix";
+export { scoreStyles } from "./styles";
