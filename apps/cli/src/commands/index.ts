@@ -1,3 +1,4 @@
+import { providersCommand } from "./providers";
 import { collectorsCommand } from "./collectors";
 import { scheduleCommand } from "./schedule";
 import type { Command } from "../command";
@@ -23,6 +24,7 @@ import { simulateCommand } from "./simulate";
 /** Every command, in the order help lists them. Add a command with one import and one entry. */
 export const COMMANDS: readonly Command[] = [
   collectorsCommand,
+  providersCommand,
   researchCommand,
   runDayCommand,
   scheduleCommand,
