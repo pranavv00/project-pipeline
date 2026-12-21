@@ -1,0 +1,4 @@
+# Packaging uses npm ci in this isolated directory. The CLI needs only root dependencies.
+verifyDepsBeforeRun: false
+packages:
+  - "."
