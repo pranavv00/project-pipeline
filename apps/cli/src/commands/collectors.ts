@@ -54,7 +54,7 @@ export const collectorsCommand: Command = {
             "  " +
               b.slug +
               " | " +
-              (b.profile.collectors?.[kind] ? "enabled" : "off") +
+              (kind !== "instagram" && b.profile.collectors?.[kind] ? "opted in" : "off") +
               " | " +
               (service.reason(kind, b) ??
                 (until ? "back off until " + until.toISOString() : "ready")) +

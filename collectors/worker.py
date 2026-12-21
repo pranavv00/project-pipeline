@@ -8,7 +8,6 @@ import re
 import resource
 import sys
 import time
-import traceback
 import threading
 from datetime import timezone
 from itertools import islice
@@ -197,7 +196,7 @@ def video():
               "itag=" + query.get("itag", "-"), "range=" + request.headers.get("Range", query.get("range", "-")))
         host = urlsplit(request.url).hostname or ""
         # A media CDN occasionally refuses a signed URL. That is not a block of the site,
-        # so it counts as an ordinary failure for the breaker, not a 24-hour cooldown.
+        # so the ledger applies a shorter cooldown and stops this batch.
         if response.status_code == 403 and any(host.endswith(d) for d in media_hosts):
             raise Stop("media refused")
         check(response.status_code, response.headers.get("location", ""))
@@ -270,7 +269,7 @@ def describe(exc):
 
 def run():
     if kind == "instagram":
-        return instagram()
+        raise Stop("login or challenge")  # Logged-out reels returned HTTP 401 require_login.
     if kind == "x":
         return asyncio.run(twitter())
     if kind == "scenes":
@@ -289,6 +288,5 @@ with contextlib.redirect_stdout(sys.stderr):
     except Stop as exc:
         result = {"error": str(exc)}
     except Exception as exc:
-        traceback.print_exc()
         result = {"error": describe(exc)}
 print(json.dumps(result))

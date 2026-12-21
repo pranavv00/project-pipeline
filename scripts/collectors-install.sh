@@ -37,3 +37,10 @@ if ! test -x "$browser/chrome-headless-shell-mac-arm64/chrome-headless-shell"; t
   unzip -oq "$zip" -d "$browser"
 fi
 echo "Chromium headless shell 161.0.8219.4 installed"
+# Build the local Vision reader when the macOS developer tools are available.
+mkdir -p "$base/bin"
+if xcrun swiftc -module-cache-path "$base/swift-cache" collectors/frame-signals.swift -o "$base/bin/frame-signals"; then
+  echo "Vision frame reader installed"
+else
+  echo "Vision unavailable. Face and text measurements will be missing."
+fi

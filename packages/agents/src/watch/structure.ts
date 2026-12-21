@@ -1,7 +1,14 @@
 import { words } from "@studio/core";
 import { z } from "zod";
 
-export const Hook = z.enum(["question", "contrast", "preview", "claim", "demonstration", "unknown"]);
+export const Hook = z.enum([
+  "question",
+  "contrast",
+  "preview",
+  "claim",
+  "demonstration",
+  "unknown",
+]);
 export const Beat = z.enum([
   "hook",
   "context",
@@ -12,7 +19,14 @@ export const Beat = z.enum([
   "recap",
   "action",
 ]);
-export const Visual = z.enum(["presenter", "screencast", "montage", "animation", "mixed", "unknown"]);
+export const Visual = z.enum([
+  "presenter",
+  "screencast",
+  "montage",
+  "animation",
+  "mixed",
+  "unknown",
+]);
 export const Captions = z.enum(["highlighted", "subtitles", "labels", "none", "unknown"]);
 export const Action = z.enum(["follow", "comment", "share", "visit", "none", "unknown"]);
 export const Driver = z.enum([
@@ -81,7 +95,7 @@ const linkCue = /\b(link in bio|link below|visit|website|download)\b|लिं�
 const followCue = /\b(follow|subscribe)\b|फॉलो|सब्सक्राइब/iu;
 
 /** Turn frame, speech and cut timing into flags. Frame and speech words stay local. */
-export function measure(m: Measured) {
+function measure(m: Measured) {
   const said = new Set(words(m.transcript).filter((w) => w.length > 2));
   // Text repeated in most frames is a watermark or handle, not a caption or label.
   const counts = new Map<string, number>();
@@ -134,19 +148,22 @@ export function measure(m: Measured) {
 export function structuralReading(m: Measured) {
   const { signals: s, frames } = measure(m);
   const cpm = (m.cuts.length * 60) / m.seconds;
-  const refine = new Set<z.infer<typeof refinable>>(["hookFirstTwoSeconds", "beats", "likelyDriver"]);
+  const refine = new Set<z.infer<typeof refinable>>([
+    "hookFirstTwoSeconds",
+    "beats",
+    "likelyDriver",
+  ]);
 
-  const visual: Structure["visual"] =
-    s.screenShare >= 0.4 && s.faceShare < 0.3
+  const visual: Structure["visual"] = !s.frames
+    ? "unknown"
+    : s.screenShare >= 0.4 && s.faceShare < 0.3
       ? "screencast"
       : s.faceShare >= 0.5 && cpm < 30
         ? "presenter"
         : s.faceShare < 0.3 && cpm >= 20
           ? "montage"
-          : s.frames
-            ? "mixed"
-            : "unknown";
-  if (visual === "mixed") refine.add("visual");
+          : "mixed";
+  if (visual === "mixed" || visual === "unknown") refine.add("visual");
 
   const textFrames = frames.filter((f) => f.text).length;
   const captionFrames = frames.filter((f) => f.caption);
@@ -162,10 +179,13 @@ export function structuralReading(m: Measured) {
       : s.textShare >= 0.2 && textFrames >= 2
         ? "labels"
         : "none";
-  if (captions === "highlighted") refine.add("captions");
+  if (captions === "highlighted" || captions === "unknown") refine.add("captions");
 
   const screenText = frames.map((f) => f.onScreen).join(" ");
-  const ending = frames.filter((f) => f.at >= m.seconds * 0.75).map((f) => f.onScreen).join(" ");
+  const ending = frames
+    .filter((f) => f.at >= m.seconds * 0.75)
+    .map((f) => f.onScreen)
+    .join(" ");
   const c = m.cues;
   const action: Structure["action"] =
     c?.asksToFollow || followCue.test(ending)
@@ -176,7 +196,9 @@ export function structuralReading(m: Measured) {
           ? "share"
           : linkCue.test(screenText)
             ? "visit"
-            : "none";
+            : !c && !frames.length
+              ? "unknown"
+              : "none";
   if (!c) refine.add("action");
 
   const openingScreen = frames.some((f) => f.at < 2 && f.screen);
@@ -193,7 +215,9 @@ export function structuralReading(m: Measured) {
   // Sections split at pauses in speech and at cuts, at least three seconds apart.
   const boundaries = [
     ...m.cuts,
-    ...m.speech.slice(1).flatMap((seg, i) => (seg.start - m.speech[i]!.end >= 0.7 ? [seg.start] : [])),
+    ...m.speech
+      .slice(1)
+      .flatMap((seg, i) => (seg.start - m.speech[i]!.end >= 0.7 ? [seg.start] : [])),
   ]
     .filter((t) => t > 2 && t < m.seconds - 1.5)
     .sort((a, b) => a - b);
@@ -201,14 +225,22 @@ export function structuralReading(m: Measured) {
   const gap = Math.max(3, m.seconds / 8);
   for (const t of boundaries) if (t - sections.at(-1)! >= gap) sections.push(t);
   // The first section after the hook is context and the last is the close.
-  const middle = sections.slice(1, -1).slice(0, 12).map((start, i) => {
-    const end = sections[i + 2] ?? m.seconds;
-    const inside = frames.filter((f) => f.at >= start && f.at < end);
-    return inside.some((f) => f.screen) || visual === "screencast" ? "demo" : "evidence";
-  });
-  const close: Structure["beats"][number] = action === "none" ? "recap" : "action";
+  const middle = sections
+    .slice(1, -1)
+    .slice(0, 12)
+    .map((start, i) => {
+      const end = sections[i + 2] ?? m.seconds;
+      const inside = frames.filter((f) => f.at >= start && f.at < end);
+      return inside.some((f) => f.screen) || visual === "screencast" ? "demo" : "evidence";
+    });
+  const close: Structure["beats"][number] =
+    action === "none" || action === "unknown" ? "recap" : "action";
   const beats: Structure["beats"] =
-    m.seconds < 6 ? ["hook", "reveal"] : ["hook", "context", ...middle, close];
+    !s.frames && !m.speech.length && !m.cuts.length && !c
+      ? ["hook"]
+      : m.seconds < 6
+        ? ["hook", close === "action" ? "action" : "reveal"]
+        : ["hook", "context", ...middle, close];
 
   const likelyDriver: Structure["likelyDriver"] =
     hook === "question"
@@ -217,10 +249,19 @@ export function structuralReading(m: Measured) {
         ? "visible_proof"
         : hook === "preview" || visual === "montage"
           ? "surprise"
-          : "utility";
+          : hook === "unknown"
+            ? "unknown"
+            : "utility";
 
   return {
-    card: structure.parse({ hookFirstTwoSeconds: hook, beats, visual, captions, action, likelyDriver }),
+    card: structure.parse({
+      hookFirstTwoSeconds: hook,
+      beats,
+      visual,
+      captions,
+      action,
+      likelyDriver,
+    }),
     signals: s,
     refine: [...refine],
   };

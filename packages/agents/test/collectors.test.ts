@@ -19,10 +19,10 @@ import { burner, WorkerFailure, workerValue } from "../src/scout/collectors/proc
 const clock = new ManualClock("2026-12-21T05:00:00Z");
 let db: Db, brand: Brand, dir: string;
 const env = { COLLECTORS_ENABLED: "true" };
-const reel: SourceItem = {
-  source: "instagram",
-  sourceItemId: "100",
-  url: "https://www.instagram.com/reel/sample/",
+const post: SourceItem = {
+  source: "rss",
+  sourceItemId: "x:100",
+  url: "https://x.com/sample/status/100",
   title: "New solar panels",
   stats: { views: 112 },
 };
@@ -31,6 +31,7 @@ beforeAll(async () => {
   db = await createTestDb();
   brand = (await getBrandBySlug(db, "demo"))!;
   brand.profile.collectors = { instagram: true, video: true, x: true, linkedin: true };
+  brand.profile.sources.queries = ["solar", "science"];
   brand.profile.sources.instagramAccounts = ["example"];
   brand.profile.sources.instagramHashtags = ["solar"];
 });
@@ -55,15 +56,45 @@ it("rejects arbitrary hosts and strips tracking before dispatch", () => {
   expect(publicVideo("https://www.linkedin.com/feed/update/urn:li:activity:123")).toBeTruthy();
 });
 
+it("runs no collector on a fresh demo seed with an empty environment or either switch alone", async () => {
+  const seeded = (await getBrandBySlug(db, "demo"))!;
+  expect(Object.values(seeded.profile.collectors ?? {}).some(Boolean)).toBe(false);
+  const dispatch = vi.fn(() => Promise.resolve([]));
+  for (const [settings, profile] of [
+    [{}, seeded],
+    [env, seeded],
+    [{}, brand],
+  ] as const) {
+    const service = collectors({ db, clock }, settings, dispatch, dir);
+    expect(service.sources.some((source) => source.isConfigured(profile))).toBe(false);
+    for (const kind of ["video", "instagram", "x", "linkedin"] as const)
+      await expect(service.run(kind, profile, "https://youtu.be/abcdefghijk")).rejects.toThrow(
+        Unconfigured,
+      );
+  }
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it("keeps logged-out Instagram disabled despite both opt-ins after the recorded 401", async () => {
+  const dispatch = vi.fn(() => Promise.resolve([]));
+  const service = collectors({ db, clock }, env, dispatch, dir);
+  expect(service.sources.find((s) => s.kind === "instagram")?.isConfigured(brand)).toBe(false);
+  for (const target of ["nasa", "natgeo", "#solar"])
+    await expect(service.run("instagram", brand, target)).rejects.toThrow(
+      "require login (HTTP 401)",
+    );
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
 it("requires both switches and private external burner files", async () => {
   const dispatch = vi.fn(() => Promise.resolve([]));
   const off = collectors({ db, clock }, {}, dispatch, dir);
   expect(off.sources).toHaveLength(0);
   await expect(off.run("instagram", brand, "example")).rejects.toThrow(Unconfigured);
   const service = collectors({ db, clock }, env, dispatch, dir);
-  expect(
-    service.reason("instagram", { ...brand, profile: { ...brand.profile, collectors: {} } }),
-  ).toBe("disabled for brand");
+  expect(service.reason("video", { ...brand, profile: { ...brand.profile, collectors: {} } })).toBe(
+    "disabled for brand",
+  );
   for (const kind of ["x", "linkedin"] as const)
     await expect(service.run(kind, brand, "example")).rejects.toThrow("BURNER_SESSION");
   expect(dispatch).not.toHaveBeenCalled();
@@ -77,26 +108,28 @@ it("requires both switches and private external burner files", async () => {
   expect(burner(import.meta.filename)).toBeUndefined();
 });
 
-it("deduplicates official shortcodes, retains counts, reserves watches and replays without another analysis", async () => {
+it("deduplicates official posts, retains counts, reserves watches and replays without another analysis", async () => {
   const dispatch = vi.fn(() =>
     Promise.resolve([
-      reel,
+      post,
       {
-        ...reel,
-        sourceItemId: "101",
+        ...post,
+        sourceItemId: "x:101",
         title: "A new language model",
-        url: "https://www.instagram.com/reel/xyz/",
+        url: "https://x.com/example/status/101",
       },
     ]),
   );
-  const service = collectors({ db, clock }, env, dispatch, dir);
+  const session = join(dir, "stub");
+  await writeFile(session, "{}", { mode: 0o600 });
+  const service = collectors({ db, clock }, { ...env, X_BURNER_SESSION: session }, dispatch, dir);
   const official = service.withOfficial([
     {
-      kind: "instagram",
+      kind: "x",
       isConfigured: () => true,
       poll: () =>
         Promise.resolve([
-          { ...reel, sourceItemId: "graph", url: "https://instagram.com/p/sample/?ref=a" },
+          { ...post, sourceItemId: "x:other", url: "https://twitter.com/sample/status/100?ref=a" },
         ]),
     },
   ]);
@@ -106,13 +139,13 @@ it("deduplicates official shortcodes, retains counts, reserves watches and repla
       clock,
       log: createLogger(() => {}),
       embedder: new FakeEmbedder(),
-      sources: [...official, service.sources[0]!],
+      sources: [...official, service.sources.find((s) => s.kind === "x")!],
     },
     brand,
   );
   expect(dispatch.mock.calls).toHaveLength(2);
   expect(report.sources[1]).toMatchObject({ tier: "collector", itemsRead: 1, newItems: 1 });
-  expect(report.ranked.find((c) => c.item.sourceItemId === "101")?.item.stats.views).toBe(112);
+  expect(report.ranked.find((c) => c.item.sourceItemId === "x:101")?.item.stats.views).toBe(112);
   const analyze = vi.fn(
     () =>
       ({
@@ -139,9 +172,20 @@ it("deduplicates official shortcodes, retains counts, reserves watches and repla
     );
   expect(analyze).toHaveBeenCalledTimes(2);
   expect(report.sources.map((s) => s.watched)).toEqual([1, 1]);
-  for (let i = 0; i < 2; i++) await service.run("instagram", brand, "example");
-  await expect(service.run("instagram", brand, "example")).rejects.toThrow(Limited);
-  expect(dispatch).toHaveBeenCalledTimes(4);
+  await expect(service.run("x", brand, "example")).rejects.toThrow(Limited);
+  expect(dispatch).toHaveBeenCalledTimes(2);
+});
+
+it("backs off immediately on the recorded YouTube media refusal", async () => {
+  const dispatch = vi.fn(() => Promise.resolve(workerValue({ error: "media refused" }) as number));
+  const service = collectors({ db, clock }, env, dispatch, dir);
+  for (const id of ["E-LHnS-93Do", "3i9-lTXrmro"])
+    await expect(service.run("video", brand, "https://youtube.com/shorts/" + id)).rejects.toThrow(
+      Limited,
+    );
+  expect(await service.cooldown("video", brand)).toEqual(new Date(+clock.now() + 900000));
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  clock.advance(900000);
 });
 
 it("stops on the first challenge and remembers the block across instances", async () => {

@@ -126,7 +126,12 @@ export function formatResearch(report: ResearchReport): string {
   out.push("Sources");
   if (result.sources.length === 0) out.push("  none polled");
   for (const s of result.sources) {
-    const state = s.status === "ok" ? (s.origin ?? "ok") : (SOURCE_STATUS[s.status] ?? s.status);
+    const state =
+      s.source === "instagram" && s.tier === "collector" && s.status === "not_configured"
+        ? "disabled (logged-out reels require login, HTTP 401)"
+        : s.status === "ok"
+          ? (s.origin ?? "ok")
+          : (SOURCE_STATUS[s.status] ?? s.status);
     out.push(
       `  ${s.source.padEnd(16)} ${s.itemsRead} read (${s.newItems ?? 0} new, ${s.refreshedItems ?? 0} refreshed), ${s.duplicateItems ?? 0} duplicate, ${s.watched ?? 0} watched | ${s.tier ?? "official"} | ${state} | last success ${s.lastSuccessAt ?? "none"}${s.error ? " " + s.error : ""}`,
     );

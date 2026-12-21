@@ -8,7 +8,7 @@ import type { ResearchSource } from "../types";
 import { base, burner, installed, worker, WorkerFailure, type Kind } from "./process";
 export { base, cleanPath, installed, model, root, versions, type Kind } from "./process";
 
-const limits = { video: 6, instagram: 4, x: 2, linkedin: 1 };
+const limits = { video: 6, instagram: 0, x: 2, linkedin: 1 };
 const last = z.object({ at: z.iso.datetime(), result: z.string().max(100) });
 type Env = Record<string, string | undefined>;
 
@@ -94,6 +94,7 @@ export function collectors(ledger: Ledger, env: Env, dispatch = worker, stateDir
     return until && until > ledger.clock.now() ? until : undefined;
   }
   function reason(kind: Kind, brand: Brand) {
+    if (kind === "instagram") return "disabled: logged-out reels require login (HTTP 401)";
     if (!enabled) return "COLLECTORS_ENABLED is off";
     if (brand.paused) return "brand paused";
     if (!brand.profile.collectors?.[kind]) return "disabled for brand";
@@ -145,8 +146,7 @@ export function collectors(ledger: Ledger, env: Env, dispatch = worker, stateDir
           if ((kind === "linkedin" || kind === "x") && !path) throw new Unconfigured();
           // Only scene jobs return cut times, and those never pass through here.
           value = (await dispatch({ kind, target, session: path }, destination)) as
-            | SourceItem[]
-            | number;
+            SourceItem[] | number;
           return { status: 200, body: "" };
         } catch (e) {
           failure =
@@ -155,6 +155,9 @@ export function collectors(ledger: Ledger, env: Env, dispatch = worker, stateDir
               : e instanceof z.ZodError
                 ? "invalid worker output"
                 : "unexpected " + (e instanceof Error ? e.name : "failure");
+          // Public Shorts worked logged out, but the media host intermittently returned
+          // 403. Stop immediately and use the ledger's 15-minute default for this case.
+          if (failure === "media refused") return { status: 429, body: "" };
           if (!/^(HTTP (401|403|429|999)|login or challenge|LoginRequiredException)$/.test(failure))
             throw new WorkerFailure(failure);
           // A challenge must stop this source immediately, even across process restarts.

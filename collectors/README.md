@@ -4,14 +4,17 @@ The lock targets CPython 3.15 on Apple Silicon, macOS 15 or later. Install with
 `pnpm studio collectors install`. It uses the existing FFmpeg, ffprobe and
 Homebrew whisper-cli. The installer places the venv, Chromium headless shell
 and multilingual small model under the ignored `.studio/collectors/` directory.
+The installer also builds the optional on-device Vision helper with Swift.
+Without it the watcher reports zero measured frames and unknown visual and
+caption categories. Speech timing and cuts remain available.
 Use `pnpm studio collectors status` to see the switches, last result and cooldown.
 `python3 -I collectors/speech-smoke.py` checks the local Lekha and Samantha voices.
 
-Set only the desired switches on the brand profile, for example
-`"collectors": {"instagram": true, "video": true}`. Also set
+Both gates default off. Set only the desired switches on the brand profile, for example
+`"collectors": {"video": true}`. Also set
 `COLLECTORS_ENABLED=true` in the calling environment. Smoke tests use the same
 switches and quota as research. `pnpm studio collectors test --brand demo`
-checks NASA on Instagram, a space query on X, Microsoft on LinkedIn and one
+reports the Instagram login wall and checks a space query on X, Microsoft on LinkedIn and one
 short YouTube video. `--url https://www.youtube.com/watch?v=jNQXAC9IVRw`
 selects a single video job. Smoke output contains counts and format only.
 Switch off the master gate after testing. Keep the default fixture sources
@@ -19,7 +22,15 @@ for offline research. Live collection requires `SOURCES_MODE=live` and a fresh
 research day. The CLI runs public video analysis after the research run,
 using the day's live polls. Replays only refresh the displayed counters.
 
-For Instagram set `sources.instagramAccounts` and `sources.instagramHashtags`.
+On 2026-12-21 logged-out YouTube Shorts fetching worked intermittently.
+The media host returned HTTP 403 three times before a ranged request succeeded
+with HTTP 206. A media refusal now stops the batch and pauses video jobs for
+15 minutes. No other public video host was verified.
+
+Instagram account and hashtag collection is disabled even with both switches
+on. On NASA and NatGeo the public HTML returned 200 but the logged-out GraphQL
+request returned 401 with `require_login: true`. There is no Instagram login
+path. The official adapter is separate.
 For X use `sources.xAccountIds` and `sources.queries`. For LinkedIn set
 `sources.linkedinCompanies` to company slugs. X and LinkedIn each need a
 different private file, as described in `.env.example`. Use an entirely
@@ -29,9 +40,9 @@ a publishing session. Never export a full personal browser cookie jar.
 The X worker disables telemetry before importing twscrape. LinkedIn runs
 as a standalone CLI with stealth disabled and a temporary browser context.
 
-Per brand per UTC day the ledger reserves up to four Instagram targets,
+Per brand per UTC day the ledger reserves zero Instagram targets,
 two X targets, one LinkedIn company and six video attempts. These are
-job caps. Instagram, X and video workers separately allow ten HTTP requests
+job caps. X and video workers separately allow ten HTTP requests
 each, spaced by 3–6 seconds. LinkedIn allows up to 45 routed requests
 including page assets, with 3–6 seconds for LinkedIn and 0.4–0.8 seconds for
 the static CDN. Site challenges stop the job and set a 24-hour cooldown.
