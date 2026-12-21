@@ -67,6 +67,7 @@ export async function recordTestReview(
   db: Db,
   videoId: VideoId,
   scores: ReviewScores = PASSING_SCORES,
+  mode: "dry_run" | "live" = "dry_run",
 ): Promise<void> {
   const { artifact } = await saveArtifact(db, {
     videoId,
@@ -83,6 +84,8 @@ export async function recordTestReview(
     verdict: "pass",
     summary: "",
     reviewer: "test",
+    mode,
+    reviewerKind: mode === "live" ? "live" : "fixture",
   });
   await applyVideoEvent(db, videoId, { type: "review_recorded" }, { actor: "test" });
 }
@@ -114,7 +117,14 @@ export async function createVideoAt(
     { actor: "test" },
   );
   for (const next of ACTIVE_STATES.slice(1, ACTIVE_STATES.indexOf(state) + 1)) {
-    if (next === "reviewed") await recordTestReview(db, videoId);
+    // Scheduled fixtures back both live and dry-run metrics and dashboard tests.
+    if (next === "reviewed")
+      await recordTestReview(
+        db,
+        videoId,
+        PASSING_SCORES,
+        state === "scheduled" ? "live" : "dry_run",
+      );
     await applyVideoEvent(db, videoId, STEP_INTO[next as keyof typeof STEP_INTO], {
       actor: "test",
     });

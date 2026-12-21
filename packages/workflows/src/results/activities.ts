@@ -1,3 +1,4 @@
+import { reviewedVariants } from "../../../publisher/src/variants";
 import { HOUR, MINUTE, type AccountId } from "@studio/core";
 import { getAccount, pauseAccount, type Db } from "@studio/db";
 import type { Runtime } from "../runtime";
@@ -84,6 +85,8 @@ export function createVariantActivities(
         )
       )
         return null;
+      const packageId = await reviewedVariants(db, plan.videoId, mode, plan.kind, plan.variants);
+      if (!packageId) return null;
       const params = [
         plan.brandId,
         mode,
@@ -99,17 +102,18 @@ export function createVariantActivities(
         SELECT v.brand_id,p.mode,p.id,$4,$5,$6::jsonb,$7,$8 FROM publications p JOIN videos v ON v.id=p.video_id
         JOIN accounts a ON a.id=p.account_id AND a.mode=p.mode AND a.status='active'
         WHERE v.brand_id=$1 AND p.mode=$2 AND v.id=$3 AND p.platform='youtube'
+          AND p.package_id=$9 AND v.cleared_package_id=p.package_id
           AND p.status='confirmed' AND p.platform_post_id IS NOT NULL AND p.published_at <= $8
         ON CONFLICT DO NOTHING RETURNING id`,
-        [...params, clock.now()],
+        [...params, clock.now(), packageId],
       );
       if (rows.length) return rows[0]!.id;
       // An exact replay resumes its original timer or returns the saved outcome.
       const existing = await db.query<{ id: string }>(
         `SELECT t.id FROM variant_tests t JOIN publications p ON p.id=t.publication_id
-         WHERE t.brand_id=$1 AND t.mode=$2 AND p.video_id=$3 AND t.series=$4
+         WHERE t.brand_id=$1 AND t.mode=$2 AND p.video_id=$3 AND t.series=$4 AND p.package_id=$8
            AND t.kind=$5 AND t.variants=$6::jsonb AND t.minutes=$7`,
-        params,
+        [...params, packageId],
       );
       return existing.rows[0]?.id ?? null;
     },

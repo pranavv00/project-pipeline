@@ -53,3 +53,13 @@ it("enforces simulated_lessons_private independently of the 10-video evidence tr
     ),
   ).rejects.toThrow(/simulated_lessons_private/);
 });
+
+it("refuses both rewriting and deleting review evidence", async () => {
+  const id = await createVideoAt(db, "reviewed");
+  await expect(
+    db.query("UPDATE reviews SET verdict='pass' WHERE video_id=$1", [id]),
+  ).rejects.toThrow(/append-only/);
+  await expect(db.query("DELETE FROM reviews WHERE video_id=$1", [id])).rejects.toThrow(
+    /append-only/,
+  );
+});

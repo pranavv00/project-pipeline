@@ -3,16 +3,9 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createOfflineRunner, notesForRole } from "@studio/agents";
-import {
-  DAY,
-  HOUR,
-  ManualClock,
-  ReviewAnswer,
-  Script,
-  type VideoId,
-} from "@studio/core";
+import { DAY, HOUR, ManualClock, ReviewAnswer, Script, type VideoId } from "@studio/core";
 import {
   DEMO_BRAND_ID,
   acceptLesson,
@@ -20,6 +13,8 @@ import {
   createVideo,
   ensureAccount,
   getBrand,
+  getVideo,
+  readBoard,
   getLatestArtifact,
   listPublications,
   listReviews,
@@ -31,6 +26,9 @@ import {
 import { createTestDb, createVideoAt, PASSING_SCORES } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import recording from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978.json";
+import { approveCommand } from "../../../apps/cli/src/commands/approve";
+import { decide } from "../../../apps/dashboard/src/actions";
+import { approved } from "../../publisher/src/contracts";
 import { arrival, fixture } from "../../publisher/src/simulation";
 import {
   createRuntime,
@@ -43,6 +41,8 @@ import {
 } from "../src/index";
 import { syncLearningNotes } from "../src/learning/brain";
 import { demoOptions, demoRender } from "../src/review/demo";
+
+vi.mock("../../../apps/dashboard/src/runtime", () => ({ runtime: () => ({ db, clock }) }));
 
 let db: Db;
 let dir: string;
@@ -154,10 +154,7 @@ it("actually runs the reviewer and redacts token-shaped prose across all review 
   expect(hits.rows).toEqual([]);
 });
 
-// BUG: decideVideo and applyVideoEvent only block hold_reason='reviewer_unsure', not a stored review
-// whose verdict is 'needs_human'. If a video with a needs_human review is escalated with another
-// hold reason (e.g. sensitive_topic), operator approval writes a passing review over the unsure verdict.
-it.fails("refuses operator approval over a needs_human review even when hold_reason is not reviewer_unsure", async () => {
+it("refuses operator approval over a needs_human review even when hold_reason is not reviewer_unsure", async () => {
   const videoId = await rendered();
   const opts = { actor: "test", at: clock.now() };
   const pkg = await saveArtifact(db, {
@@ -170,7 +167,16 @@ it.fails("refuses operator approval over a needs_human review even when hold_rea
       caption: "Cap",
       thumbnailKey: "cover.png",
       styleVersion: "news-v1",
-      renders: { youtube: { aspect: "9:16", id: (await getLatestArtifact(db, videoId, "render", "9:16"))!.id }, instagram: { aspect: "9:16", id: (await getLatestArtifact(db, videoId, "render", "9:16"))!.id } },
+      renders: {
+        youtube: {
+          aspect: "9:16",
+          id: (await getLatestArtifact(db, videoId, "render", "9:16"))!.id,
+        },
+        instagram: {
+          aspect: "9:16",
+          id: (await getLatestArtifact(db, videoId, "render", "9:16"))!.id,
+        },
+      },
     },
     createdBy: "test",
   });
@@ -189,6 +195,24 @@ it.fails("refuses operator approval over a needs_human review even when hold_rea
   await applyVideoEvent(db, videoId, { type: "escalated", reason: "sensitive_topic" }, opts);
   expect((await operatorActions(db, videoId)).approve).toBeNull();
   await expect(decideVideo(db, videoId, { type: "approve" }, clock.now())).rejects.toThrow();
+  await expect(
+    approveCommand.run({ rt, args: [videoId], values: {}, out: vi.fn(), fail: () => 1 }),
+  ).rejects.toThrow(/Release unavailable/);
+  const card = (await readBoard(db, "dry_run", clock.now())).find((c) => c.id === videoId)!;
+  for (const target of ["approve", "reviewed"]) {
+    const decision = await decide({
+      id: videoId,
+      target,
+      revision: card.revision,
+      packageId: pkg.artifact.id,
+    });
+    expect(decision.ok).toBe(false);
+    expect(!decision.ok && decision.message).toMatch(/Release unavailable/);
+  }
+  await expect(
+    applyVideoEvent(db, videoId, { type: "human_released", to: "reviewed" }, opts),
+  ).rejects.toThrow(/passing independent review/);
+  expect(await listReviews(db, videoId)).toHaveLength(1);
 });
 
 // BUG: publisher checkFile() verifies media_digest only for the MP4 video, not for thumbnailKey.
@@ -273,4 +297,92 @@ it.fails("redacts token-shaped strings in video topics before writing brain note
   } finally {
     await rm(brainDir, { recursive: true, force: true });
   }
+});
+
+it("checks a high-scoring non-pass in approved itself", async () => {
+  const id = await arrival(db, clock, size);
+  expect(await approved(db, id)).toBeDefined();
+  const [pass] = await listReviews(db, id);
+  await saveReview(db, {
+    ...pass!,
+    attempt: 2,
+    reviewer: "fixture",
+    sendBackTo: undefined,
+    verdict: "needs_human",
+  });
+  expect(await approved(db, id)).toBeUndefined();
+});
+
+async function expectLiveRefusal(id: VideoId) {
+  const [pass] = await listReviews(db, id);
+  expect(await approved(db, id, "live")).toBeUndefined();
+  await expect(
+    applyVideoEvent(db, id, { type: "slot_assigned" }, { actor: "scheduler", mode: "live" }),
+  ).rejects.toThrow(/review/);
+  const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "live");
+  await expect(
+    db.query(
+      `INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,mode,package_id)
+     VALUES ($1,$2,'youtube',$3,$4,'live',$5)`,
+      [id, account.id, id + ":youtube", clock.now(), pass!.packageArtifactId],
+    ),
+  ).rejects.toThrow(/independent live review/);
+}
+
+it.each([
+  ["dry_run", "fixture"],
+  ["dry_run", "live"],
+  ["live", "fixture"],
+] as const)(
+  "refuses %s / %s independently in publisher, writer and SQL",
+  async (mode, reviewerKind) => {
+    const id = await arrival(db, clock, size);
+    const [pass] = await listReviews(db, id);
+    await saveReview(db, {
+      ...pass!,
+      attempt: 2,
+      reviewer: "model",
+      sendBackTo: undefined,
+      mode,
+      reviewerKind,
+    });
+    expect(await approved(db, id, "dry_run")).toBeDefined();
+    await expectLiveRefusal(id);
+  },
+);
+
+it("holds a dry-run pass on switching to live and routes release back through review", async () => {
+  const id = await rendered();
+  await runReview(rt, id, reviewOpts);
+  expect(await listReviews(db, id)).toMatchObject([
+    { mode: "dry_run", reviewerKind: "fixture", verdict: "pass" },
+  ]);
+  vi.stubEnv("PUBLISH_MODE", "live");
+  vi.stubEnv("VAULT_KEY", Buffer.alloc(32, 1).toString("base64"));
+  try {
+    const live = await createRuntime({ PUBLISH_MODE: "live" }, { db, clock, store: rt.store });
+    expect((await runPublishing(live, id, wake)).state).toBe("needs_human");
+    expect((await getVideo(db, id))?.stateDetail).toContain("passing live review");
+    expect(await listPublications(db, id)).toEqual([]);
+    expect((await operatorActions(db, id)).targets).not.toContain("reviewed");
+    const release = await decideVideo(db, id, { type: "release", to: "packaged" }, clock.now());
+    expect(release.position.state).toBe("packaged");
+    expect(await runReview(live, id, reviewOpts)).toMatchObject({ hold: "reviewer_unavailable" });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("does not let a live operator signature promote an offline assessment", async () => {
+  const id = await arrival(db, clock, size);
+  const [pass] = await listReviews(db, id);
+  await saveReview(db, {
+    ...pass!,
+    attempt: 2,
+    reviewer: "operator",
+    reviewerKind: "operator",
+    sendBackTo: undefined,
+    mode: "live",
+  });
+  await expectLiveRefusal(id);
 });

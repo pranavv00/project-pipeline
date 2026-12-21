@@ -176,10 +176,7 @@ it("reconciles a publication stuck in publishing after upload crash without re-u
   expect((await getVideo(db, id))?.state).toBe("scheduled");
 });
 
-// BUG: publications.media_digest only has REFERENCES media_owners(digest), with no DB trigger
-// verifying that media_owners.brand_id matches the video's brand_id. A direct SQL insert or update
-// can attach brand B's media_digest to brand A's publication.
-it.fails("rejects attaching another brand's media_digest to a publication at the database level", async () => {
+it("rejects attaching another brand's media_digest to a publication at the database level", async () => {
   const other = (
     await db.query<{ id: BrandId }>(
       `INSERT INTO brands(slug,name,language,profile)
@@ -198,4 +195,7 @@ it.fails("rejects attaching another brand's media_digest to a publication at the
       [id, own.id, id + ":youtube", new Date(start + HOUR)],
     ),
   ).rejects.toThrow(/brand|owner|media/i);
+  await rt.publisher.schedule(id);
+  await expect(db.query("UPDATE publications SET media_digest='digest-of-other' WHERE video_id=$1", [id]))
+    .rejects.toThrow(/media owner/);
 });

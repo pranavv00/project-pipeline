@@ -6,6 +6,7 @@ import { DAY, HOUR, ManualClock, type PublishMode } from "@studio/core";
 import { brandResults, DEMO_BRAND_ID, ensureAccount, setResultSlots, type Db } from "@studio/db";
 import { createTestDb, createVideoAt } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
+import { reviewedVideo } from "../../../publisher/test/reviewed";
 import { arrival } from "../../../publisher/src/simulation";
 import { createRuntime } from "../runtime";
 import { createVariantActivities } from "./activities";
@@ -147,7 +148,7 @@ it("alternates two equal windows, excludes other tests and records paired eviden
       await Promise.resolve();
     };
     for (let i = 1; i <= 10; i++) {
-      const videoId = await arrival(db, clock, 4, i);
+      const videoId = await reviewedVideo(db, clock, 4, "dry_run");
       await rt.publisher.schedule(videoId);
       await db.query(
         "UPDATE publications SET status='confirmed',platform_post_id=$2,published_at=$3 WHERE video_id=$1 AND platform='youtube'",
@@ -156,17 +157,17 @@ it("alternates two equal windows, excludes other tests and records paired eviden
       const plan: VariantPlan = {
         ...scope,
         videoId,
-        series: "question vs summary",
+        series: "news vs updates",
         platform: "youtube",
-        kind: "title",
-        variants: ["Question?", "Summary"],
+        kind: "cover",
+        variants: ["cover.jpg", "a.jpg"],
         minutes: 60,
         operatorApproved: true,
       };
       fake.rates.push(10, i === 10 ? 30 : 20);
       const id = await acts.register(plan);
       expect(id).toBeTruthy();
-      expect(await acts.register({ ...plan, kind: "cover" })).toBeNull();
+      expect(await acts.register({ ...plan, series: "another pair" })).toBeNull();
       expect(await acts.advance(id!)).toEqual({ status: "waiting", due: +clock.now() + HOUR });
       const outcome = await runVariantTest(acts, plan, wait);
       expect(outcome).toMatchObject({
@@ -179,14 +180,14 @@ it("alternates two equal windows, excludes other tests and records paired eviden
         expect(
           await runVariantTest(
             acts,
-            { ...plan, kind: "cover", variants: ["a.jpg", "b.jpg"] },
+            { ...plan, series: "updates vs highlights", variants: ["a.jpg", "b.jpg"] },
             wait,
           ),
         ).toMatchObject({ result: { n: 1, winner: null } });
       }
     }
-    expect((await brandResults(db, scope, clock.now())).posts[0]?.title).toBe("Summary");
-    expect(fake.changes.slice(0, 2).map((c) => c.value)).toEqual(["Question?", "Summary"]);
+    expect((await brandResults(db, scope, clock.now())).posts[0]?.title).toBe("Tech 0");
+    expect(fake.changes.slice(0, 2).map((c) => c.value)).toEqual(["cover.jpg", "a.jpg"]);
     expect(fake.changes.slice(-2).map((c) => c.value)).toEqual(["a.jpg", "b.jpg"]);
     expect(
       (
@@ -194,10 +195,7 @@ it("alternates two equal windows, excludes other tests and records paired eviden
           "SELECT kind,sum(units) AS units FROM quota_ledger GROUP BY kind ORDER BY kind",
         )
       ).rows,
-    ).toEqual([
-      { kind: "thumbnails.set", units: 100 },
-      { kind: "videos.update", units: 1000 },
-    ]);
+    ).toEqual([{ kind: "thumbnails.set", units: 1100 }]);
   } finally {
     await close();
   }
@@ -207,7 +205,7 @@ it("rejects Instagram and discards a late boundary without switching to B", asyn
   const { db, clock, rt, close } = await setup();
   try {
     const acts = createVariantActivities(rt);
-    const videoId = await arrival(db, clock, 4);
+    const videoId = await reviewedVideo(db, clock, 4, "dry_run");
     await rt.publisher.schedule(videoId);
     await db.query(
       "UPDATE publications SET status='confirmed',platform_post_id='post',published_at=$2 WHERE video_id=$1",
@@ -216,19 +214,34 @@ it("rejects Instagram and discards a late boundary without switching to B", asyn
     const plan: VariantPlan = {
       ...scope,
       videoId,
-      series: "title",
+      series: "cover",
       platform: "youtube",
-      kind: "title",
-      variants: ["A", "B"],
+      kind: "cover",
+      variants: ["a.jpg", "b.jpg"],
       minutes: 60,
       operatorApproved: true,
     };
+    expect(
+      await acts.register({ ...plan, kind: "title", variants: ["Tech 0", "Outside"] }),
+    ).toBeNull();
+    expect(
+      await acts.register({ ...plan, kind: "title", variants: ["Tech 0", "Tech 1"] }),
+    ).toBeNull();
+    expect(await acts.register({ ...plan, variants: ["a.jpg", "outside.jpg"] })).toBeNull();
     // @ts-expect-error The activity also validates JSON coming across the workflow boundary.
     expect(await acts.register({ ...plan, platform: "instagram" })).toBeNull();
     const test = await acts.register(plan);
     await acts.advance(test!);
     clock.advance(2 * HOUR);
     expect(await acts.advance(test!)).toEqual({ status: "stopped", reason: "missed window" });
+    expect(rt.publisher.fake!.youtube.changes).toHaveLength(1);
+    const changed = await acts.register({ ...plan, series: "tampered" });
+    expect(changed).toBeTruthy();
+    await db.query("UPDATE variant_tests SET variants=$2::jsonb WHERE id=$1", [
+      changed,
+      JSON.stringify(["a.jpg", "outside.jpg"]),
+    ]);
+    expect(await acts.advance(changed!)).toEqual({ status: "stopped", reason: "review" });
     expect(rt.publisher.fake!.youtube.changes).toHaveLength(1);
   } finally {
     await close();

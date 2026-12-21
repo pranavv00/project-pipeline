@@ -18,6 +18,7 @@ import {
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
+import { reviewedVideo } from "../../publisher/test/reviewed";
 import { arrival, fixture } from "../../publisher/src/simulation";
 import {
   createPublishingActivities,
@@ -214,13 +215,15 @@ it("keeps fake adapters when the process says live but the runtime config says d
   };
   process.env.PUBLISH_MODE = "live";
   try {
+    // Give the video clearance valid even under the live host's stricter review gate.
+    const cleared = await reviewedVideo(db, clock, size, "live");
     const publisher = bindPublisher(db, clock, new DiskStore(dir), loadConfig({}), {});
     expect(publisher.mode).toBe("dry_run");
     expect(publisher.fake).toBeDefined();
-    const result = await runPublishing({ db, clock, publisher }, id, wake);
+    const result = await runPublishing({ db, clock, publisher }, cleared, wake);
     expect(result.state).toBe("published");
     expect(fetched).toBe(0);
-    expect((await listPublications(db, id)).every((p) => p.mode === "dry_run")).toBe(true);
+    expect((await listPublications(db, cleared)).every((p) => p.mode === "dry_run")).toBe(true);
   } finally {
     globalThis.fetch = realFetch;
     if (previous === undefined) delete process.env.PUBLISH_MODE;

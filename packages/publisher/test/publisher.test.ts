@@ -120,7 +120,15 @@ it.each([
   "paused brand",
 ] as const)("%s stops upload", async (reason) => {
   const { id, fake, yt, key } = await due(reason === "preflight failure" ? 1 : size);
-  if (reason === "missing review") await db.query("DELETE FROM reviews WHERE video_id = $1", [id]);
+  if (reason === "missing review") {
+    // Simulate damaged storage independently of the append-only trigger.
+    await db.exec("ALTER TABLE reviews DISABLE TRIGGER reviews_append_only");
+    try {
+      await db.query("DELETE FROM reviews WHERE video_id=$1", [id]);
+    } finally {
+      await db.exec("ALTER TABLE reviews ENABLE TRIGGER reviews_append_only");
+    }
+  }
   if (reason === "replaced package")
     await saveArtifact(db, { videoId: id, kind: "package", createdBy: "test", content: {} });
   if (reason === "replaced render")

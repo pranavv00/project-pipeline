@@ -414,6 +414,8 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           sendBackTo: to,
           summary: detail,
           reviewer: assessment.reviewer,
+          mode: rt.config.publishMode,
+          reviewerKind: assessment.reviewer === "fixture" ? "fixture" : "live",
           at: clock.now(),
         });
         if (!saved) throw new Error("Review attempt conflict");
