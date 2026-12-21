@@ -1,0 +1,198 @@
+{
+  "language": "en",
+  "styleSlug": "news-in-24-hours",
+  "workingTitle": "India's new app store rule and your Friday build",
+  "sources": [
+    {
+      "url": "https://notices.example/india/app-store-listing-rules",
+      "title": "Notice on app store listings",
+      "publisher": "Digital Markets Office"
+    },
+    {
+      "url": "https://akashnet.example/india/availability",
+      "title": "Availability checker result log",
+      "publisher": "Akashnet"
+    },
+    {
+      "url": "https://lab.techin24.example/tests/hindi-pin-codes",
+      "title": "Test log: Hindi and mixed-language addresses",
+      "publisher": "Tech in 24 Lab"
+    }
+  ],
+  "lines": [
+    {
+      "id": "L1",
+      "beat": "hook",
+      "text": "Your update goes in for review on Friday, 1 January. Does India's new app store rule catch it?",
+      "claims": [
+        {
+          "text": "The rule starts on Friday 1 January 2027.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L2",
+      "beat": "rundown",
+      "text": "Lead story: a listing rule for every app store in India with over 50 lakh monthly users.",
+      "claims": [
+        {
+          "text": "The notice covers app stores with more than 50 lakh monthly users in India.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules",
+          "figure": {
+            "label": "Monthly users that bring a store in scope",
+            "value": 50,
+            "unit": "lakh"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L3",
+      "beat": "rundown",
+      "text": "From 1 January, each update sent for review needs a data-sharing declaration.",
+      "claims": [
+        {
+          "text": "Updates submitted for review from 1 January 2027 need a declaration of the data they share.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "beat": "rundown",
+      "text": "The submission date decides. Send it on 31 December and the old form still applies.",
+      "claims": [
+        {
+          "text": "An update submitted on 31 December 2026 is reviewed under the old form.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "beat": "rundown",
+      "text": "Story two. Satellite internet at PIN 341001 got us a waitlist, not an installation date.",
+      "claims": [
+        {
+          "text": "Akashnet's checker put PIN code 341001 on a waitlist, with no installation appointment.",
+          "sourceUrl": "https://akashnet.example/india/availability"
+        }
+      ]
+    },
+    {
+      "id": "L6",
+      "beat": "rundown",
+      "text": "The kit costs ₹33,000, paid once.",
+      "claims": [
+        {
+          "text": "Akashnet lists the kit at ₹33,000 as a one-time payment.",
+          "sourceUrl": "https://akashnet.example/india/availability",
+          "figure": {
+            "label": "Satellite kit, paid once",
+            "value": 33000,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L7",
+      "beat": "rundown",
+      "text": "A place in the queue takes a ₹1,000 deposit, and you get it back.",
+      "claims": [
+        {
+          "text": "The waitlist deposit is ₹1,000 and refundable.",
+          "sourceUrl": "https://akashnet.example/india/availability",
+          "figure": {
+            "label": "Refundable waitlist deposit",
+            "value": 1000,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L8",
+      "beat": "rundown",
+      "text": "Story three. In our Hindi address test, Mynah Speech 1.2 got the PIN exactly right 90% of the time.",
+      "claims": [
+        {
+          "text": "Mynah Speech 1.2 transcribed the PIN exactly in 90% of Hindi clips.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes",
+          "figure": {
+            "label": "Hindi clips with the PIN exact",
+            "value": 90,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L9",
+      "beat": "rundown",
+      "text": "When speakers switched to English for the street, that fell to 70%.",
+      "claims": [
+        {
+          "text": "In mixed Hindi and English clips the PIN was exact in 70%.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes",
+          "figure": {
+            "label": "Mixed clips with the PIN exact",
+            "value": 70,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "beat": "why it matters",
+      "text": "Back to the store rule. It adds one field to your release checklist, owned by whoever submits.",
+      "claims": [
+        {
+          "text": "The declaration is a form field naming each third party that receives user data.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "beat": "why it matters",
+      "text": "Leave it blank and the update comes back to you. It is not rejected outright.",
+      "claims": [
+        {
+          "text": "A blank declaration means the store returns the update; it is not rejected.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L12",
+      "beat": "why it matters",
+      "text": "Closed test tracks are exempt. The sideloading draft is only open for comment, until 15 February.",
+      "claims": [
+        {
+          "text": "Closed testing tracks are exempt, and the sideloading draft takes public comments until 15 February 2027.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L13",
+      "beat": "sign-off",
+      "text": "So if your team submits on or after 1 January, fill in the field before Friday.",
+      "claims": [
+        {
+          "text": "The rule applies to updates submitted from 1 January 2027.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L14",
+      "beat": "sign-off",
+      "text": "Tomorrow we check how the stores roll it out. Follow us for that.",
+      "claims": []
+    }
+  ]
+}

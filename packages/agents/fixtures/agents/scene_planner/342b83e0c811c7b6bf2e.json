@@ -1,0 +1,218 @@
+{
+  "styleSlug": "explainer-with-charts",
+  "scenes": [
+    {
+      "id": "S1",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": ["Six", "digits"]
+      },
+      "lineIds": ["L1"],
+      "transition": "cut"
+    },
+    {
+      "id": "S2",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Tech in 24 Lab",
+        "headline": "Do all six digits make it?"
+      },
+      "lineIds": ["L2"],
+      "transition": "cut"
+    },
+    {
+      "id": "S3",
+      "component": "source_card",
+      "props": {
+        "publisher": "Tech in 24 Lab",
+        "headline": "Test log: Hindi and mixed-language addresses in Mynah Speech 1.2"
+      },
+      "lineIds": ["L3"],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "comparison",
+      "props": {
+        "title": "Same speaker, same address",
+        "left": {
+          "heading": "Hindi",
+          "points": ["The whole address in Hindi"]
+        },
+        "right": {
+          "heading": "Mixed",
+          "points": ["Street name in English"]
+        }
+      },
+      "lineIds": ["L4", "L5"],
+      "transition": "cut"
+    },
+    {
+      "id": "S5",
+      "component": "stat_callout",
+      "props": {
+        "value": "120",
+        "label": "Clips in each condition, from 12 speakers"
+      },
+      "lineIds": ["L6", "L7"],
+      "transition": "cut"
+    },
+    {
+      "id": "S6",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Chart one",
+        "headline": "Word error rate"
+      },
+      "lineIds": ["L8"],
+      "transition": "wipe"
+    },
+    {
+      "id": "S7",
+      "component": "bar_chart",
+      "props": {
+        "title": "Word error rate by clip type",
+        "unit": "%",
+        "bars": [
+          {
+            "label": "Hindi",
+            "value": 8
+          },
+          {
+            "label": "Mixed",
+            "value": 15,
+            "highlight": true
+          }
+        ],
+        "source": "Tech in 24 Lab"
+      },
+      "lineIds": ["L9"],
+      "transition": "cut"
+    },
+    {
+      "id": "S8",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": ["code"]
+      },
+      "lineIds": ["L10"],
+      "transition": "cut"
+    },
+    {
+      "id": "S9",
+      "component": "bar_chart",
+      "props": {
+        "title": "PIN codes transcribed exactly",
+        "unit": "%",
+        "bars": [
+          {
+            "label": "Hindi",
+            "value": 90
+          },
+          {
+            "label": "Mixed",
+            "value": 70,
+            "highlight": true
+          }
+        ],
+        "source": "Tech in 24 Lab"
+      },
+      "lineIds": ["L11", "L12"],
+      "transition": "cut"
+    },
+    {
+      "id": "S10",
+      "component": "bullet_list",
+      "props": {
+        "title": "PIN codes that needed fixing",
+        "items": ["Hindi: one in ten", "Mixed: three in ten"]
+      },
+      "lineIds": ["L13"],
+      "transition": "cut"
+    },
+    {
+      "id": "S11",
+      "component": "comparison",
+      "props": {
+        "title": "The most common slip",
+        "left": {
+          "heading": "Said",
+          "points": ["double zero"]
+        },
+        "right": {
+          "heading": "Written",
+          "points": ["a single zero"]
+        }
+      },
+      "lineIds": ["L14"],
+      "transition": "cut"
+    },
+    {
+      "id": "S12",
+      "component": "code_block",
+      "props": {
+        "language": "text",
+        "code": "reference   PIN 560034\ntranscript  PIN 56034",
+        "caption": "One clip from the test log",
+        "highlightLines": [2]
+      },
+      "lineIds": ["L15"],
+      "transition": "cut"
+    },
+    {
+      "id": "S13",
+      "component": "headline_card",
+      "props": {
+        "headline": "Five digits is not a PIN code"
+      },
+      "lineIds": ["L16"],
+      "transition": "cut"
+    },
+    {
+      "id": "S14",
+      "component": "comparison",
+      "props": {
+        "title": "Two ways to handle it",
+        "left": {
+          "heading": "Trust it",
+          "points": ["Dispatch as transcribed"]
+        },
+        "right": {
+          "heading": "Read it back",
+          "points": ["Wait for a confirmation tap"]
+        }
+      },
+      "lineIds": ["L17"],
+      "transition": "cut"
+    },
+    {
+      "id": "S15",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": ["every"]
+      },
+      "lineIds": ["L18"],
+      "transition": "cut"
+    },
+    {
+      "id": "S16",
+      "component": "headline_card",
+      "props": {
+        "headline": "Score the PIN on its own"
+      },
+      "lineIds": ["L19"],
+      "transition": "cut"
+    },
+    {
+      "id": "S17",
+      "component": "end_card",
+      "props": {
+        "cta": "Follow Tech in 24",
+        "handle": "@techin24",
+        "nextTease": "Next: another language pair"
+      },
+      "lineIds": ["L20"],
+      "transition": "fade"
+    }
+  ]
+}

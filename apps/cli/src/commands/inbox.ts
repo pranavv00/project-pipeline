@@ -1,5 +1,5 @@
 import { listVideos, listPublications } from "@studio/db";
-import { operatorActions } from "@studio/workflows";
+import { operatorActions, packagedByFallback } from "@studio/workflows";
 import type { Command } from "../command";
 
 export const inboxCommand: Command = {
@@ -11,7 +11,10 @@ export const inboxCommand: Command = {
     for (const video of await listVideos(rt.db, { states: ["needs_human"] })) {
       const { approve, targets } = await operatorActions(rt.db, video.id);
       lines.push(
-        `${video.id}  ${video.topic}  ${video.heldFrom} / ${video.holdReason}  ${video.stateDetail ?? ""}`,
+        `${video.id}  ${video.topic}  ${video.heldFrom} / ${video.holdReason}  ${video.stateDetail ?? ""}` +
+          ((await packagedByFallback(rt.db, video.id))
+            ? "  [package built by the offline fallback]"
+            : ""),
         [
           approve ? "approve " + video.id : null,
           "reject " + video.id + " --reason <text>",

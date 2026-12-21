@@ -10,6 +10,7 @@ import {
   FakeEmbedder,
   HTTP_FIXTURES,
   createOfflineRunner,
+  allowRehearsalScripts,
   runScout,
   wideFixtures,
   watchVideo,
@@ -241,7 +242,8 @@ it("pages discovery and both hashtag edges but watches only the best cleared own
 
 it("extracts real frames, keeps speech local, cleans success and failure, and handles missing Whisper", async () => {
   const transcript = "private narration here stays away from the writing agent";
-  const runner = createOfflineRunner({ db, clock });
+  // "Rural maps" has no recorded script; rehearse one.
+  const runner = allowRehearsalScripts(createOfflineRunner({ db, clock }));
   let dir = "";
   const download = async (_url: string, path: string) => {
     dir = dirname(path);

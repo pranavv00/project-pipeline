@@ -106,10 +106,22 @@ export async function planScenes(runner: AgentRunner, input: PlanScenesInput): P
   return output;
 }
 
+// Words a shortened phrase must not end on, or it reads as cut off.
+const TRAILING =
+  /(?:\s+(?:a|an|the|of|in|on|to|for|with|and|or|by|at|from|into|about|your|its|our|their|this|that))+$/iu;
+
+/**
+ * Fit text in `max` characters as a whole phrase: its first clause if that
+ * fits, else whole words with no dangling article or preposition. Never an
+ * ellipsis, which the frame check fails as cut-off text.
+ */
 function shorten(text: string, max: number): string {
   if (text.length <= max) return text;
-  const prefix = text.slice(0, max - 1);
-  return (prefix.replace(/\s+\S*$/u, "") || prefix).trimEnd() + "…";
+  const clause = text.split(/(?<=[.?!;:,])\s+|\s+[—–-]\s+/u)[0]!.replace(/[.,;:]+$/u, "");
+  if (clause.length <= max && words(clause).length >= 2) return clause;
+  const prefix = text.slice(0, max + 1);
+  const cut = (prefix.replace(/\s+\S*$/u, "") || text.slice(0, max)).replace(/[\s,;:—–-]+$/u, "");
+  return cut.replace(TRAILING, "") || cut;
 }
 
 type Visual = Pick<Scene, "component" | "props">;
@@ -188,7 +200,12 @@ export function offlinePlan({ script, style, problems }: PlanScenesInput): Scene
     const repair = problems?.some(
       (p) => typeof p === "string" || (!("ok" in p && p.ok) && (!p.sceneId || p.sceneId === id)),
     );
-    if (repair && options.length > 1) options.push(options.shift()!);
+    if (repair && options.length > 1) {
+      // Large kinetic type is what breaks long words, so a repaired scene leaves it.
+      const calmer = options.filter((v) => v.component !== "kinetic_captions");
+      if (calmer.length) options.splice(0, options.length, ...calmer);
+      if (options.length > 1) options.push(options.shift()!);
+    }
     const visual =
       index === script.lines.length - 1
         ? { component: "end_card" as const, props: { cta: shorten(line.text, 50) } }

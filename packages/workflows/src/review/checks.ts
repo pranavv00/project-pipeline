@@ -16,10 +16,26 @@ export function recordedPages(pages: Record<string, string>): SourceReader {
   return (url) => Promise.resolve(index.get(url));
 }
 
-export const offlineSources = recordedPages({
+/**
+ * The recorded pages the demo scripts cite. Like the research recordings they
+ * are synthetic, on reserved .example domains, written for the demo: every
+ * figure a demo script uses is on its page, and nothing here is a real notice,
+ * operator or test result.
+ */
+export const DEMO_PAGES: Record<string, string> = {
   "https://kestrel.example/release":
     "Kestrel Labs reduced hosted rates by 50% for its coding model. We released the weights for users to run it themselves or use our servers. The rate per million tokens drops from ₹200 to ₹100. Our example team uses 40 million tokens monthly, paying ₹4,000 instead of ₹8,000. At 80 million tokens usage the bill returns to ₹8,000. Kestrel ran a coding benchmark.",
-});
+  "https://notices.example/india/app-store-listing-rules":
+    "Digital Markets Office. Notice on app store listings, issued 18 December 2026. Scope: app stores with more than 50 lakh monthly users in India. Start date: Friday 1 January 2027. From that date, an app update submitted for review must include a data-sharing declaration, a form field naming each third party that receives user data and why. What counts is the date of submission for review, not the date the update goes live: an update submitted on 31 December 2026 is reviewed under the old form, even if approval comes in January. Stores must add the field to their developer consoles at least 7 days before the start date. If a developer leaves the declaration blank, the store returns the update for completion; it is not rejected outright. A store that skips the check faces a penalty of up to ₹10 lakh per listing. Questions and answers. Are closed testing tracks covered? No, they are exempt. Is the separate sideloading proposal in force? No. It is a draft, open for public comments until 15 February 2027, and nothing in it applies yet.",
+  "https://akashnet.example/india/availability":
+    "Akashnet availability checker, result log. PIN code 341001 (Nagaur district, Rajasthan), checked on 20 December 2026 at 10:40 IST. Status: waitlist. Installation appointments are not yet open for this PIN code; the first installation slots in the area are planned for March 2027. Nearest fibre service: none listed by the checker for this PIN code. Joining the waitlist takes a refundable deposit of ₹1,000, adjusted against the kit price once an appointment is confirmed. Kit price at launch: ₹33,000, a one-time payment covering the dish, the router and the mounting hardware. Residential plan: ₹3,000 per month with no data cap. Coverage results are updated weekly as ground stations come online.",
+  "https://lab.techin24.example/tests/hindi-pin-codes":
+    "Tech in 24 Lab test log. Model: Mynah Speech 1.2, released with open weights under the Apache licence; its model card lists Hindi as a supported language. Method: 12 speakers each recorded 10 fictional delivery addresses two times, once entirely in Hindi and once switching to English for the street name. Result set: 120 Hindi clips and 120 mixed clips from the same speakers. All speakers gave consent and no real addresses were used. Every address ends in a six-digit PIN code. Findings: word error rate was 8% on Hindi clips and 15% on mixed clips. The PIN code was transcribed exactly in 108 of 120 Hindi clips (90%) and in 84 of 120 mixed clips (70%). The most frequent PIN error was a repeated digit collapsed into one, for example a spoken double zero written as a single zero. Sample clip 47: reference PIN 560034, transcript 56034. A delivery app that repeats the PIN back and waits for a confirmation tap before dispatch would have caught every PIN error in this set.",
+  "https://lab.techin24.example/tests/content-mapper":
+    "Tech in 24 Lab test log. Tools: TypeScript 6.1 nightly build dated 18 December 2026, with the experimental Content Mapper API enabled, plus the tmpl-ts plugin version 0.4, which maps generated code back to template files. The API alone changes nothing visible; a plugin has to supply the mapping. Input: a 9-line template, card.tmpl, with a typo on line 3, user.nmae in place of user.name. Generated output: card.generated.ts, 64 lines. Without a content mapper the editor reported the error at line 41 of the generated file, which the developer never edits. With the mapper and the plugin enabled, the same error was reported at line 3, column 15 of card.tmpl, under the misspelled property. The hover message was identical in both runs. Status: the API is experimental and its flag may change before a stable release.",
+};
+
+export const offlineSources = recordedPages(DEMO_PAGES);
 
 function numbers(text: string): string[] {
   return (

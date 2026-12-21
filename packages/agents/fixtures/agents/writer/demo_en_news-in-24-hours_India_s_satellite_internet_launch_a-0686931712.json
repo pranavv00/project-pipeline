@@ -1,0 +1,161 @@
+{
+  "language": "en",
+  "styleSlug": "news-in-24-hours",
+  "workingTitle": "Can you book satellite internet at PIN 341001 yet?",
+  "sources": [
+    {
+      "url": "https://akashnet.example/india/availability",
+      "title": "Availability checker result log",
+      "publisher": "Akashnet"
+    },
+    {
+      "url": "https://notices.example/india/app-store-listing-rules",
+      "title": "Notice on app store listings",
+      "publisher": "Digital Markets Office"
+    },
+    {
+      "url": "https://lab.techin24.example/tests/content-mapper",
+      "title": "Test log: Content Mapper and a template typo",
+      "publisher": "Tech in 24 Lab"
+    }
+  ],
+  "lines": [
+    {
+      "id": "L1",
+      "beat": "hook",
+      "text": "PIN 341001, rural Rajasthan, no fibre listed. Can this home book satellite internet today?",
+      "claims": [
+        {
+          "text": "Akashnet's checker lists no fibre service for PIN code 341001 in Nagaur district, Rajasthan.",
+          "sourceUrl": "https://akashnet.example/india/availability"
+        }
+      ]
+    },
+    {
+      "id": "L2",
+      "beat": "rundown",
+      "text": "We ran Akashnet's checker on 20 December. The answer: a waitlist, not an appointment.",
+      "claims": [
+        {
+          "text": "The checker returned a waitlist for PIN code 341001 on 20 December 2026.",
+          "sourceUrl": "https://akashnet.example/india/availability"
+        }
+      ]
+    },
+    {
+      "id": "L3",
+      "beat": "rundown",
+      "text": "The first installation slots there are planned for March 2027.",
+      "claims": [
+        {
+          "text": "First installation slots in the area are planned for March 2027.",
+          "sourceUrl": "https://akashnet.example/india/availability"
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "beat": "rundown",
+      "text": "The kit costs ₹33,000 up front. That buys the dish, the router and the mount.",
+      "claims": [
+        {
+          "text": "The kit is a one-time ₹33,000 payment covering the dish, router and mounting hardware.",
+          "sourceUrl": "https://akashnet.example/india/availability",
+          "figure": {
+            "label": "Kit: dish, router and mount",
+            "value": 33000,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "beat": "rundown",
+      "text": "Also today: large app stores in India want a data-sharing declaration from 1 January.",
+      "claims": [
+        {
+          "text": "From 1 January 2027, updates submitted to app stores in scope need a data-sharing declaration.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L6",
+      "beat": "rundown",
+      "text": "And TypeScript 6.1's nightly build can point an error back to the template you wrote.",
+      "claims": [
+        {
+          "text": "In the TypeScript 6.1 nightly, the Content Mapper reported a template error at its template line.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper"
+        }
+      ]
+    },
+    {
+      "id": "L7",
+      "beat": "why it matters",
+      "text": "Say you work remotely from that PIN code. Two charges sit on the order screen.",
+      "claims": []
+    },
+    {
+      "id": "L8",
+      "beat": "why it matters",
+      "text": "First, ₹1,000 holds your place. It is refundable and comes off the kit price later.",
+      "claims": [
+        {
+          "text": "The waitlist deposit is ₹1,000, refundable and adjusted against the kit price.",
+          "sourceUrl": "https://akashnet.example/india/availability",
+          "figure": {
+            "label": "Refundable waitlist deposit",
+            "value": 1000,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L9",
+      "beat": "why it matters",
+      "text": "Then the plan: ₹3,000 a month with no data cap, once the dish is installed.",
+      "claims": [
+        {
+          "text": "The residential plan is ₹3,000 per month with no data cap.",
+          "sourceUrl": "https://akashnet.example/india/availability",
+          "figure": {
+            "label": "Plan per month, no data cap",
+            "value": 3000,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "beat": "why it matters",
+      "text": "So budget the ₹33,000 kit separately from the monthly bill.",
+      "claims": [
+        {
+          "text": "The kit price is ₹33,000, paid once.",
+          "sourceUrl": "https://akashnet.example/india/availability"
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "beat": "sign-off",
+      "text": "Today's status for 341001: waitlist. Coverage results update weekly, so we check again tomorrow.",
+      "claims": [
+        {
+          "text": "Coverage results for PIN code 341001 show a waitlist and are updated weekly.",
+          "sourceUrl": "https://akashnet.example/india/availability"
+        }
+      ]
+    },
+    {
+      "id": "L12",
+      "beat": "sign-off",
+      "text": "Follow us for the next coverage update.",
+      "claims": []
+    }
+  ]
+}

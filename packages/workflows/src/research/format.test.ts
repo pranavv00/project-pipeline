@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ManualClock, FormatBrief } from "@studio/core";
-import { writeScript } from "@studio/agents";
+import { allowRehearsalScripts, writeScript } from "@studio/agents";
 import { getBrandBySlug, getLatestArtifact, listBrandStyles } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { createRuntime } from "../runtime";
@@ -11,6 +11,8 @@ it("uses a watched format for a different topic and keeps the reference out of t
   try {
     const clock = new ManualClock("2026-12-21T08:00:00Z");
     const rt = await createRuntime({}, { db, clock });
+    // A watched format on a different topic has no recorded script; rehearse one.
+    allowRehearsalScripts(rt.agents);
     const brand = (await getBrandBySlug(db, "demo"))!;
     const acts = createResearchActivities(rt);
     const { shortlist } = await acts.scout({ brandId: brand.id, day: "2026-12-21" });

@@ -1,0 +1,55 @@
+{
+  "titles": [
+    {
+      "title": "TypeScript's Content Mapper: the underline goes home",
+      "score": 88
+    },
+    {
+      "title": "Typo on line 3, underline on line 41. Fixed?",
+      "score": 84
+    },
+    {
+      "title": "We tested TypeScript 6.1's Content Mapper on a template",
+      "score": 80
+    },
+    {
+      "title": "Template errors where you wrote them, in TypeScript 6.1",
+      "score": 78
+    },
+    {
+      "title": "Content Mapper needs a plugin to do anything visible",
+      "score": 74
+    },
+    {
+      "title": "Why your editor underlines generated code, and the fix",
+      "score": 72
+    },
+    {
+      "title": "TypeScript's experimental Content Mapper, tested",
+      "score": 70
+    },
+    {
+      "title": "From line 41 of generated code to line 3 of your template",
+      "score": 66
+    },
+    {
+      "title": "Content Mapper, an India store rule, satellite costs",
+      "score": 62
+    },
+    {
+      "title": "The TypeScript error that pointed at the wrong file",
+      "score": 60
+    }
+  ],
+  "summary": "We put a typo on line 3 of a template. Without a content mapper the editor flagged line 41 of the generated file; with TypeScript 6.1's nightly Content Mapper and the tmpl-ts 0.4 plugin, the error landed on line 3, column 15 of the template. The API is experimental and needs a plugin. Also today: India's app store declaration and a satellite internet waitlist.",
+  "tags": [
+    "typescript",
+    "content mapper",
+    "typescript 6.1",
+    "template errors",
+    "developer tools",
+    "tech news"
+  ],
+  "hashtags": ["#TypeScript", "#WebDev", "#DevTools", "#TechNews"],
+  "thumbnails": ["Line 3, not 41", "Where's the underline?", "Mapper plus plugin"]
+}

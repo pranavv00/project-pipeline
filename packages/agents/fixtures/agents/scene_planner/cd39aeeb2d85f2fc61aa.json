@@ -1,0 +1,138 @@
+{
+  "styleSlug": "news-in-24-hours",
+  "scenes": [
+    {
+      "id": "S1",
+      "component": "device_mockup",
+      "props": {
+        "device": "phone",
+        "title": "Check availability",
+        "lines": ["PIN code: 341001", "Rural Rajasthan", "Fibre: none listed"],
+        "badge": "Can I book?"
+      },
+      "lineIds": ["L1"],
+      "transition": "cut"
+    },
+    {
+      "id": "S2",
+      "component": "source_card",
+      "props": {
+        "publisher": "Akashnet",
+        "headline": "PIN 341001: a waitlist, not an appointment",
+        "date": "20 Dec 2026"
+      },
+      "lineIds": ["L2"],
+      "transition": "cut"
+    },
+    {
+      "id": "S3",
+      "component": "timeline",
+      "props": {
+        "title": "PIN 341001",
+        "events": [
+          {
+            "when": "20 Dec 2026",
+            "what": "Waitlist only"
+          },
+          {
+            "when": "Mar 2027",
+            "what": "First installation slots planned"
+          }
+        ]
+      },
+      "lineIds": ["L3"],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "stat_callout",
+      "props": {
+        "value": "₹33,000",
+        "label": "Kit: dish, router and mount"
+      },
+      "lineIds": ["L4"],
+      "transition": "cut"
+    },
+    {
+      "id": "S5",
+      "component": "source_card",
+      "props": {
+        "publisher": "Digital Markets Office",
+        "headline": "App store updates need a data-sharing declaration from 1 January"
+      },
+      "lineIds": ["L5"],
+      "transition": "slide"
+    },
+    {
+      "id": "S6",
+      "component": "source_card",
+      "props": {
+        "publisher": "Tech in 24 Lab",
+        "headline": "TypeScript 6.1 nightly points an error back to its template"
+      },
+      "lineIds": ["L6"],
+      "transition": "slide"
+    },
+    {
+      "id": "S7",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Why it matters",
+        "headline": "Two charges on one order screen"
+      },
+      "lineIds": ["L7"],
+      "transition": "wipe"
+    },
+    {
+      "id": "S8",
+      "component": "stat_callout",
+      "props": {
+        "value": "₹1,000",
+        "label": "Refundable waitlist deposit"
+      },
+      "lineIds": ["L8"],
+      "transition": "cut"
+    },
+    {
+      "id": "S9",
+      "component": "stat_callout",
+      "props": {
+        "value": "₹3,000",
+        "label": "Plan per month, no data cap"
+      },
+      "lineIds": ["L9"],
+      "transition": "cut"
+    },
+    {
+      "id": "S10",
+      "component": "bullet_list",
+      "props": {
+        "title": "Budget them apart",
+        "items": ["Kit: ₹33,000, paid once", "Plan: ₹3,000 a month", "Deposit: comes off the kit"]
+      },
+      "lineIds": ["L10"],
+      "transition": "cut"
+    },
+    {
+      "id": "S11",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Status today",
+        "headline": "PIN 341001: still a waitlist"
+      },
+      "lineIds": ["L11"],
+      "transition": "cut"
+    },
+    {
+      "id": "S12",
+      "component": "end_card",
+      "props": {
+        "cta": "Follow Tech in 24",
+        "handle": "@techin24",
+        "nextTease": "Tomorrow: PIN 341001 again"
+      },
+      "lineIds": ["L12"],
+      "transition": "fade"
+    }
+  ]
+}

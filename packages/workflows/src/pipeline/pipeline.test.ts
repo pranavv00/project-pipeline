@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { allowRehearsalScripts } from "@studio/agents";
 import type { ReviewCheck } from "@studio/core";
 import { listPublications, listReviews, setPublishingPaused, getVideo } from "@studio/db";
 import { temporary } from "../../../media/src/ffmpeg/run";
@@ -58,6 +59,8 @@ it("joins duplicate research-to-measured runs and captures three ages per platfo
 it("repairs the writer's rejected script and renders a new version", () =>
   scenario(
     async ({ rt, id, options, driver }) => {
+      // The rewrite after the planted send-back has no recording of its own; rehearse one.
+      allowRehearsalScripts(rt.agents);
       expect(await runPipeline(rt, id, options)).toMatchObject({ state: "measured" });
       expect(driver).toHaveBeenCalledTimes(2);
       expect(await listReviews(rt.db, id)).toMatchObject([
@@ -112,6 +115,8 @@ it("resumes past a crash, honors the switch at delivery and resumes on release",
 it.each(["quality", "sameness"] as const)("repairs %s without rewriting the script", (check) =>
   scenario(
     async ({ rt, id, options, driver }) => {
+      // The rewrite after the planted send-back has no recording of its own; rehearse one.
+      allowRehearsalScripts(rt.agents);
       expect(await runPipeline(rt, id, options)).toMatchObject({ state: "measured" });
       expect(driver).toHaveBeenCalledTimes(2);
       const { rows } = await rt.db.query<{ kind: string }>(

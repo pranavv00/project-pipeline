@@ -1,7 +1,7 @@
 import { expect, it, expectTypeOf } from "vitest";
 import { ReviewerInput } from "./review-video";
 import { ReviewAnswer } from "@studio/core";
-import recording from "../../fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978.json";
+import recording from "../../fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
 
 it("permits only viewer material, including inside nested input objects", () => {
   expectTypeOf<keyof ReviewerInput>().toEqualTypeOf<"video" | "package" | "sources">();

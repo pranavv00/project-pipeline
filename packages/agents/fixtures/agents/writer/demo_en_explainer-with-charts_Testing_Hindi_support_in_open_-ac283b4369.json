@@ -1,0 +1,212 @@
+{
+  "language": "en",
+  "styleSlug": "explainer-with-charts",
+  "workingTitle": "Hindi voice notes and the PIN code that lost a digit",
+  "sources": [
+    {
+      "url": "https://lab.techin24.example/tests/hindi-pin-codes",
+      "title": "Test log: Hindi and mixed-language addresses",
+      "publisher": "Tech in 24 Lab"
+    }
+  ],
+  "lines": [
+    {
+      "id": "L1",
+      "beat": "hook",
+      "text": "Six digits at the end of an address. Say the address in Hindi with an English street name.",
+      "claims": []
+    },
+    {
+      "id": "L2",
+      "beat": "hook",
+      "text": "How many of those digits survive transcription? We tested one open speech model to find out.",
+      "claims": []
+    },
+    {
+      "id": "L3",
+      "beat": "context",
+      "text": "The model is Mynah Speech 1.2. Its weights are open, and its model card lists Hindi as supported.",
+      "claims": [
+        {
+          "text": "Mynah Speech 1.2 has open weights and its model card lists Hindi as supported.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes"
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "beat": "context",
+      "text": "12 speakers each read 10 made-up delivery addresses, twice.",
+      "claims": [
+        {
+          "text": "12 speakers each recorded 10 fictional delivery addresses two times.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes"
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "beat": "context",
+      "text": "One take all in Hindi. The other with the street name said in English.",
+      "claims": []
+    },
+    {
+      "id": "L6",
+      "beat": "context",
+      "text": "Across all the voices, that is 120 clips in Hindi and another 120 mixed.",
+      "claims": [
+        {
+          "text": "The test produced 120 Hindi clips and 120 mixed clips from the same speakers.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes",
+          "figure": {
+            "label": "Clips per condition",
+            "value": 120
+          }
+        }
+      ]
+    },
+    {
+      "id": "L7",
+      "beat": "context",
+      "text": "Everyone agreed to be recorded, and no real address was used.",
+      "claims": [
+        {
+          "text": "All speakers gave consent and no real addresses were used.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes"
+        }
+      ]
+    },
+    {
+      "id": "L8",
+      "beat": "the numbers",
+      "text": "First, the word error rate: the share of words the model got wrong.",
+      "claims": []
+    },
+    {
+      "id": "L9",
+      "beat": "the numbers",
+      "text": "On Hindi clips it was 8%. On mixed clips it was 15%, close to double.",
+      "claims": [
+        {
+          "text": "Word error rate was 8% on Hindi clips.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes",
+          "figure": {
+            "label": "Hindi",
+            "value": 8,
+            "unit": "%"
+          }
+        },
+        {
+          "text": "Word error rate was 15% on mixed clips.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes",
+          "figure": {
+            "label": "Mixed",
+            "value": 15,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "beat": "the numbers",
+      "text": "But a delivery app cares about one thing more than the sentence: the PIN code.",
+      "claims": []
+    },
+    {
+      "id": "L11",
+      "beat": "the numbers",
+      "text": "Hindi clips got the PIN exactly right in 108 of 120 tries. That is 90%.",
+      "claims": [
+        {
+          "text": "The PIN was transcribed exactly in 108 of 120 Hindi clips, 90%.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes",
+          "figure": {
+            "label": "Hindi",
+            "value": 90,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L12",
+      "beat": "the numbers",
+      "text": "Mixed clips managed 84 of 120, which is 70%.",
+      "claims": [
+        {
+          "text": "The PIN was transcribed exactly in 84 of 120 mixed clips, 70%.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes",
+          "figure": {
+            "label": "Mixed",
+            "value": 70,
+            "unit": "%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L13",
+      "beat": "the numbers",
+      "text": "Put plainly, one Hindi PIN in ten came out wrong. For mixed speech it was three in ten.",
+      "claims": []
+    },
+    {
+      "id": "L14",
+      "beat": "the numbers",
+      "text": "The most common slip was a repeated digit merged into one. A spoken double zero became a single zero.",
+      "claims": [
+        {
+          "text": "The most frequent PIN error was a repeated digit collapsed into one, such as a double zero written as a single zero.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes"
+        }
+      ]
+    },
+    {
+      "id": "L15",
+      "beat": "what it means",
+      "text": "Take one clip from the log. The reference was PIN 560034. The transcript said 56034.",
+      "claims": [
+        {
+          "text": "In sample clip 47 the reference PIN was 560034 and the transcript was 56034.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes"
+        }
+      ]
+    },
+    {
+      "id": "L16",
+      "beat": "what it means",
+      "text": "That is five digits. No delivery app should accept it as a PIN code.",
+      "claims": []
+    },
+    {
+      "id": "L17",
+      "beat": "what it means",
+      "text": "Compare two ways to handle it: trust the transcript, or read the PIN back and wait for a tap.",
+      "claims": []
+    },
+    {
+      "id": "L18",
+      "beat": "what it means",
+      "text": "In this test, reading it back would have caught every single PIN error before dispatch.",
+      "claims": [
+        {
+          "text": "A read-back with a confirmation tap before dispatch would have caught every PIN error in the test set.",
+          "sourceUrl": "https://lab.techin24.example/tests/hindi-pin-codes"
+        }
+      ]
+    },
+    {
+      "id": "L19",
+      "beat": "sign-off",
+      "text": "So score the PIN on its own. An average error rate can hide the one digit that matters.",
+      "claims": []
+    },
+    {
+      "id": "L20",
+      "beat": "sign-off",
+      "text": "Next we test another language pair. Follow us to see it.",
+      "claims": []
+    }
+  ]
+}

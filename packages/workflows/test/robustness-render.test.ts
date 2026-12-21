@@ -11,6 +11,7 @@ import { DiskStore } from "@studio/storage";
 import { ffmpeg, temporary } from "../../media/src/ffmpeg/run";
 import { renderProduction } from "../../render/src/driver/index";
 import { remotionRenderer } from "../../render/src/driver/renderer";
+import { allowRehearsalScripts } from "@studio/agents";
 import { createRuntime, runProduction, type Runtime } from "../src/index";
 
 async function studio(test: (rt: Runtime, cache: string) => Promise<void>) {
@@ -21,6 +22,8 @@ async function studio(test: (rt: Runtime, cache: string) => Promise<void>) {
         {},
         { db, clock: new ManualClock("2026-12-21T08:00:00Z"), store: new DiskStore(dir) },
       );
+      // These operator topics have no recorded script; rehearse one.
+      allowRehearsalScripts(rt.agents);
       await test(rt, join(dir, "scenes"));
     } finally {
       await db.close();

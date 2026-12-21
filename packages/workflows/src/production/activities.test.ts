@@ -15,7 +15,12 @@ import {
   listArtifacts,
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
-import { AgentOutputError, OverBudgetError, type AgentRequest } from "@studio/agents";
+import {
+  AgentOutputError,
+  OverBudgetError,
+  allowRehearsalScripts,
+  type AgentRequest,
+} from "@studio/agents";
 import { DiskStore } from "@studio/storage";
 import { temporary } from "../../../media/src/ffmpeg/run";
 import type { RenderRequest } from "../../../render/src/driver/index";
@@ -31,6 +36,8 @@ async function testRuntime(work: (rt: Runtime) => Promise<void>) {
         {},
         { db, clock: new ManualClock("2026-12-21T08:00:00Z"), store: new DiskStore(dir) },
       );
+      // These operator topics have no recorded script; rehearse one.
+      allowRehearsalScripts(rt.agents);
       await work(rt);
     } finally {
       await db.close();

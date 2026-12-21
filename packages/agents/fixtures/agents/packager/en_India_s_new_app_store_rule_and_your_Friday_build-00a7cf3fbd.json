@@ -1,0 +1,55 @@
+{
+  "titles": [
+    {
+      "title": "India's app store rule: does your Friday build count?",
+      "score": 88
+    },
+    {
+      "title": "Submitting on 1 January? India's new app store field",
+      "score": 84
+    },
+    {
+      "title": "The data-sharing field India's app stores now want",
+      "score": 80
+    },
+    {
+      "title": "India's app store rule: the submission date decides",
+      "score": 78
+    },
+    {
+      "title": "One new checkbox for app updates in India",
+      "score": 74
+    },
+    {
+      "title": "App stores in India add a data-sharing declaration",
+      "score": 72
+    },
+    {
+      "title": "Your release checklist gets one field from 1 January",
+      "score": 70
+    },
+    {
+      "title": "India app store rule, satellite waitlist, Hindi PINs",
+      "score": 66
+    },
+    {
+      "title": "What India's store rule means for Friday's release",
+      "score": 64
+    },
+    {
+      "title": "Before you ship: India's new app store declaration",
+      "score": 60
+    }
+  ],
+  "summary": "India's Digital Markets Office has a new rule for app stores with over 50 lakh monthly users: from 1 January, every update sent for review needs a data-sharing declaration, and the submission date decides which form applies. Also today: a satellite internet waitlist at PIN 341001 with a ₹33,000 kit, and our Hindi address test of Mynah Speech 1.2.",
+  "tags": [
+    "india app store rules",
+    "data sharing declaration",
+    "app release checklist",
+    "satellite internet india",
+    "hindi speech recognition",
+    "tech news india"
+  ],
+  "hashtags": ["#AppStore", "#IndiaTech", "#AppDevelopers", "#TechNews"],
+  "thumbnails": ["Friday's build counts?", "New field, 1 January", "Submission date decides"]
+}

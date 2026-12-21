@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createOfflineRunner, type AgentRequest } from "@studio/agents";
+import { allowRehearsalScripts, createOfflineRunner, type AgentRequest } from "@studio/agents";
 import {
   ManualClock,
   RENDER_SIZES,
@@ -24,7 +24,7 @@ import { DiskStore } from "@studio/storage";
 import { temporary } from "../../media/src/ffmpeg/run";
 import type { RenderRequest } from "../../render/src/driver/index";
 import packagerAnswer from "../../agents/fixtures/agents/packager/en_Kestrel_pricing-e8cfc0e419.json";
-import reviewerAnswer from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978.json";
+import reviewerAnswer from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
 import { createRuntime, type Runtime } from "../src/runtime";
 import { runProduction } from "../src/production/local";
 import { createReviewActivities, runReview, type ReviewOptions } from "../src/review/activities";
@@ -39,6 +39,8 @@ async function testRuntime(work: (rt: Runtime) => Promise<void>) {
         {},
         { db, clock: new ManualClock("2026-12-21T08:00:00Z"), store: new DiskStore(dir) },
       );
+      // These operator topics have no recorded script; rehearse one.
+      allowRehearsalScripts(rt.agents);
       // Every frame passes the vision check, so production itself completes.
       const run = rt.agents.run.bind(rt.agents);
       rt.agents.run = <T>(request: AgentRequest<T>) => {

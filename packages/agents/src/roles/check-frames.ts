@@ -19,11 +19,117 @@ export interface SceneFrame {
   path: string;
 }
 
+/** One text box exactly as the renderer laid it out: the text it was given and the lines it drew. */
+export interface TextBlockMetrics {
+  /** Which box, such as "headline" or "caption". */
+  key: string;
+  text: string;
+  lines: readonly string[];
+  /** The renderer could not fit the text even at its smallest size. */
+  overflow: boolean;
+}
+
+/** What the renderer drew as text in one scene, from its props and the captions over it. */
+export interface SceneTextMetrics {
+  sceneId: string;
+  props: Record<string, unknown>;
+  blocks: readonly TextBlockMetrics[];
+}
+
 export interface CheckFramesInput {
   aspect: AspectRatio;
   frames: readonly SceneFrame[];
+  /** Rendered text metrics per scene. Checked by rule, whatever the vision agent says. */
+  text?: readonly SceneTextMetrics[];
   scope?: AgentRequest<unknown>["scope"];
   notes?: readonly BrainNote[];
+}
+
+type FrameIssue = FrameCheck["scenes"][number]["issues"][number];
+
+// A phrase never ends on these, so one before a dash or at the very end means it was cut.
+const DANGLING =
+  /\b(a|an|the|of|in|on|to|for|with|and|or|by|at|from|into|about|your|its|our|their|this|that)\s*(?:[—–]\s|$)/u;
+
+/** A text prop cut off mid-phrase: an ellipsis, or a dangling word before a dash or at the end. */
+function cutPhrase(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (/(…|\.\.\.)$/u.test(trimmed)) return trimmed.slice(-24);
+  const match = DANGLING.exec(trimmed);
+  if (!match) return undefined;
+  const before = trimmed.slice(0, match.index).trim().split(/\s+/u).slice(-2).join(" ");
+  return `${before} ${match[0].trim()}`.trim();
+}
+
+function strings(value: unknown, path: string, out: [string, string][]) {
+  if (typeof value === "string") out.push([path, value]);
+  else if (Array.isArray(value)) value.forEach((v, i) => strings(v, `${path}[${i}]`, out));
+  else if (value && typeof value === "object")
+    for (const [k, v] of Object.entries(value)) strings(v, path ? `${path}.${k}` : k, out);
+  return out;
+}
+
+/** The word the renderer split across two lines, as "CONNECTIO / N", or undefined. */
+function brokenWord({ text, lines }: TextBlockMetrics): string | undefined {
+  const fold = (s: string) => s.toLocaleUpperCase("en-IN");
+  const source = new Set(fold(text).split(/\s+/u).filter(Boolean));
+  const drawn = lines.map((l) => fold(l).split(/\s+/u).filter(Boolean));
+  for (let i = 0; i + 1 < drawn.length; i++) {
+    const end = drawn[i]!.at(-1);
+    const start = drawn[i + 1]![0];
+    if (end && start && !source.has(end) && source.has(end + start)) return `${end} / ${start}`;
+  }
+  for (const word of drawn.flat()) if (!source.has(word)) return word;
+  return undefined;
+}
+
+/**
+ * Rule-based checks on what a scene drew, no agent needed: a text prop cut off
+ * mid-phrase, a word broken across lines, or text that did not fit its box.
+ * Any finding sends the scene back to the scene planner.
+ */
+export function checkSceneText(scene: SceneTextMetrics): FrameIssue[] {
+  const issues: FrameIssue[] = [];
+  for (const [path, value] of strings(scene.props, "", [])) {
+    if (path === "code") continue;
+    const cut = cutPhrase(value);
+    if (cut)
+      issues.push({
+        kind: "text_overflow",
+        detail: `${path} is cut off mid-phrase at "${cut}". Write a complete, shorter phrase.`,
+      });
+  }
+  const seen = new Set<string>();
+  for (const block of scene.blocks) {
+    const id = block.key + "\u0000" + block.text;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (block.overflow)
+      issues.push({
+        kind: "text_overflow",
+        detail: `${block.key} "${block.text.slice(0, 40)}" does not fit its box. Use less text or another component.`,
+      });
+    const broken = brokenWord(block);
+    if (broken)
+      issues.push({
+        kind: "text_overflow",
+        detail: `${block.key} breaks a word across lines ("${broken}"). Use shorter words on this scene or another component.`,
+      });
+  }
+  return issues;
+}
+
+/** Add the rule-based text findings to the vision verdict, scene by scene. */
+function withTextChecks(check: FrameCheck, text: readonly SceneTextMetrics[] = []): FrameCheck {
+  const found = new Map(text.map((scene) => [scene.sceneId, checkSceneText(scene)]));
+  return {
+    ...check,
+    scenes: check.scenes.map((scene) => {
+      const extra = found.get(scene.sceneId) ?? [];
+      if (!extra.length) return scene;
+      return { ...scene, ok: false, issues: [...scene.issues, ...extra] };
+    }),
+  };
 }
 
 const TASK = `Your task: inspect each attached frame against the matching scene in attachment order. Check readability, contrast, clipping, safe areas, caption alignment and expected text. Report exactly one verdict per scene. Give a specific repair for every issue. Issue kinds: ${FRAME_ISSUES.join(", ")}.`;
@@ -67,7 +173,7 @@ export async function checkFrames(
       return undefined;
     },
   });
-  return output;
+  return withTextChecks(output, input.text);
 }
 
 function inspect({ sceneId, path }: SceneFrame, aspect: AspectRatio): FrameCheck["scenes"][number] {

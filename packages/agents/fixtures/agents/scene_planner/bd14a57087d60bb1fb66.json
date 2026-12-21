@@ -1,0 +1,164 @@
+{
+  "styleSlug": "news-in-24-hours",
+  "scenes": [
+    {
+      "id": "S1",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Tech in 24",
+        "headline": "Your Friday build and India's new store rule",
+        "subhead": "Submitted on 1 January. Does the rule apply?"
+      },
+      "lineIds": ["L1"],
+      "transition": "cut"
+    },
+    {
+      "id": "S2",
+      "component": "source_card",
+      "props": {
+        "publisher": "Digital Markets Office",
+        "headline": "A listing rule for app stores with over 50 lakh monthly users in India",
+        "date": "18 Dec 2026"
+      },
+      "lineIds": ["L2"],
+      "transition": "cut"
+    },
+    {
+      "id": "S3",
+      "component": "device_mockup",
+      "props": {
+        "device": "browser",
+        "title": "Submit update for review",
+        "lines": [
+          "Release notes",
+          "Screenshots",
+          "Data-sharing declaration",
+          "Who receives user data, and why"
+        ],
+        "badge": "New field"
+      },
+      "lineIds": ["L3"],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "timeline",
+      "props": {
+        "title": "The submission date decides",
+        "events": [
+          {
+            "when": "31 Dec",
+            "what": "Submitted: reviewed on the old form"
+          },
+          {
+            "when": "1 Jan",
+            "what": "Submitted: declaration required"
+          }
+        ]
+      },
+      "lineIds": ["L4"],
+      "transition": "cut"
+    },
+    {
+      "id": "S5",
+      "component": "source_card",
+      "props": {
+        "publisher": "Akashnet",
+        "headline": "PIN 341001: waitlist, no installation date yet",
+        "date": "20 Dec 2026"
+      },
+      "lineIds": ["L5"],
+      "transition": "slide"
+    },
+    {
+      "id": "S6",
+      "component": "stat_callout",
+      "props": {
+        "value": "₹33,000",
+        "label": "Satellite kit, paid once"
+      },
+      "lineIds": ["L6"],
+      "transition": "cut"
+    },
+    {
+      "id": "S7",
+      "component": "stat_callout",
+      "props": {
+        "value": "₹1,000",
+        "label": "Refundable waitlist deposit"
+      },
+      "lineIds": ["L7"],
+      "transition": "cut"
+    },
+    {
+      "id": "S8",
+      "component": "source_card",
+      "props": {
+        "publisher": "Tech in 24 Lab",
+        "headline": "Mynah Speech 1.2 got the PIN exactly right in 90% of Hindi clips"
+      },
+      "lineIds": ["L8"],
+      "transition": "slide"
+    },
+    {
+      "id": "S9",
+      "component": "stat_callout",
+      "props": {
+        "value": "70%",
+        "label": "PIN exact when speakers mixed in English"
+      },
+      "lineIds": ["L9"],
+      "transition": "cut"
+    },
+    {
+      "id": "S10",
+      "component": "bullet_list",
+      "props": {
+        "title": "Your release checklist",
+        "items": ["Version and release notes", "Store screenshots", "Data-sharing declaration"]
+      },
+      "lineIds": ["L10"],
+      "transition": "wipe"
+    },
+    {
+      "id": "S11",
+      "component": "kinetic_captions",
+      "props": {
+        "highlight": ["blank", "rejected"]
+      },
+      "lineIds": ["L11"],
+      "transition": "cut"
+    },
+    {
+      "id": "S12",
+      "component": "bullet_list",
+      "props": {
+        "title": "Not covered",
+        "items": ["Closed test tracks", "Sideloading: a draft, open for comment"]
+      },
+      "lineIds": ["L12"],
+      "transition": "cut"
+    },
+    {
+      "id": "S13",
+      "component": "headline_card",
+      "props": {
+        "kicker": "Before Friday",
+        "headline": "Submitting on 1 January? Fill in the field"
+      },
+      "lineIds": ["L13"],
+      "transition": "cut"
+    },
+    {
+      "id": "S14",
+      "component": "end_card",
+      "props": {
+        "cta": "Follow Tech in 24",
+        "handle": "@techin24",
+        "nextTease": "Tomorrow: how the stores roll it out"
+      },
+      "lineIds": ["L14"],
+      "transition": "fade"
+    }
+  ]
+}

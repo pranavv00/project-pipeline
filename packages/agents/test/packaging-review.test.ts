@@ -1,13 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  PackageDraft,
-  REVIEW_CHECKS,
-  ReviewAnswer,
-  routeReview,
-  winningTitle,
-  type Script,
-} from "@studio/core";
+import { PackageDraft, REVIEW_CHECKS, ReviewAnswer, winningTitle, type Script } from "@studio/core";
 import {
   applyVideoEvent,
   getBrandBySlug,
@@ -25,8 +18,8 @@ import {
   draftPackage,
   fixtureKeyFor,
   offlinePackage,
-  offlineScript,
   reviewVideo,
+  writeScript,
   type AgentRequest,
   type AgentRunner,
   type ReviewerInput,
@@ -67,10 +60,10 @@ async function recordings(role: string) {
   );
 }
 
-/** The script the offline writer produces for a demo topic. */
-function demoScript(topic: (typeof DEMO_TOPICS)[number]): Script {
+/** The recorded script for a demo topic, read through the writer exactly as production does. */
+async function demoScript(topic: (typeof DEMO_TOPICS)[number]): Promise<Script> {
   const style = styles.find((s) => s.slug === topic.styleSlug)!;
-  return offlineScript({
+  return writeScript(recordingsOnly(), {
     brand,
     style,
     topic: topic.topic,
@@ -130,51 +123,41 @@ describe("recorded packager and reviewer answers", () => {
     const packagers = (await recordings("packager")).map((r) => r.file);
     const reviewers = (await recordings("reviewer")).map((r) => r.file);
     for (const topic of DEMO_TOPICS) {
-      const script = demoScript(topic);
+      const script = await demoScript(topic);
       expect(script.workingTitle).toBe(topic.workingTitle);
       expect(packagers).toContain(`${fixtureKeyFor(`en ${script.workingTitle}`)}.json`);
-      expect(reviewers).toContain(`${fixtureKeyFor(topic.title)}.json`);
+      // One per attempt the reviewer saw: the key adds a digest of the captions and covers.
+      expect(reviewers.some((f) => f.startsWith(`${fixtureKeyFor(topic.title)}-`))).toBe(true);
     }
   });
 });
 
-describe("the demo slate offline, from script to review verdict", () => {
+describe("the demo slate offline, from recorded script to recorded package", () => {
   it.each(DEMO_TOPICS)("$topic", async (topic) => {
     const videoId = await createVideoAt(db, "rendered", { topic: topic.topic });
-    const script = demoScript(topic);
-    const runner = recordingsOnly();
-
-    const { draft, fallback } = await draftPackage(runner, videoId, script);
+    const script = await demoScript(topic);
+    const { draft, fallback } = await draftPackage(recordingsOnly(), videoId, script);
     expect(fallback).toBe(false);
     expect(winningTitle(draft)).toBe(topic.title);
     expect(new Set(draft.thumbnails).size).toBe(3);
-    const domain = new URL(topic.lead.url).hostname.replace(/^www\./, "").split(".")[0]!;
-    expect(draft.summary.toLowerCase()).toContain(domain);
-    expect(draft.hashtags).toContain("#TechIn24");
-
-    const answer = await reviewVideo(runner, videoId, reviewerInput(script, draft));
-    // The offline writer's rehearsal says nothing about the topic, so an honest
-    // reviewer must not pass it.
-    const route = routeReview(answer.scores, answer);
-    expect(route).toMatchObject({ verdict: "send_back", to: "editor_in_chief" });
-    expect(answer.confident).toBe(true);
-    for (const check of REVIEW_CHECKS) expect(answer.scores[check].score).toBeGreaterThanOrEqual(1);
-
+    // Every figure the package shows is one the video says.
+    const spoken = script.lines.map((l) => l.text).join(" ");
+    for (const n of [draft.summary, ...draft.titles.map((t) => t.title), ...draft.thumbnails]
+      .join(" ")
+      .match(/\d+(?:[.,]\d+)*%?/g) ?? [])
+      expect(spoken, n).toContain(n);
     const { rows } = await db.query<{ role: string; model: string; status: string }>(
       "SELECT role, model, status FROM agent_runs WHERE video_id=$1 ORDER BY role",
       [videoId],
     );
-    expect(rows).toEqual([
-      { role: "packager", model: "recording", status: "ok" },
-      { role: "reviewer", model: "recording", status: "ok" },
-    ]);
+    expect(rows).toEqual([{ role: "packager", model: "recording", status: "ok" }]);
   });
 });
 
 describe("the reviewer fails closed", () => {
   it("is unavailable with no recording and no live runner, and the video cannot be approved", async () => {
     const videoId = await createVideoAt(db, "packaged", { topic: "An unrecorded story" });
-    const script = demoScript(DEMO_TOPICS[0]);
+    const script = await demoScript(DEMO_TOPICS[0]);
     const draft = offlinePackage({ ...script, workingTitle: "An unrecorded story" });
     const seen: AgentRequest<unknown>[] = [];
     const runner = createOfflineRunner({ db });
@@ -244,11 +227,10 @@ describe("the packager's offline fallback", () => {
     expect(rows).toEqual([{ model: "offline", status: "ok" }]);
   });
 
-  it("takes its titles from the working title when it has no unspoken numbers", () => {
-    const draft = offlinePackage(demoScript(DEMO_TOPICS[0]));
-    expect(winningTitle(draft)).toBe("India’s rules for app — Would this change how you work");
-    expect(draft.titles[1]!.title).toBe("India’s rules for app");
-    expect(draft.hashtags).toEqual(["#India", "#rules", "#app"]);
+  it("takes its titles from the working title when it has no unspoken numbers", async () => {
+    const draft = offlinePackage(await demoScript(DEMO_TOPICS[0]));
+    expect(winningTitle(draft)).toBe(DEMO_TOPICS[0].workingTitle);
+    expect(draft.hashtags).toEqual(["#India", "#new", "#app", "#store"]);
   });
 
   it("is not used when a recording exists", async () => {
@@ -256,7 +238,7 @@ describe("the packager's offline fallback", () => {
     const { fallback } = await draftPackage(
       createOfflineRunner({ db }),
       videoId,
-      demoScript(DEMO_TOPICS[2]),
+      await demoScript(DEMO_TOPICS[2]),
     );
     expect(fallback).toBe(false);
   });

@@ -27,6 +27,8 @@ export * from "./learning/orchestration";
 export * from "./learning/activities";
 export * from "./learning/experiments";
 export * from "./learning/report";
+export { noteFolder } from "./learning/brain";
+export { DEFAULT_BRAIN_DIR, NO_OFFLINE_SCRIPT } from "@studio/agents";
 export * from "./pipeline/activities";
 export * from "./pipeline/orchestration";
 export * from "./pipeline/local";

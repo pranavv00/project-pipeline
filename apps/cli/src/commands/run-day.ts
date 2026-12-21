@@ -50,6 +50,7 @@ export async function runDay(
   const rows = [["video", "title", "final state", "youtube", "instagram", "stopped"]];
   let changed = !research.alreadyRan;
   let errors = false;
+  const failures: string[] = [];
   for (const idea of research.ideas.filter((i) => i.status !== "rejected").slice(0, limit)) {
     const id = idea.videoId;
     const line = (s: string) => out(id + "  " + s);
@@ -72,6 +73,7 @@ export async function runDay(
       },
     );
     let stopped: string;
+    let threw = false;
     try {
       for (;;) {
         const result = await runPipeline(local, id, {
@@ -104,9 +106,19 @@ export async function runDay(
       }
     } catch (error) {
       errors = true;
+      threw = true;
       stopped = String(redact(error instanceof Error ? error.message : String(error)));
     }
     const video = (await getVideo(db, id))!;
+    // A topic waiting for the operator is the gate working, not a failure.
+    if (
+      video.state === "failed" ||
+      (video.state === "needs_human" && video.holdReason !== "awaiting_approval")
+    )
+      failures.push(
+        `${id}  ${idea.topic}  ${video.state}${video.holdReason ? " / " + video.holdReason : ""} — ${(stopped || video.stateDetail || "").replace(/\s+/g, " ")}`,
+      );
+    else if (threw) failures.push(`${id}  ${idea.topic}  error — ${stopped}`);
     const pkg = (await getLatestArtifact(db, id, "package"))?.content as
       { title?: string } | undefined;
     const posts = await listPublications(db, id);
@@ -132,5 +144,10 @@ export async function runDay(
         .trimEnd(),
     );
   if (!changed && !errors) out("Nothing changed.");
-  return errors ? 1 : 0;
+  if (failures.length) {
+    out("");
+    out(`Stopped on a failure: ${failures.length}`);
+    for (const failure of failures) out("  " + failure);
+  }
+  return errors || failures.length ? 1 : 0;
 }
