@@ -1,10 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { CutList, Transcript } from "@studio/core";
+import { checkCoverage, CutList, speechStretches, Transcript } from "@studio/core";
 import { temporary } from "../../src/ffmpeg/run";
 import { FakeTranscriber, type TranscriptionReport } from "../../src/transcribe";
 import { verifyModel } from "../../src/transcribe/model";
+import { NoWordsHeardError } from "../../src/transcribe/transcript";
 import { parseWhisper, transcribeWindows, whisperArgs } from "../../src/transcribe/whisper";
 
 function request(cutFile: string, duration = 1000) {
@@ -89,12 +90,76 @@ it("pins language, context, deterministic decoding and word JSON flags", () => {
   }
 });
 
+it("the sentence pass asks for 70-character segments and the kit's entropy threshold", () => {
+  expect(whisperArgs("model", "clip", "out", "hinglish", true)).toEqual([
+    "-m",
+    "model",
+    "-f",
+    "clip",
+    "-l",
+    "hi",
+    "-mc",
+    "0",
+    "-t",
+    "4",
+    "-nf",
+    "-np",
+    "-ojf",
+    "-of",
+    "out",
+    "-ml",
+    "70",
+    "-sow",
+    "-et",
+    "2.2",
+  ]);
+});
+
 it("reads recorded full JSON and ignores special tokens in multi-token confidence", async () => {
   // Local meSpeak en-us at 135 wpm, 16 kHz mono, large-v3-turbo -l en -ml 1 -sow -ojf.
   const output = parseWhisper(await readFile(join(import.meta.dirname, "whisper.json"), "utf8"));
   expect(output.map((w) => w.heard).join(" ")).toBe("The quick brown fox jumps over the lazy dog.");
   expect(output[0]).toEqual({ heard: "The", confidence: 0.811847, cutStartMs: 10, cutEndMs: 270 });
   expect(output.at(-1)?.confidence).toBeCloseTo((0.993976 + 0.796839) / 2, 6);
+});
+
+it("reads a recorded Hindi output and spells it the house way", async () => {
+  const parsed = parseWhisper(await readFile(join(import.meta.dirname, "whisper-hi.json"), "utf8"));
+  const cutList = CutList.parse({
+    schemaVersion: 1,
+    sourceSha256: "a".repeat(64),
+    sourceDurationMs: 4000,
+    cutDurationMs: 4000,
+    settings: {
+      silenceThresholdDb: -32,
+      minSilenceMs: 450,
+      padMs: 0,
+      minKeepMs: 250,
+      joinFadeMs: 0,
+    },
+    kept: [{ sourceStartMs: 0, sourceEndMs: 4000, cutStartMs: 0 }],
+    removed: [],
+    verified: null,
+  });
+  const t = Transcript.parse(
+    await transcribeWindows({ cutFile: "cut", cutList, language: "hinglish" }, [], () =>
+      Promise.resolve(parsed),
+    ),
+  );
+  const romans = t.words.map((w) => w.roman);
+  const expected = ["kya", "hain", "baare", "mein", "nahi"];
+  expect(romans).toEqual(expect.arrayContaining(expected));
+  const indices = expected.map((word) => romans.indexOf(word));
+  expect(indices).toEqual([...indices].sort((a, b) => a - b));
+  expect(romans.every((word) => !/[\u0900-\u097F]/u.test(word))).toBe(true);
+  expect(t.words.find((w) => w.heard === "क्या")?.language).toBe("hi");
+  for (const word of t.words.filter((w) => /^\d+$/u.test(w.heard))) {
+    expect(word.language).toBe("other");
+  }
+  expect(t.words[0]?.heard).toBe("क्या");
+  expect(t.words.every((w) => /[\u0900-\u097F]/u.test(w.heard) || /^\d+$/u.test(w.heard))).toBe(
+    true,
+  );
 });
 
 it("raises a sparse window once, and refuses an unresolved cue-only edit", async () => {
@@ -113,8 +178,19 @@ it("raises a sparse window once, and refuses an unresolved cue-only edit", async
       () => Promise.resolve([]),
       (r) => reports.push(r),
     ),
-  ).rejects.toThrow(/coverage/);
+  ).rejects.toThrow(NoWordsHeardError);
   expect(reports[0]?.findings[0]?.why).toBe("cue_only");
+});
+
+it("returns a sparse transcript, and checkCoverage refuses it", async () => {
+  const req = request("cut");
+  const t = await transcribeWindows(req, [], () => Promise.resolve([words[0]!]));
+  expect(t.words).toHaveLength(1);
+  expect(t.gaps).toEqual([{ cutStartMs: 500, cutEndMs: 1000, why: "no_words" }]);
+  expect(checkCoverage(t, speechStretches(req.cutList))).toMatchObject({
+    ok: false,
+    coverage: 0.3,
+  });
 });
 
 it("drops a failed loop after retry without duplicating the preceding window's context", async () => {

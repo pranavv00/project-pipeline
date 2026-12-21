@@ -1,11 +1,12 @@
 import {
   captionSpelling,
-  checkedTranscript,
   cutToSource,
   FOOTAGE_SCHEMA_VERSION,
+  speechStretches,
+  Transcript,
+  transcriptCoverage,
   type TranscriptGap,
   TranscriptWord,
-  type Transcript,
   type CutList,
   type Language,
   type SpeechStretch,
@@ -34,12 +35,14 @@ export interface TranscriptionReport {
 
 export type ReportTranscription = (report: TranscriptionReport) => void;
 
-/** Each kept stretch is speech on the edit clock, including the cutter's small pads. */
-export function speechRanges(cut: CutList) {
-  return cut.kept.map((r, i) => ({
-    cutStartMs: r.cutStartMs,
-    cutEndMs: cut.kept[i + 1]?.cutStartMs ?? cut.cutDurationMs,
-  }));
+/** Whisper heard no usable word in the whole cut: there is nothing to make a transcript of. */
+export class NoWordsHeardError extends Error {
+  constructor() {
+    super(
+      "Whisper heard no usable words in this cut. Check that the clip has speech and that --language matches what is spoken.",
+    );
+    this.name = "NoWordsHeardError";
+  }
 }
 
 /** Project onsets through the cut once and stop both clocks at the same join. */
@@ -52,7 +55,7 @@ export function assembleTranscript(
   cues: SpeechStretch[] = [],
 ): Transcript {
   const { cutDurationMs } = cutList;
-  const speech = speechRanges(cutList);
+  const speech = speechStretches(cutList);
   let clampedWords = 0;
   const words: TranscriptWord[] = [];
   for (const word of heard) {
@@ -85,5 +88,8 @@ export function assembleTranscript(
     words,
     gaps,
   };
-  return checkedTranscript(draft, speech, cues, result => report?.({clampedWords,...result}));
+  const { coverage, findings, words: trusted } = transcriptCoverage(draft, speech, cues);
+  report?.({ clampedWords, coverage, findings });
+  if (trusted.length === 0) throw new NoWordsHeardError();
+  return Transcript.parse({ ...draft, words: trusted, gaps: findings });
 }

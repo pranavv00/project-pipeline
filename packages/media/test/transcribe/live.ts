@@ -2,10 +2,12 @@
 // Without an argument, record the fixture sentence with macOS say.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { CutList, Transcript } from "@studio/core";
+import { CutList, Language, Transcript } from "@studio/core";
 import { run, temporary } from "../../src/ffmpeg/run";
 import { WhisperCppTranscriber } from "../../src/transcribe";
 import { fileDigest } from "../../src/transcribe/model";
+
+const language = Language.parse(process.argv[3] ?? "en");
 
 await temporary(async (directory) => {
   const cutFile = process.argv[2] ?? join(directory, "fox.aiff");
@@ -38,15 +40,17 @@ await temporary(async (directory) => {
     verified: null,
   });
   const t = Transcript.parse(
-    await new WhisperCppTranscriber(console.log).transcribe({ cutFile, cutList, language: "en" }),
+    await new WhisperCppTranscriber(console.log).transcribe({ cutFile, cutList, language }),
   );
-  assert.equal(
-    t.words
-      .map((w) => w.roman)
-      .join(" ")
-      .toLowerCase()
-      .replace(/\.$/u, ""),
-    "the quick brown fox jumps over the lazy dog",
-  );
+  if (!process.argv[2]) {
+    assert.equal(
+      t.words
+        .map((w) => w.roman)
+        .join(" ")
+        .toLowerCase()
+        .replace(/\.$/u, ""),
+      "the quick brown fox jumps over the lazy dog",
+    );
+  }
   console.log(t.words.map((w) => w.roman).join(" "));
 });

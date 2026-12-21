@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
-import { EditPlan, LOOKS, Transcript, TranscriptGap } from "../../src/footage";
+import { CutList, EditPlan, LOOKS, Transcript, TranscriptGap } from "../../src/footage";
 import {
+  checkCoverage,
   correctTranscript,
-  checkedTranscript,
   groupCaptions,
+  speechStretches,
   toSrt,
   toWebVtt,
   transcriptCoverage,
@@ -30,6 +31,32 @@ function example(text = "is question ke baare mein aap kya sochte hain? ab bolo.
   });
 }
 
+it("turns each kept range into one speech stretch on the edit clock", () => {
+  const cut = CutList.parse({
+    schemaVersion: 1,
+    sourceSha256: "b".repeat(64),
+    sourceDurationMs: 1500,
+    cutDurationMs: 1000,
+    settings: {
+      silenceThresholdDb: -32,
+      minSilenceMs: 450,
+      padMs: 0,
+      minKeepMs: 250,
+      joinFadeMs: 0,
+    },
+    kept: [
+      { sourceStartMs: 0, sourceEndMs: 500, cutStartMs: 0 },
+      { sourceStartMs: 1000, sourceEndMs: 1500, cutStartMs: 500 },
+    ],
+    removed: [{ sourceStartMs: 500, sourceEndMs: 1000, why: "silence" }],
+    verified: null,
+  });
+  expect(speechStretches(cut)).toEqual([
+    { cutStartMs: 0, cutEndMs: 500 },
+    { cutStartMs: 500, cutEndMs: 1000 },
+  ]);
+});
+
 it("distinguishes speech holes from untimed cues, removes weak evidence, and refuses a sparse edit", () => {
   const t = example();
   const speech = [{ cutStartMs: 0, cutEndMs: t.cutDurationMs }];
@@ -41,14 +68,35 @@ it("distinguishes speech holes from untimed cues, removes weak evidence, and ref
   expect(
     transcriptCoverage(t, speech, [{ cutStartMs: 1200, cutEndMs: 1560 }]).findings[1]?.why,
   ).toBe("cue_only");
-  expect(() => checkedTranscript(t, speech)).toThrow(/coverage/);
+  const refused = checkCoverage(t, speech);
+  expect(refused.ok).toBe(false);
+  if (!refused.ok) expect(refused.reason).toMatch(/cover/);
   const clean = example();
   clean.words[1]!.confidence = 0.1;
-  const checked = checkedTranscript(clean, speech);
-  expect(checked.words).toHaveLength(10);
-  expect(checked.gaps).toEqual([
+  const checked = checkCoverage(clean, speech);
+  if (!checked.ok) throw new Error(checked.reason);
+  expect(checked.transcript.words).toHaveLength(10);
+  expect(checked.transcript.gaps).toEqual([
     expect.objectContaining({ why: "low_confidence", cutStartMs: 400, cutEndMs: 760 }),
   ]);
+});
+
+it("checkCoverage gives the same answer when run again on its own output", () => {
+  const t = example();
+  t.words[1]!.confidence = 0.1;
+  const speech = [{ cutStartMs: 0, cutEndMs: t.cutDurationMs }];
+  const first = checkCoverage(t, speech);
+  if (!first.ok) throw new Error(first.reason);
+  expect(checkCoverage(first.transcript, speech)).toEqual(first);
+});
+
+it("checkCoverage refuses a transcript whose every word is untrusted", () => {
+  const t = example("ek do teen");
+  for (const w of t.words) w.confidence = 0.1;
+  expect(checkCoverage(t, [{ cutStartMs: 0, cutEndMs: t.cutDurationMs }])).toMatchObject({
+    ok: false,
+    coverage: 0,
+  });
 });
 
 it("finds a lost 25 seconds and rejects looping words or phrases", () => {
@@ -73,6 +121,22 @@ it("corrects display text without rewriting evidence or moving either clock", ()
   expect(corrected.words.slice(1)).toEqual(t.words.slice(1));
   expect(() => correctTranscript(t, ["one"])).toThrow(/word count/);
   expect(() => correctTranscript(t, ["two words", "he", "me"])).toThrow(/word count/);
+});
+
+it("a correction typed in Devanagari is shown in Roman", () => {
+  const t = example("hi he me");
+  const corrected = correctTranscript(t, ["नहीं", "he", "me"]);
+  expect(corrected.words[0]).toEqual({
+    ...t.words[0],
+    roman: "nahi",
+    heard: "hi",
+    corrected: true,
+    sourceStartMs: t.words[0]!.sourceStartMs,
+    sourceEndMs: t.words[0]!.sourceEndMs,
+    cutStartMs: t.words[0]!.cutStartMs,
+    cutEndMs: t.words[0]!.cutEndMs,
+  });
+  expect(corrected.words.slice(1)).toEqual(t.words.slice(1));
 });
 
 it.each(Object.entries(LOOKS))("groups %s for a validated plan", (id, look) => {
@@ -188,6 +252,51 @@ it("respects pauses, sentence ends and gaps and keeps a short tail readable", ()
   ]);
 });
 
+it("never starts a group on a postposition", () => {
+  const t = example("main kal ghar se aaya aur maine unko yeh baat kahi");
+  const postpositions = ["se", "ko", "mein", "par", "tak", "ne", "ka", "ki"];
+  for (const rules of [LOOKS.yellow.captions, LOOKS.minimal.captions]) {
+    const { groups } = groupCaptions(t, rules);
+    for (const group of groups) {
+      expect(postpositions).not.toContain(t.words[group.words.first]?.roman);
+    }
+  }
+});
+
+it("breaks at a pause of 450 ms", () => {
+  const base = example("ek do teen chaar");
+  const t = Transcript.parse({
+    ...base,
+    cutDurationMs: base.cutDurationMs + 500,
+    words: base.words.map((w, i) =>
+      i >= 2
+        ? {
+            ...w,
+            cutStartMs: w.cutStartMs + 500,
+            cutEndMs: w.cutEndMs + 500,
+            sourceStartMs: w.sourceStartMs + 500,
+            sourceEndMs: w.sourceEndMs + 500,
+          }
+        : w,
+    ),
+  });
+  const { groups } = groupCaptions(t, LOOKS.minimal.captions);
+  for (const { words } of groups) {
+    expect(words.first <= 1 && words.last >= 2).toBe(false);
+  }
+});
+
+it("the last group stops where an unheard stretch begins", () => {
+  const base = example("ab bolo");
+  const withGap = Transcript.parse({
+    ...base,
+    cutDurationMs: 1800,
+    gaps: [{ cutStartMs: 800, cutEndMs: 1800, why: "no_words" }],
+  });
+  expect(groupCaptions(withGap, LOOKS.minimal.captions).groups.at(-1)?.endMs).toBe(800);
+  expect(groupCaptions(base, LOOKS.minimal.captions).groups.at(-1)?.endMs).toBe(800);
+});
+
 function parse(text: string) {
   const blocks = text.trim().split("\n\n");
   if (blocks[0] === "WEBVTT") blocks.shift();
@@ -218,4 +327,21 @@ it("round trips identical Roman SRT and VTT cues without spanning a gap", () => 
   expect(cues[0]).toEqual({ times: [0, 1160], lines: ["aap kya sochte"] });
   expect(cues[1]?.times[0]).toBe(1600);
   expect(cues.flatMap((c) => c.lines).join(" ")).toBe(t.words.map((w) => w.roman).join(" "));
+});
+
+it("no cue is longer than two lines of 42 characters", () => {
+  const text =
+    "aaj hum baat karenge ki AI kaise kaam karta hai aur kyun yeh itna zaroori hai sabke liye har din har jagah bina ruke chalta rehta hai sach mein bahut";
+  const t = example(text);
+  for (const output of [toSrt(t), toWebVtt(t)]) {
+    const cues = parse(output);
+    expect(cues.length).toBeGreaterThan(0);
+    for (const [i, cue] of cues.entries()) {
+      expect(cue.lines.length).toBeGreaterThanOrEqual(1);
+      expect(cue.lines.length).toBeLessThanOrEqual(2);
+      expect(cue.lines.every((line) => line.length <= 42)).toBe(true);
+      if (i > 0) expect(cue.times[0]!).toBeGreaterThanOrEqual(cues[i - 1]!.times[1]!);
+    }
+    expect(cues.flatMap((c) => c.lines).join(" ")).toBe(text);
+  }
 });

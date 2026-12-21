@@ -16,6 +16,7 @@ export type {
   ReportTranscription,
 } from "./transcript";
 export { WhisperCppTranscriber } from "./whisper";
+export { NoWordsHeardError } from "./transcript";
 
 /** Offline JSON fixture mapping cut SHA-256 to an array of recognised cut-time words. */
 export class FakeTranscriber implements Transcriber {

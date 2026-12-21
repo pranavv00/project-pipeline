@@ -1,4 +1,4 @@
-import { Transcript, TranscriptGap, type TranscriptWord } from "../footage";
+import { type CutList, Transcript, TranscriptGap, type TranscriptWord } from "../footage";
 
 // Leave room for breathing and cut padding, while requiring three quarters of speech.
 export const MIN_SPEECH_COVERAGE = 0.75;
@@ -9,6 +9,14 @@ export const WORD_WINDOW_MS = 12000;
 export interface SpeechStretch {
   cutStartMs: number;
   cutEndMs: number;
+}
+
+/** Each kept range of a cut as one speech stretch on the edit clock. */
+export function speechStretches(cut: Pick<CutList, "kept" | "cutDurationMs">): SpeechStretch[] {
+  return cut.kept.map((r, i) => ({
+    cutStartMs: r.cutStartMs,
+    cutEndMs: cut.kept[i + 1]?.cutStartMs ?? cut.cutDurationMs,
+  }));
 }
 
 function overlap(a: SpeechStretch, b: SpeechStretch) {
@@ -107,18 +115,32 @@ export function transcriptCoverage(
   return { coverage, findings, words, accepted: coverage >= MIN_SPEECH_COVERAGE };
 }
 
-/** Refuse sparse transcripts and remove untrusted words before downstream timing. */
-export function checkedTranscript(
+/** The coverage gate's answer: the cleaned transcript, or why it is refused. */
+export type CoverageCheck =
+  | { ok: true; transcript: Transcript; coverage: number; findings: TranscriptGap[] }
+  | { ok: false; reason: string; coverage: number; findings: TranscriptGap[] };
+
+/** Drop untrusted words into gaps, and refuse a transcript whose words cover too little speech. */
+export function checkCoverage(
   t: Transcript,
   speech: readonly SpeechStretch[],
   cues: readonly SpeechStretch[] = [],
-  report?: (result: {coverage:number;findings: TranscriptGap[]})=>void,
-) {
+): CoverageCheck {
   const { coverage, findings, words, accepted } = transcriptCoverage(t, speech, cues);
-  report?.({coverage,findings});
-  if (!accepted)
-    throw new Error(
-      `Speech coverage ${(coverage * 100).toFixed(1)}% below ${MIN_SPEECH_COVERAGE * 100}%: check missing speech and word confidence`,
-    );
-  return Transcript.parse({ ...t, words, gaps: findings });
+  if (!accepted || words.length === 0)
+    return {
+      ok: false,
+      coverage,
+      findings,
+      reason:
+        `The words heard cover ${(coverage * 100).toFixed(1)}% of the speech, ` +
+        `below the ${MIN_SPEECH_COVERAGE * 100}% needed. Check the clip's sound and that ` +
+        `--language matches what is spoken, then run the edit again.`,
+    };
+  return {
+    ok: true,
+    coverage,
+    findings,
+    transcript: Transcript.parse({ ...t, words, gaps: findings }),
+  };
 }

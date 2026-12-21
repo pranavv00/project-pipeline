@@ -120,7 +120,9 @@ export async function transcribeWindows(
       const retry = await attempt(true);
       if (
         !retry.looping &&
-        (best.looping || (best.sparse && !retry.sparse) || (retry.sparse===best.sparse && retry.coverage > best.coverage))
+        (best.looping ||
+          (best.sparse && !retry.sparse) ||
+          (retry.sparse === best.sparse && retry.coverage > best.coverage))
       )
         best = retry;
     }
@@ -128,7 +130,7 @@ export async function transcribeWindows(
       const cue = cues.some((c) => c.cutStartMs < end && c.cutEndMs > start);
       const why = best.looping
         ? "repetition"
-        : best.words.some(w=>w.confidence<MIN_WORD_CONFIDENCE)
+        : best.words.some((w) => w.confidence < MIN_WORD_CONFIDENCE)
           ? "low_confidence"
           : cue
             ? "cue_only"
