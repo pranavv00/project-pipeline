@@ -126,19 +126,13 @@ export async function renderFilm({
         const clips: string[] = [];
         for (const [index, scene] of input.scenes.entries()) {
           progress?.(`${input.chapterId ?? "Film"} ${scene.id} ${scene.component}`);
-          // The incoming clip also draws the preceding scene during a transition.
-          const transitionContext = JSON.stringify([
-            fingerprint,
-            scene.transition === "cut" ? undefined : input.scenes[index - 1],
-            input.scenes[index + 1]?.transition,
-          ]);
           const { video, still } = await checkpoint(
             measured,
             input,
             index,
             resolve(cacheDir),
             timeoutMs,
-            transitionContext,
+            fingerprint,
           );
           clips.push(video);
           await copyFile(

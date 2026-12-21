@@ -1,4 +1,4 @@
-import { normalizeText, PackageDraft, type Script, type VideoId } from "@studio/core";
+import { isOwnLabel, normalizeText, PackageDraft, type Script, type VideoId } from "@studio/core";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { dataBlock, systemPrompt } from "../runner/prompt";
 import type { AgentRunner } from "../runner/types";
@@ -20,11 +20,9 @@ const FILLER = new Set([
 const CLICKBAIT =
   /https?:\/\/|you[\s_]*won['’]?t[\s_]*believe|shocking[\s_]*truth|click[\s_]*here/i;
 
-/** Reduce a label to letters and digits, so "Tech in 24" and "#TechIn24" compare equal. */
-const compact = (text: string) =>
-  normalizeText(text)
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "");
+/** The numbers written in a text, in ASCII digits whichever script wrote them. */
+const figures = (text: string): string[] =>
+  text.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).match(NUMBER) ?? [];
 
 /** What the packager produced, and whether it came from the deterministic fallback rather than an agent. */
 export interface PackagerResult {
@@ -76,13 +74,12 @@ export async function draftPackage(
     },
     check: (p) => {
       // A channel's own name may hold a number ("Tech in 24"). As a tag it is a label, not a claim.
-      const own = brandName ? compact(brandName) : undefined;
-      const labels = [...p.tags, ...p.hashtags].filter((label) => compact(label) !== own);
+      const labels = [...p.tags, ...p.hashtags].filter((label) => !isOwnLabel(label, brandName));
       const copy = [...p.titles.map((t) => t.title), ...p.thumbnails, p.summary, ...labels].join(
         " ",
       );
-      const numbers: string[] = narration.match(NUMBER) ?? [];
-      if ((copy.match(NUMBER) ?? []).some((n) => !numbers.includes(n)))
+      const numbers = figures(narration);
+      if (figures(copy).some((n) => !numbers.includes(n)))
         return "Use only numbers that appear in the video.";
       if (CLICKBAIT.test(copy)) return "Remove links and clickbait.";
       return undefined;
@@ -119,9 +116,9 @@ function distinct(texts: string[]): string[] {
  */
 export function offlinePackage(script: Narration): PackageDraft {
   const narration = script.lines.map((l) => l.text);
-  const spoken = new Set(narration.join("\n").match(NUMBER) ?? []);
+  const spoken = new Set(figures(narration.join("\n")));
   const usable = (text: string) =>
-    !CLICKBAIT.test(text) && (text.match(NUMBER) ?? []).every((n) => spoken.has(n));
+    !CLICKBAIT.test(text) && figures(text).every((n) => spoken.has(n));
   const [lead = script.workingTitle] = script.workingTitle.split(/\s+[—–|:]\s+/u);
   const base = [lead, script.workingTitle, ...narration].find(usable) ?? narration[0]!;
 

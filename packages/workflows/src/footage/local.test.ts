@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ManualClock, SourceClip } from "@studio/core";
-import { getLatestArtifact, getVideo, getVideoOrigin } from "@studio/db";
+import { DEMO_BRAND_ID, getLatestArtifact, getVideo, getVideoOrigin } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { temporary } from "@studio/media/ffmpeg";
 import { DiskStore } from "@studio/storage";
@@ -49,9 +49,11 @@ describe("footage intake and routing", () => {
     const clipRow = await getLatestArtifact(rt.db, first.videoId, "source_clip");
     const clip = SourceClip.parse(clipRow!.content);
     expect(clip.declaration.fileName).toBe(basename(clipPath));
-    expect(clip.original.storageKey).toBe(`footage/${clip.original.sha256}/original.mp4`);
+    expect(clip.original.storageKey).toBe(
+      `footage/${DEMO_BRAND_ID}/${clip.original.sha256}/original.mp4`,
+    );
     expect(clip.normalised.storageKey).toBe(
-      `footage/${clip.original.sha256}/normalised-${clip.normalised.sha256}.mp4`,
+      `footage/${DEMO_BRAND_ID}/${clip.original.sha256}/normalised-${clip.normalised.sha256}.mp4`,
     );
     await temporary(async (tmp) => {
       await rt.store.getToFile(clip.original.storageKey, join(tmp, "orig.mp4"));

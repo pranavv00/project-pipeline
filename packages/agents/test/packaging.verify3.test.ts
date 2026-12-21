@@ -62,9 +62,8 @@ it("refuses a title with a number the narration never says, after three attempts
   ).rejects.toBeInstanceOf(AgentOutputError);
 });
 
-// The number check matches only ASCII digits (\d), so an invented figure written in Devanagari
-// digits, the normal script for a Hindi brand, passes into the package title unchecked.
-it.fails("refuses an invented figure written in Devanagari digits", async () => {
+// Devanagari digits are the normal script for a Hindi brand.
+it("refuses an invented figure written in Devanagari digits", async () => {
   await expect(
     attempt("hi", "केस्ट्रेल ने दाम ५०% घटाए", "केस्ट्रेल ने दाम ९०% घटाए"),
   ).rejects.toBeInstanceOf(AgentOutputError);

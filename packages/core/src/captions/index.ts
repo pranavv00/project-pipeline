@@ -19,7 +19,7 @@ export function captionSpelling(text: string, language: Language) {
   const shown = captionCase(roman);
   if (language === "en" || (language === "hinglish" && shown !== roman)) return shown;
   return roman.replace(/^[a-z]+/u, (word) =>
-    language === "hinglish" && (word === "he" || word === "me") ? word : canonicalHinglish(word),
+    word === "he" || word === "me" ? word : canonicalHinglish(word),
   );
 }
 

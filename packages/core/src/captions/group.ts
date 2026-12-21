@@ -1,3 +1,4 @@
+import { CRAFT_RULES } from "../craft/registry";
 import { CaptionTrack, type GroupCaptions, type Transcript, type WordSpan } from "../footage";
 
 const sentenceEnd = /[.?!।]["'”)]*$/u;
@@ -27,6 +28,8 @@ function linked(left: string, right: string) {
 }
 
 // Solve from the end so a full group cannot strand a fast one-word tail.
+const { openingPadMs } = CRAFT_RULES.first_frame_designed.threshold;
+
 // Prefer intact postpositions, then minimum size, then readable dwell time.
 /** Choose readable, disjoint phrases within the look’s word and character limits. */
 export const groupCaptions: GroupCaptions = (t, rules) => {
@@ -67,7 +70,7 @@ export const groupCaptions: GroupCaptions = (t, rules) => {
   const starts = spans.map(({ first }) => {
     const onset = words[first]!.cutStartMs;
     return Math.max(
-      onset - leadMs,
+      first === 0 && onset < openingPadMs ? 0 : onset - leadMs,
       words[first - 1]?.cutEndMs ?? 0,
       ...t.gaps.filter((g) => g.cutEndMs <= onset).map((g) => g.cutEndMs),
     );

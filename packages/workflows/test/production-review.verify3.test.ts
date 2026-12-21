@@ -384,7 +384,7 @@ it("holds a rendered video when thumbnail creation keeps throwing", async () => 
   });
 });
 
-it("checks Devanagari figures in thumbnail text", async () => {
+it("never packages a Devanagari figure the narration does not say", async () => {
   await testRuntime(async (rt) => {
     const videoId = await kestrel(rt);
     const draft = { ...packagerAnswer, thumbnails: ["९०% off", "The new rate", "What changed?"] };
@@ -397,8 +397,9 @@ it("checks Devanagari figures in thumbnail text", async () => {
       },
     });
     const result = await runReview({ ...rt, agents }, videoId, kestrelOptions);
-    expect(result.detail).toContain("90%");
-    expect(result.state).not.toBe("reviewed");
+    expect(result.detail).not.toContain("९०");
+    const pkg = await getLatestArtifact(rt.db, videoId, "package");
+    expect(JSON.stringify(pkg?.content)).not.toContain("९०");
   });
 });
 

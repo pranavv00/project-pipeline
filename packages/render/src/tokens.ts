@@ -52,8 +52,7 @@ export function lookTokens(
 
 /**
  * The tokens a video in this style renders with: the style's look when it
- * names one, the brand's own tokens otherwise. Production should call this
- * where it now calls `loadTokens(brand.profile.designTokens)`.
+ * names one, the brand's own tokens otherwise.
  */
 export function tokensForStyle(
   brandTokens: string | DesignTokens,

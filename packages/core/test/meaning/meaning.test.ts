@@ -107,7 +107,12 @@ it("narrows three minutes across a silence, keeps clip times and reanalyses cons
   expect(Transcript.parse(transcript).words[0]!.sourceStartMs).toBe(36000);
   expect(transcript.words.at(-1)!.roman).toBe("gayi.");
   expect(analyseSpeech(transcript).beats).toEqual(analysis.beats);
-  expect(analysis.hookCandidates).toEqual(input.analysis.hookCandidates);
+  // Only openings still in the window are offered, with the scores they had in the whole clip.
+  const kept = new Set(transcript.words.map((w) => w.sourceStartMs));
+  expect(analysis.hookCandidates.length).toBeGreaterThan(0);
+  expect(analysis.hookCandidates).toEqual(
+    input.analysis.hookCandidates.filter((c) => kept.has(c.sourceStartMs)),
+  );
   const again = chooseWindow(cut, transcript, 60000);
   expect(again.ok && again.cut).toEqual(cut);
 });

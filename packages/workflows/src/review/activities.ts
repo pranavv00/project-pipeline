@@ -13,12 +13,14 @@ import {
 } from "@studio/agents";
 import {
   type BrandId,
+  DesignTokens,
   ReviewAnswer,
   redact,
   MAX_REWORKS,
   VideoPackage,
   detectSensitive,
   failedChecks,
+  isOwnLabel,
   routeReview,
   winningTitle,
   type VideoId,
@@ -162,13 +164,25 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
     };
     const cleanCaption = stripMarker(caption, "instagram");
     const cleanDescription = stripMarker(description, "youtube");
+    // What the number checks read: our copy, without the channel's own name as a tag.
+    const channel = (await getBrand(db, video.brandId))?.name;
+    const claims = (text: string) =>
+      text.replace(/#[\p{L}\p{M}\p{N}_]+/gu, (tag) => (isOwnLabel(tag, channel) ? "" : tag));
+    const checkedCopy = {
+      caption: claims(cleanCaption),
+      description: claims(cleanDescription),
+      tags: tags.filter((tag) => !isOwnLabel(tag, channel)),
+      hashtags: hashtags.filter((tag) => !isOwnLabel(tag, channel)),
+    };
     if (data.origin === "footage") {
       const invented = unspokenNumber(data.transcript, [
         ...data.onScreen,
         ...data.captions,
         title,
-        cleanDescription,
-        cleanCaption,
+        checkedCopy.description,
+        checkedCopy.caption,
+        ...checkedCopy.tags,
+        ...checkedCopy.hashtags,
         ...p.thumbnails,
       ]);
       if (invented !== null) {
@@ -201,7 +215,14 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       const answer = await reviewVideo(forBrand(video.brandId), videoId, {
         origin: "footage",
         video: { frames, captions: data.captions, onScreen: data.onScreen },
-        package: { title, description, caption, tags, hashtags, thumbnails: covers },
+        package: {
+          title,
+          description: cleanDescription,
+          caption: cleanCaption,
+          tags,
+          hashtags,
+          thumbnails: covers,
+        },
         transcript: {
           text: data.transcript,
           declaration: `These are the operator's own words, in a clip they filmed and declared as theirs on ${data.declaration.declaredAt} (file ${data.declaration.fileName}).`,
@@ -244,14 +265,21 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
     );
     const answer = await reviewVideo(forBrand(video.brandId), videoId, {
       video: { frames, captions: data.captions, onScreen: data.onScreen },
-      package: { title, description, caption, tags, hashtags, thumbnails: covers },
+      package: {
+        title,
+        description: cleanDescription,
+        caption: cleanCaption,
+        tags,
+        hashtags,
+        thumbnails: covers,
+      },
       sources,
     });
     const checked = checkEvidence(ReviewAnswer.parse(redact(answer)), {
       // The delivery reference is a digest, not a numeric claim.
       package: {
         ...p,
-        caption: cleanCaption,
+        ...checkedCopy,
       },
       ...data,
       pages: new Map(sources.map((s) => [s.url, s.page])),
@@ -331,12 +359,13 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           data.origin === "footage" ? data.narration : data.script,
           brand.name,
         );
+        // A generated video's covers use the look its scenes were planned with.
+        const planned = (await getLatestArtifact(db, videoId, "scene_plan"))?.meta.tokens;
+        const tokens = planned
+          ? DesignTokens.parse(planned)
+          : loadTokens(brand.profile.designTokens);
         const keys = await temporary(async (dir) => {
-          const files = await thumbnails(
-            loadTokens(brand.profile.designTokens),
-            draft.thumbnails,
-            dir,
-          );
+          const files = await thumbnails(tokens, draft.thumbnails, dir);
           return Promise.all(
             files.map(async (file, i) => {
               const bytes = await readFile(file);

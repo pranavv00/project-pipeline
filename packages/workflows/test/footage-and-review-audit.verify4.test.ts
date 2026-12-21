@@ -144,382 +144,364 @@ async function seedMeasuredTen(
 }
 
 describe("verify4 workflows: footage, review checks, style looks, learning, and operator holds", () => {
-  // BUG: review/activities.ts:174-182 omits `tags` from unspokenNumber(), so an invented figure
-  // placed in `tags` (e.g. "top 10 ai tools") escapes the footage unspoken-number gate.
-  it.fails(
-    "blocks an unspoken number in footage package tags during review",
-    async () => {
-      const clipPath = join(dir, "tags-clip.mp4");
-      await makeClip(clipPath, 13);
-      const intake = await startFootage(rt, {
-        brandSlug: "demo",
-        file: clipPath,
-        own: true,
-        topic: "No numbers spoken",
-        look: "editorial",
-      });
-      expect(intake.ok).toBe(true);
-      if (!intake.ok) return;
-      const videoId = intake.videoId;
-      const noNumberWords = DEMO_WORDS.replace(/\d+/g, "bahut");
-      const footageActs = createFootageActivities(rt, {
-        transcriber: placedTranscriber(noNumberWords, join(dir, "tags-tr.json")),
-        reelRenderer: patternRenderer,
-        cacheDir: join(dir, "tags-chunks"),
-      });
-      const prep = await footageActs.prepare({ videoId, checkSensitive: false });
-      expect(prep.ok).toBe(true);
-      const planned = await footageActs.plan({ videoId, revision: 0, feedback: null });
-      expect(planned.ok).toBe(true);
-      await footageActs.render({ videoId, revision: 0, feedback: null });
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "render_completed" },
-        { actor: "editor", at: clock.now() },
-      );
-      const afterRender = await getVideo(db, videoId);
-      expect(afterRender?.state).toBe("rendered");
+  it("blocks an unspoken number in footage package tags during review", async () => {
+    const clipPath = join(dir, "tags-clip.mp4");
+    await makeClip(clipPath, 13);
+    const intake = await startFootage(rt, {
+      brandSlug: "demo",
+      file: clipPath,
+      own: true,
+      topic: "No numbers spoken",
+      look: "editorial",
+    });
+    expect(intake.ok).toBe(true);
+    if (!intake.ok) return;
+    const videoId = intake.videoId;
+    const noNumberWords = DEMO_WORDS.replace(/\d+/g, "bahut");
+    const footageActs = createFootageActivities(rt, {
+      transcriber: placedTranscriber(noNumberWords, join(dir, "tags-tr.json")),
+      reelRenderer: patternRenderer,
+      cacheDir: join(dir, "tags-chunks"),
+    });
+    const prep = await footageActs.prepare({ videoId, checkSensitive: false });
+    expect(prep.ok).toBe(true);
+    const planned = await footageActs.plan({ videoId, revision: 0, feedback: null });
+    expect(planned.ok).toBe(true);
+    await footageActs.render({ videoId, revision: 0, feedback: null });
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "render_completed" },
+      { actor: "editor", at: clock.now() },
+    );
+    const afterRender = await getVideo(db, videoId);
+    expect(afterRender?.state).toBe("rendered");
 
-      const clipRow = (await getLatestArtifact(db, videoId, "source_clip"))!;
-      const planRow = (await getLatestArtifact(db, videoId, "edit_plan"))!;
-      const portrait = (await getLatestArtifact(db, videoId, "render", "9:16"))!;
-      const landscape = await getLatestArtifact(db, videoId, "render", "16:9");
-      const coverKey = `${videoId}/covers/0.png`;
-      await writeFile(join(dir, "cover.png"), Buffer.from([137, 80, 78, 71]));
-      await rt.store.put(coverKey, Buffer.from([137, 80, 78, 71]));
-      const renders = {
-        instagram: { aspect: "9:16" as const, id: portrait.id, version: portrait.version },
-        youtube: landscape
-          ? { aspect: "16:9" as const, id: landscape.id, version: landscape.version }
-          : { aspect: "9:16" as const, id: portrait.id, version: portrait.version },
-      };
-      const delivery = prepareDelivery(videoId, {
-        title: "Simple talk",
-        description: "Simple summary #simple",
-        caption: "Simple summary #simple",
-        tags: ["top 10 ai tools"],
-        styleVersion: "footage-editorial",
-        thumbnailKey: coverKey,
-        renders,
-      });
-      const pkg = VideoPackage.parse({
-        titles: Array.from({ length: 10 }, (_, i) => ({
-          title: i === 0 ? "Simple talk" : `Simple talk variant ${i}`,
-          score: 90 - i,
-        })),
-        summary: "Simple summary",
-        hashtags: ["#simple"],
-        thumbnails: ["Simple A", "Simple B", "Simple C"],
-        thumbnailKeys: [coverKey, `${videoId}/covers/1.png`, `${videoId}/covers/2.png`],
-        ...delivery,
-        renders,
-      });
-      await rt.store.put(`${videoId}/covers/1.png`, Buffer.from([137, 80, 78, 71]));
-      await rt.store.put(`${videoId}/covers/2.png`, Buffer.from([137, 80, 78, 71]));
-      const sig = [clipRow.id, planRow.id, portrait.id, landscape?.id].join("/");
-      const { artifact: pkgArt } = await saveArtifact(db, {
-        videoId,
-        kind: "package",
-        createdBy: "packager",
-        content: pkg,
-        meta: { signature: sig },
-      });
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "package_built" },
-        { actor: "packager", at: clock.now() },
-      );
-      const latestEvt = (
-        await db.query<{ id: number }>(
-          "SELECT id FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
-          [videoId],
-        )
-      ).rows[0]!.id;
+    const clipRow = (await getLatestArtifact(db, videoId, "source_clip"))!;
+    const planRow = (await getLatestArtifact(db, videoId, "edit_plan"))!;
+    const portrait = (await getLatestArtifact(db, videoId, "render", "9:16"))!;
+    const landscape = await getLatestArtifact(db, videoId, "render", "16:9");
+    const coverKey = `${videoId}/covers/0.png`;
+    await writeFile(join(dir, "cover.png"), Buffer.from([137, 80, 78, 71]));
+    await rt.store.put(coverKey, Buffer.from([137, 80, 78, 71]));
+    const renders = {
+      instagram: { aspect: "9:16" as const, id: portrait.id, version: portrait.version },
+      youtube: landscape
+        ? { aspect: "16:9" as const, id: landscape.id, version: landscape.version }
+        : { aspect: "9:16" as const, id: portrait.id, version: portrait.version },
+    };
+    const delivery = prepareDelivery(videoId, {
+      title: "Simple talk",
+      description: "Simple summary #simple",
+      caption: "Simple summary #simple",
+      tags: ["top 10 ai tools"],
+      styleVersion: "footage-editorial",
+      thumbnailKey: coverKey,
+      renders,
+    });
+    const pkg = VideoPackage.parse({
+      titles: Array.from({ length: 10 }, (_, i) => ({
+        title: i === 0 ? "Simple talk" : `Simple talk variant ${i}`,
+        score: 90 - i,
+      })),
+      summary: "Simple summary",
+      hashtags: ["#simple"],
+      thumbnails: ["Simple A", "Simple B", "Simple C"],
+      thumbnailKeys: [coverKey, `${videoId}/covers/1.png`, `${videoId}/covers/2.png`],
+      ...delivery,
+      renders,
+    });
+    await rt.store.put(`${videoId}/covers/1.png`, Buffer.from([137, 80, 78, 71]));
+    await rt.store.put(`${videoId}/covers/2.png`, Buffer.from([137, 80, 78, 71]));
+    const sig = [clipRow.id, planRow.id, portrait.id, landscape?.id].join("/");
+    const { artifact: pkgArt } = await saveArtifact(db, {
+      videoId,
+      kind: "package",
+      createdBy: "packager",
+      content: pkg,
+      meta: { signature: sig },
+    });
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "package_built" },
+      { actor: "packager", at: clock.now() },
+    );
+    const latestEvt = (
+      await db.query<{ id: number }>(
+        "SELECT id FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
+        [videoId],
+      )
+    ).rows[0]!.id;
 
-      const passRt = await createRuntime(
-        {},
-        {
-          db,
-          clock,
-          store: rt.store,
-          agents: {
-            mode: "fixture",
-            run: () =>
-              Promise.resolve({
-                output: okReview as never,
-                usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
-                durationMs: 1,
-                attempts: 1,
-              }),
-          },
+    const passRt = await createRuntime(
+      {},
+      {
+        db,
+        clock,
+        store: rt.store,
+        agents: {
+          mode: "fixture",
+          run: () =>
+            Promise.resolve({
+              output: okReview as never,
+              usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
+              durationMs: 1,
+              attempts: 1,
+            }),
         },
-      );
-      const acts = createReviewActivities(passRt, {
-        ...demoOptions,
-        inspect: () => Promise.resolve({ frames: ["f.png"], quality: [] }),
-      });
-      const assessment = await acts.assessVideo({
-        videoId,
-        eventId: latestEvt,
-        packageId: pkgArt.id,
-      });
-      expect("hold" in assessment && assessment.hold === "stage_failed").toBe(true);
-    },
-    180_000,
-  );
+      },
+    );
+    const acts = createReviewActivities(passRt, {
+      ...demoOptions,
+      inspect: () => Promise.resolve({ frames: ["f.png"], quality: [] }),
+    });
+    const assessment = await acts.assessVideo({
+      videoId,
+      eventId: latestEvt,
+      packageId: pkgArt.id,
+    });
+    expect("hold" in assessment && assessment.hold === "stage_failed").toBe(true);
+  }, 180_000);
 
-  // BUG: checkEvidence() (packages/workflows/src/review/checks.ts:103-112) inspects only
-  // title, summary, caption, and thumbnails — skipping description, tags, and hashtags.
-  it.fails(
-    "flags an invented figure placed in generated package description, tags, or hashtags",
-    () => {
-      const script = Script.parse({
-        language: "en",
-        workingTitle: "Kestrel pricing",
-        styleSlug: "news-in-24-hours",
-        lines: [
-          { id: "L1", beat: "hook", text: "Kestrel pricing update." },
-          {
-            id: "L2",
-            beat: "fact",
-            text: "Rates dropped 50%.",
-            claims: [
-              {
-                text: "Kestrel reduced rates by 50%",
-                sourceUrl: "https://kestrel.example/release",
-                figure: { label: "Rate cut", value: 50, unit: "%" },
-              },
-            ],
-          },
-          { id: "L3", beat: "end", text: "Check your bill." },
-        ],
-        sources: [
-          { title: "Release", publisher: "Kestrel Labs", url: "https://kestrel.example/release" },
-        ],
-      });
-      const checked = checkEvidence(okReview, {
+  it("flags an invented figure placed in generated package description, tags, or hashtags", () => {
+    const script = Script.parse({
+      language: "en",
+      workingTitle: "Kestrel pricing",
+      styleSlug: "news-in-24-hours",
+      lines: [
+        { id: "L1", beat: "hook", text: "Kestrel pricing update." },
+        {
+          id: "L2",
+          beat: "fact",
+          text: "Rates dropped 50%.",
+          claims: [
+            {
+              text: "Kestrel reduced rates by 50%",
+              sourceUrl: "https://kestrel.example/release",
+              figure: { label: "Rate cut", value: 50, unit: "%" },
+            },
+          ],
+        },
+        { id: "L3", beat: "end", text: "Check your bill." },
+      ],
+      sources: [
+        { title: "Release", publisher: "Kestrel Labs", url: "https://kestrel.example/release" },
+      ],
+    });
+    const facts = (copy: object) =>
+      checkEvidence(okReview, {
         package: {
           title: "Kestrel pricing",
           summary: "Rates dropped 50%.",
           caption: "Rates dropped 50%.",
+          description: "Rates dropped 50%.",
+          tags: ["kestrel"],
+          hashtags: ["#kestrel"],
           thumbnails: ["Rates cut", "Half price", "Hosted update"],
-          description: "Save 90% today.",
-          tags: ["90% discount"],
-          hashtags: ["#save90"],
-        } as never,
+          ...copy,
+        },
         script,
         captions: ["Rates dropped 50%."],
         pages: new Map([
-          ["https://kestrel.example/release", "Kestrel Labs reduced hosted rates by 50%."],
+          ["https://kestrel.example/release", "Kestrel Labs reduced hosted rates by 50%. GPT-6."],
         ]),
         quality: [],
         order: ["headline_card"],
         history: [],
-      });
-      expect(checked.scores.facts.score).toBeLessThan(4);
-    },
-  );
+      }).scores.facts.score;
+    for (const copy of [
+      { description: "Save 90% today." },
+      { tags: ["90% discount"] },
+      { hashtags: ["#save90"] },
+      { thumbnails: ["९०% off", "Half price", "Hosted update"] },
+    ])
+      expect(facts(copy), JSON.stringify(copy)).toBeLessThan(4);
+    for (const copy of [
+      {},
+      { description: "Rates dropped 50%.\n\nRelease 2026 — https://kestrel.example/release" },
+      { hashtags: ["#GPT6"] },
+    ])
+      expect(facts(copy), JSON.stringify(copy)).toBe(5);
+  });
 
-  // BUG: packages/workflows/src/footage/activities.ts:427 keys cached cut windows only by
-  // `${clip.normalised.sha256}:${settings.lengthMs}`, omitting the chosen window span.
-  // When --correct shifts the chosen window, plan() loads the old CutList with new timestamps.
-  it.fails(
-    "rebuilds the cut window instead of reusing a stale windowKey when a correction shifts the hook",
-    async () => {
-      const clipPath = join(dir, "window-clip.mp4");
-      await makeClip(clipPath, 13);
-      const intake = await startFootage(rt, {
-        brandSlug: "demo",
-        file: clipPath,
-        own: true,
-        topic: "Window shift",
-        look: "editorial",
-        lengthSec: 6,
-      });
-      expect(intake.ok).toBe(true);
-      if (!intake.ok) return;
-      const videoId = intake.videoId;
-      const clip = SourceClip.parse((await getLatestArtifact(db, videoId, "source_clip"))!.content);
-      const fullCut = CutList.parse({
+  it("rebuilds the cut window instead of reusing a stale windowKey when a correction shifts the hook", async () => {
+    const clipPath = join(dir, "window-clip.mp4");
+    await makeClip(clipPath, 13);
+    const intake = await startFootage(rt, {
+      brandSlug: "demo",
+      file: clipPath,
+      own: true,
+      topic: "Window shift",
+      look: "editorial",
+      lengthSec: 6,
+    });
+    expect(intake.ok).toBe(true);
+    if (!intake.ok) return;
+    const videoId = intake.videoId;
+    const clip = SourceClip.parse((await getLatestArtifact(db, videoId, "source_clip"))!.content);
+    const fullCut = CutList.parse({
+      schemaVersion: 1,
+      sourceSha256: clip.normalised.sha256,
+      sourceDurationMs: clip.normalised.durationMs,
+      cutDurationMs: clip.normalised.durationMs,
+      settings: {
+        silenceThresholdDb: -35,
+        minSilenceMs: 400,
+        padMs: 60,
+        minKeepMs: 100,
+        joinFadeMs: 12,
+      },
+      kept: [{ sourceStartMs: 0, sourceEndMs: clip.normalised.durationMs, cutStartMs: 0 }],
+      removed: [],
+      verified: {
+        outputSha256: clip.normalised.sha256,
+        outputDurationMs: clip.normalised.durationMs,
+        maxJoinErrorMs: 0,
+      },
+    });
+    await saveArtifact(db, {
+      videoId,
+      kind: "cut_list",
+      createdBy: "editor",
+      content: fullCut,
+      storageKey: clip.normalised.storageKey,
+      idempotencyKey: "footage:cut:" + clip.normalised.sha256,
+    });
+    const mk = (i: number, text: string, start: number, end: number) => ({
+      roman: text,
+      heard: text,
+      sourceStartMs: SourceMs.parse(start),
+      sourceEndMs: SourceMs.parse(end),
+      cutStartMs: CutMs.parse(start),
+      cutEndMs: CutMs.parse(end),
+      confidence: 0.99,
+      index: i,
+    });
+    const baseWords = [
+      mk(0, "Plain", 100, 400),
+      mk(1, "intro", 450, 800),
+      mk(2, "line", 850, 1200),
+      mk(3, "goes", 1250, 1600),
+      mk(4, "right", 1650, 2000),
+      mk(5, "here.", 2050, 2500),
+      mk(6, "um", 6500, 6900),
+      mk(7, "this", 6950, 7300),
+      mk(8, "costs", 7350, 7700),
+      mk(9, "way", 7750, 8100),
+      mk(10, "less", 8150, 8500),
+      mk(11, "today.", 8550, 9000),
+      mk(12, "Done.", 9100, 9600),
+    ].map(({ index: _i, ...w }) => w);
+    const tr = Transcript.parse({
+      schemaVersion: 1,
+      engine: { name: "fake", model: "test", modelSha256: null },
+      language: "en",
+      cutDurationMs: clip.normalised.durationMs,
+      words: baseWords.map((w) => ({ ...w, language: "en" })),
+      gaps: [],
+    });
+    await saveArtifact(db, { videoId, kind: "transcript", createdBy: "editor", content: tr });
+    await saveArtifact(db, {
+      videoId,
+      kind: "framing",
+      variant: "9:16",
+      createdBy: "editor",
+      content: {
         schemaVersion: 1,
-        sourceSha256: clip.normalised.sha256,
-        sourceDurationMs: clip.normalised.durationMs,
-        cutDurationMs: clip.normalised.durationMs,
-        settings: {
-          silenceThresholdDb: -35,
-          minSilenceMs: 400,
-          padMs: 60,
-          minKeepMs: 100,
-          joinFadeMs: 12,
-        },
-        kept: [{ sourceStartMs: 0, sourceEndMs: clip.normalised.durationMs, cutStartMs: 0 }],
-        removed: [],
-        verified: {
-          outputSha256: clip.normalised.sha256,
-          outputDurationMs: clip.normalised.durationMs,
-          maxJoinErrorMs: 0,
-        },
-      });
-      await saveArtifact(db, {
-        videoId,
-        kind: "cut_list",
-        createdBy: "editor",
-        content: fullCut,
-        storageKey: clip.normalised.storageKey,
-        idempotencyKey: "footage:cut:" + clip.normalised.sha256,
-      });
-      const mk = (i: number, text: string, start: number, end: number) => ({
-        roman: text,
-        heard: text,
-        sourceStartMs: SourceMs.parse(start),
-        sourceEndMs: SourceMs.parse(end),
-        cutStartMs: CutMs.parse(start),
-        cutEndMs: CutMs.parse(end),
-        confidence: 0.99,
-        index: i,
-      });
-      const baseWords = [
-        mk(0, "Plain", 100, 400),
-        mk(1, "intro", 450, 800),
-        mk(2, "line", 850, 1200),
-        mk(3, "goes", 1250, 1600),
-        mk(4, "right", 1650, 2000),
-        mk(5, "here.", 2050, 2500),
-        mk(6, "um", 6500, 6900),
-        mk(7, "this", 6950, 7300),
-        mk(8, "costs", 7350, 7700),
-        mk(9, "way", 7750, 8100),
-        mk(10, "less", 8150, 8500),
-        mk(11, "today.", 8550, 9000),
-        mk(12, "Done.", 9100, 9600),
-      ].map(({ index: _i, ...w }) => w);
-      const tr = Transcript.parse({
-        schemaVersion: 1,
-        engine: { name: "fake", model: "test", modelSha256: null },
+        aspect: "9:16",
+        detector: "centre",
+        confidence: 1,
+        sourceWidth: 1080,
+        sourceHeight: 1920,
+        keys: [{ sourceMs: 0, crop: { left: 0, top: 0, right: 1, bottom: 1 }, face: null }],
+      },
+    });
+    const acts = createFootageActivities(rt, {
+      reelRenderer: patternRenderer,
+      cacheDir: join(dir, "win-chunks"),
+    });
+    const firstPlan = await acts.plan({ videoId, revision: 0, feedback: null });
+    expect(firstPlan, JSON.stringify(firstPlan)).toMatchObject({ ok: true });
+
+    // Now correct word 6 ("um") to a strong question hook so chooseWindow picks a later span.
+    const shifted = Transcript.parse({
+      ...tr,
+      words: baseWords.map((w, i) =>
+        i === 6
+          ? { ...w, roman: "Why?", heard: "Why?", language: "en" as const }
+          : { ...w, language: "en" as const },
+      ),
+    });
+    await saveArtifact(db, {
+      videoId,
+      kind: "transcript",
+      createdBy: "operator",
+      content: shifted,
+      meta: { corrected: true },
+    });
+    const secondPlan = await acts.plan({ videoId, revision: 1, feedback: "word fix" });
+    expect(secondPlan, JSON.stringify(secondPlan)).toMatchObject({ ok: true });
+  }, 180_000);
+
+  it("scopes raw and normalised footage storage keys per brand or video", async () => {
+    const clipPath = join(dir, "shared.mp4");
+    await makeClip(clipPath, 13);
+    const demoProfile = (await getBrandBySlug(db, "demo"))!.profile;
+    await addBrand(
+      db,
+      {
+        slug: "other-brand",
+        name: "Other Brand",
         language: "en",
-        cutDurationMs: clip.normalised.durationMs,
-        words: baseWords.map((w) => ({ ...w, language: "en" })),
-        gaps: [],
-      });
-      await saveArtifact(db, { videoId, kind: "transcript", createdBy: "editor", content: tr });
-      await saveArtifact(db, {
-        videoId,
-        kind: "framing",
-        variant: "9:16",
-        createdBy: "editor",
-        content: {
-          schemaVersion: 1,
-          aspect: "9:16",
-          detector: "centre",
-          confidence: 1,
-          sourceWidth: 1080,
-          sourceHeight: 1920,
-          keys: [{ sourceMs: 0, crop: { left: 0, top: 0, right: 1, bottom: 1 }, face: null }],
-        },
-      });
-      const acts = createFootageActivities(rt, {
-        reelRenderer: patternRenderer,
-        cacheDir: join(dir, "win-chunks"),
-      });
-      const firstPlan = await acts.plan({ videoId, revision: 0, feedback: null });
-      expect(firstPlan, JSON.stringify(firstPlan)).toMatchObject({ ok: true });
+        styles: ["news-in-24-hours"],
+        profile: demoProfile,
+      },
+      brainDir,
+    );
+    const a = await startFootage(rt, {
+      brandSlug: "demo",
+      file: clipPath,
+      own: true,
+      topic: "A",
+    });
+    const b = await startFootage(rt, {
+      brandSlug: "other-brand",
+      file: clipPath,
+      own: true,
+      topic: "B",
+    });
+    expect(a.ok && b.ok).toBe(true);
+    if (!a.ok || !b.ok) return;
+    const clipA = SourceClip.parse(
+      (await getLatestArtifact(db, a.videoId, "source_clip"))!.content,
+    );
+    const clipB = SourceClip.parse(
+      (await getLatestArtifact(db, b.videoId, "source_clip"))!.content,
+    );
+    expect(clipA.original.storageKey).not.toBe(clipB.original.storageKey);
+    expect(clipA.normalised.storageKey).not.toBe(clipB.normalised.storageKey);
+  }, 180_000);
 
-      // Now correct word 6 ("um") to a strong question hook so chooseWindow picks a later span.
-      const shifted = Transcript.parse({
-        ...tr,
-        words: baseWords.map((w, i) =>
-          i === 6
-            ? { ...w, roman: "Why?", heard: "Why?", language: "en" as const }
-            : { ...w, language: "en" as const },
-        ),
-      });
-      await saveArtifact(db, {
-        videoId,
-        kind: "transcript",
-        createdBy: "operator",
-        content: shifted,
-        meta: { corrected: true },
-      });
-      const secondPlan = await acts.plan({ videoId, revision: 1, feedback: "word fix" });
-      expect(secondPlan, JSON.stringify(secondPlan)).toMatchObject({ ok: true });
-    },
-    180_000,
-  );
+  it("does not offer topic approval for a footage video held with operator_correction", async () => {
+    const { videoId } = await createVideo(
+      db,
+      { brandId: DEMO_BRAND_ID, topic: "Off-brand clip", sensitive: false },
+      { actor: "operator", at: clock.now() },
+    );
+    await setVideoOrigin(db, videoId, "footage");
+    const eventId = (
+      await db.query<{ id: number }>(
+        "SELECT id FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
+        [videoId],
+      )
+    ).rows[0]!.id;
+    await pipelineActivities(rt).holdForEditor(videoId, eventId, "off brand");
+    const actions = await operatorActions(db, videoId);
+    expect(actions.approve).toBeNull();
+  });
 
-  // BUG: startFootage() (packages/workflows/src/footage/local.ts:79-85) keys raw and normalised
-  // clips only by SHA-256 without brand.id or videoId, so two brands share the same storage objects.
-  it.fails(
-    "scopes raw and normalised footage storage keys per brand or video",
-    async () => {
-      const clipPath = join(dir, "shared.mp4");
-      await makeClip(clipPath, 13);
-      const demoProfile = (await getBrandBySlug(db, "demo"))!.profile;
-      await addBrand(
-        db,
-        {
-          slug: "other-brand",
-          name: "Other Brand",
-          language: "en",
-          styles: ["news-in-24-hours"],
-          profile: demoProfile,
-        },
-        brainDir,
-      );
-      const a = await startFootage(rt, {
-        brandSlug: "demo",
-        file: clipPath,
-        own: true,
-        topic: "A",
-      });
-      const b = await startFootage(rt, {
-        brandSlug: "other-brand",
-        file: clipPath,
-        own: true,
-        topic: "B",
-      });
-      expect(a.ok && b.ok).toBe(true);
-      if (!a.ok || !b.ok) return;
-      const clipA = SourceClip.parse(
-        (await getLatestArtifact(db, a.videoId, "source_clip"))!.content,
-      );
-      const clipB = SourceClip.parse(
-        (await getLatestArtifact(db, b.videoId, "source_clip"))!.content,
-      );
-      expect(clipA.original.storageKey).not.toBe(clipB.original.storageKey);
-      expect(clipA.normalised.storageKey).not.toBe(clipB.normalised.storageKey);
-    },
-    180_000,
-  );
-
-  // BUG: operatorActions() (packages/workflows/src/publishing/operator.ts:38-45) does not check
-  // `holdReason === "operator_correction"`, so an off-brand footage clip escalated by holdForEditor
-  // still offers `approve: "approved"`.
-  it.fails(
-    "does not offer topic approval for a footage video held with operator_correction",
-    async () => {
-      const { videoId } = await createVideo(
-        db,
-        { brandId: DEMO_BRAND_ID, topic: "Off-brand clip", sensitive: false },
-        { actor: "operator", at: clock.now() },
-      );
-      await setVideoOrigin(db, videoId, "footage");
-      const eventId = (
-        await db.query<{ id: number }>(
-          "SELECT id FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
-          [videoId],
-        )
-      ).rows[0]!.id;
-      await pipelineActivities(rt).holdForEditor(videoId, eventId, "off brand");
-      const actions = await operatorActions(db, videoId);
-      expect(actions.approve).toBeNull();
-    },
-  );
-
-  // BUG: production/activities.ts:267 calls `loadTokens(brand.profile.designTokens)` instead of
-  // `tokensForStyle(brand.profile.designTokens, style.spec)`, ignoring style.spec.look on all five styles.
-  it.fails("applies style.spec.look tokens during production planning", async () => {
+  it("applies style.spec.look tokens during production planning", async () => {
     const style = (
       await db.query<{ id: string; spec: { look?: string } }>(
         "SELECT id, spec FROM styles WHERE slug = 'one-chart-proof'",

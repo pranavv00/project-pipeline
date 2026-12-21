@@ -58,6 +58,8 @@ export async function edit(
         return fail("Video " + current.id + " was not made from a clip");
       videoId = current.id;
 
+      if (values.words && values.correct !== undefined)
+        return fail("Use --words to list the words or --correct to change them, not both.");
       if (values.words) {
         const row = await getLatestArtifact(rt.db, videoId, "transcript");
         if (!row) return fail("No transcript for " + videoId);
@@ -82,6 +84,11 @@ export async function edit(
         }
         if (current.state !== "needs_human") {
           return fail(`Only a held video takes a correction. This one is ${current.state}.`);
+        }
+        if (current.holdReason === "sensitive_topic") {
+          return fail(
+            "This video is held because its subject is sensitive. Decide that first with approve or reject.",
+          );
         }
         const sha = createHash("sha256").update(text).digest("hex");
         await saveArtifact(rt.db, {

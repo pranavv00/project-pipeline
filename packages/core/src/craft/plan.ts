@@ -69,13 +69,13 @@ function mergeIntervals(intervals: [number, number][]): [number, number][] {
 }
 
 function checkFirstFrame(plan: EditPlan, findings: CraftFinding[]) {
-  const { startToleranceMs } = CRAFT_RULES.first_frame_designed.threshold;
+  const { startToleranceMs, openingPadMs } = CRAFT_RULES.first_frame_designed.threshold;
   const captionAtZero = plan.captions.groups.some((g) => g.startMs <= startToleranceMs);
   const titleAtZero = plan.hook.title !== null;
   const cutawayAtZero = plan.cutaways.some((c) => c.startMs <= startToleranceMs);
   const typographyAtZero =
     plan.captions.mode === "typography" &&
-    (plan.transcript.words[0]?.cutStartMs ?? Infinity) <= startToleranceMs;
+    (plan.transcript.words[0]?.cutStartMs ?? Infinity) < openingPadMs;
   if (!captionAtZero && !titleAtZero && !cutawayAtZero && !typographyAtZero) {
     pushFinding(
       findings,

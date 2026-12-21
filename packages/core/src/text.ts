@@ -49,3 +49,13 @@ export const COPIED_RUN_WORDS = 8;
 export function copiesWording(ours: string, theirs: string): boolean {
   return longestSharedRun(ours, theirs) >= COPIED_RUN_WORDS;
 }
+
+const compactLabel = (text: string) =>
+  normalizeText(text)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** True for a tag or hashtag that is only the channel's name, so "#TechIn24" is a label and not a claim about 24. */
+export function isOwnLabel(label: string, brandName: string | undefined): boolean {
+  return brandName !== undefined && compactLabel(label) === compactLabel(brandName);
+}

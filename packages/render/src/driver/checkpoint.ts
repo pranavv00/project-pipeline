@@ -56,7 +56,8 @@ export async function checkpoint(
 ) {
   const scene = input.scenes[index]!;
   // The caption layer can read across a rounded frame boundary. Include all
-  // lines and timings, but edits to another scene's graphics need no rerender.
+  // lines and timings. A scene also draws the one before it while they blend, and
+  // leaves differently when the next one cuts in. Other scenes' graphics need no rerender.
   // https://nodejs.org/api/crypto.html#cryptocreatehashalgorithm-options
   const key = createHash("sha256")
     .update(
@@ -71,6 +72,8 @@ export async function checkpoint(
           })),
         },
         scene,
+        scene.transition === "cut" ? null : (input.scenes[index - 1] ?? null),
+        input.scenes[index + 1]?.transition ?? null,
       ]),
     )
     .digest("hex");

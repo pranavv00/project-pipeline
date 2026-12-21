@@ -98,6 +98,20 @@ function token(w: TranscriptWord) {
   return values.has(heard) || units.has(heard) || /\d/.test(heard) ? heard : roman;
 }
 
+const DECIMAL_POINT = /^(point|dashamlav|दशमलव)$/;
+
+/** The single digits said from a word on, one per word. A comma ends the run. */
+function spokenDigits(words: TranscriptWord[], tokens: string[], from: number): string {
+  let digits = "";
+  for (let i = from; i < tokens.length; i++) {
+    const digit = values.get(tokens[i]!) ?? (/^\d$/.test(tokens[i]!) ? Number(tokens[i]) : NaN);
+    if (!(digit <= 9)) break;
+    digits += String(digit);
+    if (/,$/.test(words[i]!.roman)) break;
+  }
+  return digits;
+}
+
 /** Parse a cardinal and its spoken unit, preserving the exact Roman words for display. */
 export function spokenNumbers(words: TranscriptWord[], offset: number): SpokenNumber[] {
   const tokens = words.map(token);
@@ -146,6 +160,7 @@ export function spokenNumbers(words: TranscriptWord[], offset: number): SpokenNu
           (t === "do" || t === "ek" || t === "saath" || t === "sath") &&
           !hasNumber &&
           !/^(things|cheez|cheezein|steps|jobs|tips|reasons)$/.test(tokens[i + 1] ?? "") &&
+          !DECIMAL_POINT.test(tokens[i + 1] ?? "") &&
           !units.has(tokens[i + 1]!) &&
           (values.get(tokens[i + 1]!) ?? 0) < 100
         )
@@ -162,18 +177,13 @@ export function spokenNumbers(words: TranscriptWord[], offset: number): SpokenNu
           i++;
           break;
         }
-        if (/^(point|dashamlav|दशमलव)$/.test(tokens[i + 1] ?? "")) {
-          let fraction = "";
-          while (i + 2 < tokens.length) {
-            const digit = values.get(tokens[i + 2]!) ?? Number(tokens[i + 2]);
-            if (!(digit >= 0 && digit <= 9 && Number.isInteger(digit))) break;
-            fraction += String(digit);
-            i++;
-          }
-          if (fraction) {
-            group += Number("0." + fraction);
-            i++;
-          }
+      }
+      if (DECIMAL_POINT.test(tokens[i + 1] ?? "")) {
+        const fraction = spokenDigits(words, tokens, i + 2);
+        if (fraction) {
+          group += Number("0." + fraction);
+          i += 1 + fraction.length;
+          afterScale = false;
         }
       }
       hasNumber = true;

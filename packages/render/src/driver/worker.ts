@@ -1,8 +1,7 @@
-import { existsSync, globSync } from "node:fs";
-import { resolve } from "node:path";
 import { subscribe } from "node:diagnostics_channel";
 import type { ChildProcess } from "node:child_process";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { launchOptions, localBrowser } from "../browser";
 import { bundleProject, COMPOSITION_IDS, sceneFrames, stillProps, videoProps } from "../index";
 import type { Job } from "./renderer";
 
@@ -19,24 +18,6 @@ subscribe("child_process", (message) => {
 let serveUrl: string;
 let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;
 
-// Use an explicit shell, the project cache, or an installed browser. A
-// missing browser must not start a network download during production.
-// https://www.remotion.dev/docs/renderer/open-browser
-// https://nodejs.org/api/fs.html#fsglobsyncpattern-options
-function localBrowser() {
-  const executable =
-    process.env.REMOTION_BROWSER_EXECUTABLE ??
-    globSync("node_modules/.remotion/chrome-headless-shell/**/chrome-headless-shell")[0] ??
-    [
-      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      "/usr/bin/google-chrome",
-      "/usr/bin/chromium",
-    ].find((file) => existsSync(file));
-  if (!executable)
-    throw new Error("Install Chrome or set REMOTION_BROWSER_EXECUTABLE to a local headless shell");
-  return resolve(executable);
-}
-
 let browserExecutable: string;
 async function run(job: Job) {
   if (job.kind === "bundle") {
@@ -48,14 +29,7 @@ async function run(job: Job) {
     return;
   }
   browserExecutable ??= localBrowser();
-  browser ??= await openBrowser("chrome", {
-    browserExecutable,
-    // macOS sandboxes may disallow the Mach ports used by child renderers.
-    chromiumOptions:
-      process.platform === "darwin" && browserExecutable.endsWith("chrome-headless-shell")
-        ? { flags: { "single-process": true, "disable-gpu": true } }
-        : {},
-  });
+  browser ??= await openBrowser("chrome", launchOptions(browserExecutable));
   const { input, index, output } = job;
   const scene = input.scenes[index]!;
   const { from, durationInFrames } = sceneFrames(scene, input.fps);

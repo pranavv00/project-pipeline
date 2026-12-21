@@ -76,11 +76,11 @@ export async function startFootage(rt: Runtime, request: FootageRequest): Promis
   if (existing) return { ok: true, videoId: existing, created: false };
 
   const ext = extname(request.file).toLowerCase() || ".bin";
-  const storageKey = `footage/${sha}/original${ext}`;
+  const storageKey = `footage/${brand.id}/${sha}/original${ext}`;
   const contentType = ext === ".mov" ? "video/quicktime" : "video/mp4";
   const normalised = await temporary(async (dir) => {
     const norm = await normaliseClip(request.file, probe, dir);
-    const normalisedKey = `footage/${sha}/normalised-${norm.sha256}.mp4`;
+    const normalisedKey = `footage/${brand.id}/${sha}/normalised-${norm.sha256}.mp4`;
     await store.putFile(storageKey, request.file, { contentType });
     await store.putFile(normalisedKey, norm.storageKey, { contentType: "video/mp4" });
     return { ...norm, storageKey: normalisedKey };

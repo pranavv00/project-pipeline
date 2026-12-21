@@ -20,7 +20,11 @@ export const REEL_COMPOSITION_ID = "Reel";
 export const IMPLEMENTED_REEL_LOOKS = [
   "minimal",
   "editorial",
-  "collage", "data", "explainer", "yellow"] as const satisfies readonly LookId[];
+  "collage",
+  "data",
+  "explainer",
+  "yellow",
+] as const satisfies readonly LookId[];
 
 export interface ReelProps extends Record<string, unknown> {
   plan: EditPlan;
@@ -55,18 +59,17 @@ export function beatScenes(plan: Pick<EditPlan, "beats" | "transcript" | "cut">)
   }));
 }
 
-/** Converts a beat's `[startMs, endMs]` into inclusive `[from, end]` output frame indices. */
+/**
+ * Converts a beat's `[startMs, endMs]` into inclusive `[from, end]` output frame indices.
+ * A beat too short for a frame of its own is empty: its end is before its start.
+ */
 export function beatFrameRange(
   scene: BeatScene,
   fps: number,
   totalFrames: number,
 ): [number, number] {
-  const from = Math.max(0, Math.min(totalFrames - 1, Math.round((scene.startMs * fps) / 1000)));
-  const exclusiveEnd = Math.max(
-    from + 1,
-    Math.min(totalFrames, Math.round((scene.endMs * fps) / 1000)),
-  );
-  return [from, exclusiveEnd - 1];
+  const frame = (ms: number) => Math.max(0, Math.min(totalFrames, Math.round((ms * fps) / 1000)));
+  return [frame(scene.startMs), frame(scene.endMs) - 1];
 }
 
 /**

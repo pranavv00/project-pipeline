@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { captionCase } from "@studio/core";
+import { captionCase, CRAFT_RULES } from "@studio/core";
 import type { Beat, EditPlan, TranscriptWord } from "@studio/core";
 import { measureReelText, reelFontCss } from "./fonts";
 import { frameToCutMs, type PixelRect } from "./footage";
@@ -28,6 +28,7 @@ export const EDITORIAL_LAYOUTS = [
   { card: { x: 70, y: 910, rot: -3, scale: 1 }, type: { x: 120, y: 390, w: 760, h: 440 } },
 ] as const;
 
+const { openingPadMs } = CRAFT_RULES.first_frame_designed.threshold;
 const CARD_W = 430;
 const CARD_H = 560;
 const CARD_DRIFT_X = 4;
@@ -395,7 +396,7 @@ export function EditorialReel({
     const isMk = allowEmphasis && !isEm && entry.index === active.markerIndex;
     const rawAppear = (cutMs - (entry.word.cutStartMs - 20)) / 180;
     const appear =
-      isFinalFrame || (active.index === 0 && entry.word.cutStartMs < 120)
+      isFinalFrame || (active.index === 0 && entry.word.cutStartMs < openingPadMs)
         ? 1
         : easeOutCubic(Math.max(0, Math.min(1, rawAppear)));
     const markProgress = isFinalFrame

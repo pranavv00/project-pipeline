@@ -1,12 +1,13 @@
 import { mkdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { ThumbnailText, type DesignTokens } from "@studio/core";
-import { browserOptions } from "./browser";
+import { launchOptions, localBrowser } from "./browser";
 export { loadTokens } from "./tokens";
 
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
+/** Closing the browser fails whichever still is hanging. */
+const TIME_LIMIT_MS = 120_000;
 let bundled: Promise<string> | undefined;
 
 /** Render three PNGs with one browser and the brand's bundled fonts. */
@@ -17,6 +18,7 @@ export async function renderThumbnails(
 ): Promise<string[]> {
   if (texts.length !== 3) throw new Error("Expected three thumbnail variants");
   const headlines = texts.map((t) => ThumbnailText.parse(t));
+  const launch = launchOptions(localBrowser());
   await mkdir(dir, { recursive: true });
   // https://www.remotion.dev/docs/bundle
   const { bundle } = await import("@remotion/bundler");
@@ -30,17 +32,8 @@ export async function renderThumbnails(
     throw error;
   });
   const serveUrl = await bundled;
-  // Prefer an installed browser for offline use. https://www.remotion.dev/docs/renderer/open-browser
-  const browserExecutable = [
-    browserOptions.browserExecutable,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/google-chrome",
-  ].find((p) => p && existsSync(p));
-  // Use the still renderer’s macOS flags for the headless shell, never for desktop Chrome.
-  const launch =
-    browserExecutable === browserOptions.browserExecutable ? browserOptions : { browserExecutable };
   const browser = await openBrowser("chrome", launch);
+  const timer = setTimeout(() => void browser.close({ silent: true }), TIME_LIMIT_MS);
   const paths: string[] = [];
   try {
     for (const [variant, text] of headlines.entries()) {
@@ -54,6 +47,7 @@ export async function renderThumbnails(
     }
     return paths;
   } finally {
+    clearTimeout(timer);
     await browser.close({ silent: true });
   }
 }

@@ -44,12 +44,16 @@ function numbers(text: string): string[] {
       .replace(/−/g, "-")
       .replace(/(\d)\s+%/g, "$1%")
       .replace(/(?<=\d),(?=\d)/g, "")
-      .match(/-?\d+(?:\.\d+)?%?/g) ?? []
+      // A hyphen after a letter or digit joins a name or a range: "GPT-6", "50-60".
+      .match(/(?:(?<![\p{L}\p{N}])-)?\d+(?:\.\d+)?%?/gu) ?? []
   );
 }
 
 export interface Evidence {
-  package?: Pick<VideoPackage, "title" | "summary" | "caption" | "thumbnails">;
+  package?: Pick<
+    VideoPackage,
+    "title" | "summary" | "caption" | "description" | "tags" | "hashtags" | "thumbnails"
+  >;
   script: Script;
   captions: string[];
   pages: Map<string, string>;
@@ -109,7 +113,20 @@ export function checkEvidence(
     result.originalityIn = "script";
   }
   if (pkg) {
-    const copy = [pkg.title, pkg.summary, pkg.caption, ...pkg.thumbnails];
+    // The credits under a description are the sources' own titles and links, not our copy.
+    const description = pkg.description
+      .split("\n")
+      .filter((line) => !script.sources.some((s) => line.includes(s.url)))
+      .join("\n");
+    const copy = [
+      pkg.title,
+      pkg.summary,
+      pkg.caption,
+      description,
+      ...pkg.tags,
+      ...pkg.hashtags,
+      ...pkg.thumbnails,
+    ];
     const sources = [...pages.values()];
     if (copy.some((text) => sources.some((page) => copiesWording(text, page)))) {
       lower("originality", "Rewrite package wording copied from a cited source.");

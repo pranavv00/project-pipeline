@@ -1,10 +1,10 @@
-import { existsSync, globSync } from "node:fs";
 import { copyFile, link, mkdir, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { subscribe } from "node:diagnostics_channel";
 import { inspect } from "node:util";
 import type { ChildProcess } from "node:child_process";
 import { openBrowser, renderMedia, selectComposition } from "@remotion/renderer";
+import { launchOptions, localBrowser } from "../browser";
 import type { AspectRatio, EditPlan } from "@studio/core";
 import { bundleProject } from "../index";
 import { REEL_COMPOSITION_ID, type ReelProps } from "./composition";
@@ -37,23 +37,6 @@ let serveUrl: string;
 let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;
 let browserExecutable: string;
 
-// Use an explicit executable, project cache, or locally installed Chrome — never download.
-// https://www.remotion.dev/docs/renderer/open-browser
-function localBrowser() {
-  const executable =
-    process.env.REMOTION_BROWSER_EXECUTABLE ??
-    globSync("node_modules/.remotion/chrome-headless-shell/**/chrome-headless-shell")[0] ??
-    [
-      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      "/usr/bin/google-chrome",
-      "/usr/bin/chromium",
-    ].find((file) => existsSync(file));
-  if (!executable) {
-    throw new Error("Install Chrome or set REMOTION_BROWSER_EXECUTABLE to a local headless shell");
-  }
-  return resolve(executable);
-}
-
 /** Places the local cut file into the bundle's `public/` dir so `staticFile()` reads it offline. */
 async function stageCutFile(bundleDir: string, cutFile: string, cutAsset: string) {
   const target = join(bundleDir, "public", cutAsset);
@@ -77,14 +60,7 @@ async function run(job: ReelJob) {
     return;
   }
   browserExecutable ??= localBrowser();
-  browser ??= await openBrowser("chrome", {
-    browserExecutable,
-    // macOS sandboxes may disallow the Mach ports used by child renderers.
-    chromiumOptions:
-      process.platform === "darwin" && browserExecutable.endsWith("chrome-headless-shell")
-        ? { flags: { "single-process": true, "disable-gpu": true } }
-        : {},
-  });
+  browser ??= await openBrowser("chrome", launchOptions(browserExecutable));
   const inputProps: ReelProps = {
     plan: job.plan,
     aspect: job.aspect,
@@ -124,6 +100,8 @@ process.on("message", (job: ReelJob) => {
       });
     },
     (err: unknown) =>
-      process.send?.(err instanceof Error ? (err.stack ?? err.message) : inspect(err, { depth: 4 })),
+      process.send?.(
+        err instanceof Error ? (err.stack ?? err.message) : inspect(err, { depth: 4 }),
+      ),
   );
 });

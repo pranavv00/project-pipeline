@@ -425,7 +425,9 @@ export function createFootageActivities(
             };
           }
           if (w.cut.cutDurationMs !== fullCut.cutDurationMs) {
-            const windowKey = `footage:cut-window:${clip.normalised.sha256}:${settings.lengthMs}`;
+            // A correction can move the best opening, so the key names the window itself.
+            const span = `${w.cut.kept[0]!.sourceStartMs}-${w.cut.kept.at(-1)!.sourceEndMs}`;
+            const windowKey = `footage:cut-window:${clip.normalised.sha256}:${settings.lengthMs}:${span}`;
             const savedWindow = await saved(videoId, windowKey);
             if (savedWindow) {
               cut = CutList.parse(savedWindow.content);

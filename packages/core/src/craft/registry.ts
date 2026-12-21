@@ -82,7 +82,8 @@ export const CRAFT_RULES = {
     id: "first_frame_designed",
     subject: "plan",
     severity: "fail",
-    threshold: { startToleranceMs: FRAME_TOLERANCE_MS },
+    // Speech starting within the opening pad is drawn from frame 0, over the silence before it.
+    threshold: { startToleranceMs: FRAME_TOLERANCE_MS, openingPadMs: 120 },
     source: "skills inventory 1.3 stage 8 (L401-402), 3.1 (L1413-1414), 6.3 (L2099)",
     description:
       "Frame 0 carries a caption, title strip, cutaway card, or (for typography looks) opening word.",

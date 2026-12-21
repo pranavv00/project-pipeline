@@ -21,10 +21,7 @@ const makeWord = (
   });
 
 describe("verify4 media: cut window and timeline agreement", () => {
-  // BUG: narrow() in packages/core/src/meaning/window.ts:70-74 can start a kept range 10 ms
-  // before the previous kept range ends (begin = start - 80 = 990 < 1000), producing a sub-frame
-  // KeptRange that crashes videoFilter() in packages/media/src/footage/render.ts:14-15.
-  it.fails("never lets chooseWindow emit a sub-frame kept range that crashes videoFilter", () => {
+  it("never lets chooseWindow emit a sub-frame kept range that crashes videoFilter", () => {
     const cut = CutList.parse({
       schemaVersion: 1,
       sourceSha256: "a".repeat(64),
@@ -71,9 +68,7 @@ describe("verify4 media: cut window and timeline agreement", () => {
     expect(() => videoFilter(chosen.cut)).not.toThrow();
   });
 
-  // BUG: chooseWindow() (packages/core/src/meaning/window.ts:94) returns the un-windowed
-  // `hookCandidates`, keeping `firstWords` from segments that were cut out of the edit.
-  it.fails("drops cut-out segments from chooseWindow hookCandidates", () => {
+  it("drops cut-out segments from chooseWindow hookCandidates", () => {
     const cut = CutList.parse({
       schemaVersion: 1,
       sourceSha256: "a".repeat(64),

@@ -58,85 +58,72 @@ function capture(runtime: Runtime, values: Record<string, string | boolean | und
 }
 
 describe("verify4 cli: edit --correct holdReason, flag shadowing, and run-day hold exit codes", () => {
-  // BUG: apps/cli/src/commands/edit.ts:82-99 checks only `current.state === "needs_human"`,
-  // not `current.holdReason === "operator_correction"`. Running `--correct` on a `sensitive_topic`
-  // hold releases it to `approved`, causing editFootage to run `prepare({ checkSensitive: false })`.
-  it.fails(
-    "refuses edit --correct on a sensitive_topic hold instead of releasing it",
-    async () => {
-      const clipPath = join(dir, "sensitive.mp4");
-      await makeClip(clipPath, 13);
-      const intake = await startFootage(rt, {
-        brandSlug: "demo",
-        file: clipPath,
-        own: true,
-        topic: "Health update",
-        look: "editorial",
-      });
-      expect(intake.ok).toBe(true);
-      if (!intake.ok) return;
-      const sensitiveWords = DEMO_WORDS.replace(/^\S+/, "election");
-      const opts = {
-        transcriber: placedTranscriber(sensitiveWords, join(dir, "sens-tr.json")),
-        reelRenderer: patternRenderer,
-        cacheDir: join(dir, "chunks-sens"),
-        review: demoOptions,
-      };
-      const first = capture(rt, { video: intake.videoId });
-      await edit(first.ctx, opts);
-      const held = await getVideo(db, intake.videoId);
-      expect(held?.state).toBe("needs_human");
-      expect(held?.holdReason).toBe("sensitive_topic");
+  it("refuses edit --correct on a sensitive_topic hold instead of releasing it", async () => {
+    const clipPath = join(dir, "sensitive.mp4");
+    await makeClip(clipPath, 13);
+    const intake = await startFootage(rt, {
+      brandSlug: "demo",
+      file: clipPath,
+      own: true,
+      topic: "Health update",
+      look: "editorial",
+    });
+    expect(intake.ok).toBe(true);
+    if (!intake.ok) return;
+    const sensitiveWords = DEMO_WORDS.replace(/^\S+/, "election");
+    const opts = {
+      transcriber: placedTranscriber(sensitiveWords, join(dir, "sens-tr.json")),
+      reelRenderer: patternRenderer,
+      cacheDir: join(dir, "chunks-sens"),
+      review: demoOptions,
+    };
+    const first = capture(rt, { video: intake.videoId });
+    await edit(first.ctx, opts);
+    const held = await getVideo(db, intake.videoId);
+    expect(held?.state).toBe("needs_human");
+    expect(held?.holdReason).toBe("sensitive_topic");
 
-      const transcript = Transcript.parse(
-        (await getLatestArtifact(db, intake.videoId, "transcript"))!.content,
-      );
-      const file = join(dir, "unchanged.txt");
-      await writeFile(file, transcript.words.map((w) => w.roman).join("\n") + "\n");
-      const retry = capture(rt, { video: intake.videoId, correct: file });
-      const status = await edit(retry.ctx, opts);
-      expect(status).toBe(1);
-      expect((await getVideo(db, intake.videoId))?.holdReason).toBe("sensitive_topic");
-    },
-    180_000,
-  );
+    const transcript = Transcript.parse(
+      (await getLatestArtifact(db, intake.videoId, "transcript"))!.content,
+    );
+    const file = join(dir, "unchanged.txt");
+    await writeFile(file, transcript.words.map((w) => w.roman).join("\n") + "\n");
+    const retry = capture(rt, { video: intake.videoId, correct: file });
+    const status = await edit(retry.ctx, opts);
+    expect(status).toBe(1);
+    expect((await getVideo(db, intake.videoId))?.holdReason).toBe("sensitive_topic");
+  }, 180_000);
 
-  // BUG: apps/cli/src/commands/edit.ts:59-67 returns 0 for `--words` before inspecting
-  // `--correct`, silently ignoring the correction request.
-  it.fails(
-    "refuses supplying --words and --correct together instead of silently ignoring --correct",
-    async () => {
-      const clipPath = join(dir, "shadow.mp4");
-      await makeClip(clipPath, 13);
-      const intake = await startFootage(rt, {
-        brandSlug: "demo",
-        file: clipPath,
-        own: true,
-        topic: "Shadow check",
-        look: "editorial",
-      });
-      expect(intake.ok).toBe(true);
-      if (!intake.ok) return;
-      const opts = {
-        transcriber: placedTranscriber(DEMO_WORDS, join(dir, "shadow-tr.json")),
-        reelRenderer: patternRenderer,
-        cacheDir: join(dir, "chunks-shadow"),
-        review: demoOptions,
-      };
-      await edit(capture(rt, { video: intake.videoId }).ctx, opts);
-      const held = await getVideo(db, intake.videoId);
-      expect(held?.state).toBe("needs_human");
+  it("refuses supplying --words and --correct together instead of silently ignoring --correct", async () => {
+    const clipPath = join(dir, "shadow.mp4");
+    await makeClip(clipPath, 13);
+    const intake = await startFootage(rt, {
+      brandSlug: "demo",
+      file: clipPath,
+      own: true,
+      topic: "Shadow check",
+      look: "editorial",
+    });
+    expect(intake.ok).toBe(true);
+    if (!intake.ok) return;
+    const opts = {
+      transcriber: placedTranscriber(DEMO_WORDS, join(dir, "shadow-tr.json")),
+      reelRenderer: patternRenderer,
+      cacheDir: join(dir, "chunks-shadow"),
+      review: demoOptions,
+    };
+    await edit(capture(rt, { video: intake.videoId }).ctx, opts);
+    const held = await getVideo(db, intake.videoId);
+    expect(held?.state).toBe("needs_human");
 
-      const transcript = Transcript.parse(
-        (await getLatestArtifact(db, intake.videoId, "transcript"))!.content,
-      );
-      const file = join(dir, "shadow-fix.txt");
-      await writeFile(file, transcript.words.map((w) => w.roman).join("\n") + "\n");
-      const both = capture(rt, { video: intake.videoId, words: true, correct: file });
-      expect(await edit(both.ctx, opts)).toBe(1);
-    },
-    180_000,
-  );
+    const transcript = Transcript.parse(
+      (await getLatestArtifact(db, intake.videoId, "transcript"))!.content,
+    );
+    const file = join(dir, "shadow-fix.txt");
+    await writeFile(file, transcript.words.map((w) => w.roman).join("\n") + "\n");
+    const both = capture(rt, { video: intake.videoId, words: true, correct: file });
+    expect(await edit(both.ctx, opts)).toBe(1);
+  }, 180_000);
 
   // stale_topic is a freshness decision for the operator (reassess and release, or reject),
   // not a broken step, so run-day exits 0 (matching PROGRESS.md and docs/guide/operating.md).

@@ -2,12 +2,7 @@ import { fork } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import {
-  EditPlan,
-  NORMALISED_FORMAT,
-  RENDER_SIZES,
-  type AspectRatio,
-} from "@studio/core";
+import { EditPlan, NORMALISED_FORMAT, RENDER_SIZES, type AspectRatio } from "@studio/core";
 import { concatVideos } from "@studio/media";
 import { temporary } from "@studio/media/ffmpeg";
 import {
@@ -212,7 +207,10 @@ export async function renderReel(
   const cutFile = resolve(request.cutFile);
   const cutSha256 = await sha256File(cutFile);
   const cutSrc = `reel/${cutSha256}.mp4`;
-  const owner = createHash("sha256").update(`${outDir}:${plan.look.id}:${request.aspect}`).digest("hex").slice(0, 16);
+  const owner = createHash("sha256")
+    .update(`${outDir}:${plan.look.id}:${request.aspect}`)
+    .digest("hex")
+    .slice(0, 16);
   const fingerprint = await pictureHash();
 
   await mkdir(outDir, { recursive: true });
@@ -228,8 +226,11 @@ export async function renderReel(
       );
       const chunks: string[] = [];
       for (const [i, scene] of scenes.entries()) {
-        await request.progress?.(`Rendering ${plan.look.id} beat ${scene.sceneId} (${i + 1}/${scenes.length})`);
+        await request.progress?.(
+          `Rendering ${plan.look.id} beat ${scene.sceneId} (${i + 1}/${scenes.length})`,
+        );
         const frameRange = beatFrameRange(scene, fps, frames);
+        if (frameRange[1] < frameRange[0]) continue;
         const chunk = await checkpointReelBeat(session, {
           plan,
           aspect: request.aspect,

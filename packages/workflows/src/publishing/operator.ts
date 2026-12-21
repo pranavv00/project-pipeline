@@ -41,7 +41,8 @@ export async function operatorActions(
     pos.holdReason !== "reviewer_unsure" &&
     (await hasReviewOfCurrentPackage(db, id, { passing: true, mode }));
   const approve: ActiveState | null =
-    pos.heldFrom === "candidate"
+    // A clip held for a correction needs new words or a new clip, not a yes.
+    pos.heldFrom === "candidate" && pos.holdReason !== "operator_correction"
       ? "approved"
       : pos.heldFrom === "packaged" && canReview
         ? "reviewed"

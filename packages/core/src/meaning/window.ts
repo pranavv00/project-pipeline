@@ -2,6 +2,26 @@ import { CutList, Transcript, sourceToCut, type SpeechAnalysis } from "../footag
 import { analyseSpeech } from "./analysis";
 import { resolved } from "./hooks";
 
+/** One frame at 30 fps, rounded up. A shorter kept range cannot be drawn. */
+const FRAME_MS = 34;
+
+/** Move a window's edges off slivers of a kept range too short to draw, never past the speech. */
+function snap(
+  cut: CutList,
+  window: { start: number; end: number },
+  speech: { start: number; end: number },
+) {
+  let { start, end } = window;
+  for (const { sourceStartMs, sourceEndMs, cutStartMs } of cut.kept) {
+    const cutEndMs = cutStartMs + sourceEndMs - sourceStartMs;
+    if (start < cutEndMs && cutEndMs - start < FRAME_MS && cutEndMs <= speech.start)
+      start = cutEndMs;
+    if (cutStartMs < end && end - cutStartMs < FRAME_MS && cutStartMs >= speech.end)
+      end = cutStartMs;
+  }
+  return { start, end };
+}
+
 function narrow(cut: CutList, start: number, end: number) {
   const kept: { sourceStartMs: number; sourceEndMs: number; cutStartMs: number }[] = [];
   const removed: { sourceStartMs: number; sourceEndMs: number; why: string }[] = [...cut.removed];
@@ -65,13 +85,18 @@ export function chooseWindow(
     }
     if (last < 0) continue;
     const finish = words[last]!.cutEndMs;
-    const end = Math.min(
+    const latest = Math.min(
       cut.cutDurationMs,
       words[last + 1]?.cutStartMs ?? Infinity,
       finish + 100,
       start + targetMs,
     );
-    const begin = Math.max(0, words[first - 1]?.cutEndMs ?? 0, start - 80, end - targetMs);
+    const earliest = Math.max(0, words[first - 1]?.cutEndMs ?? 0, start - 80, latest - targetMs);
+    const { start: begin, end } = snap(
+      cut,
+      { start: earliest, end: latest },
+      { start, end: finish },
+    );
     const selected = narrow(cut, begin, end);
     const rebased = Transcript.parse({
       ...transcript,
@@ -89,11 +114,16 @@ export function chooseWindow(
           cutEndMs: Math.min(g.cutEndMs, end) - begin,
         })),
     });
+    // Keep the scores from the whole clip, for the openings this window still contains.
+    const inWindow = new Set(rebased.words.map((w) => w.sourceStartMs));
     return {
       ok: true,
       cut: selected,
       transcript: rebased,
-      analysis: { beats: analyseSpeech(rebased).beats, hookCandidates },
+      analysis: {
+        beats: analyseSpeech(rebased).beats,
+        hookCandidates: hookCandidates.filter((c) => inWindow.has(c.sourceStartMs)),
+      },
     };
   }
   return {

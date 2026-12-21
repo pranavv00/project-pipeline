@@ -812,8 +812,14 @@ export const PlanDecision = z.strictObject({
 });
 export type PlanDecision = z.infer<typeof PlanDecision>;
 
-/** True when every word of a display string is one of the spoken words, or a digit run of the value. */
+/** True when every word of a display string is one of the spoken words, or a digit run of the value, and a negative value shows its sign. */
 function madeOfSpoken(display: string, spoken: string[], value?: number): boolean {
+  if (
+    value !== undefined &&
+    value < 0 &&
+    !/[-−]\s*[₹$]?\s*\d|minus|negative|\brin\b|ऋण/iu.test(display)
+  )
+    return false;
   const allowed = new Set(spoken.flatMap((w) => wordsOf(w)));
   if (value !== undefined) allowed.add(String(Math.abs(value)).replace(/\D/g, ""));
   return wordsOf(display.replace(/(\d),(?=\d)/g, "$1")).every((w) => allowed.has(w));

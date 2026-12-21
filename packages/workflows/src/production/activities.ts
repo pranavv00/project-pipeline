@@ -39,10 +39,10 @@ import {
   getVideoProgress,
   type Style,
 } from "@studio/db";
-import { buildVoiceTrack, FakeVoice, SayVoice, ElevenLabsVoice } from "@studio/media";
+import { buildVoiceTrack, FakeVoice, SayVoice, ElevenLabsVoice, KokoroVoice } from "@studio/media";
 import { temporary } from "@studio/media/ffmpeg";
 import { renderProduction, type Delivery } from "@studio/render/driver";
-import { loadTokens } from "@studio/render/tokens";
+import { tokensForStyle } from "@studio/render/tokens";
 import type { Runtime } from "../runtime";
 import { sceneTextMetrics } from "@studio/render/text-metrics";
 import type { ProductionActivities, Outcome, Problem } from "./types";
@@ -264,7 +264,7 @@ export function createProductionActivities(
             meta: {
               styleId: style.id,
               spec: style.spec,
-              tokens: loadTokens(brand.profile.designTokens),
+              tokens: tokensForStyle(brand.profile.designTokens, style.spec),
             },
             idempotencyKey: prefix + key,
           });
@@ -286,6 +286,7 @@ export function createProductionActivities(
           fake: new FakeVoice(),
           say: new SayVoice(),
           elevenlabs: new ElevenLabsVoice(),
+          kokoro: new KokoroVoice(),
         }[rt.config.voiceProvider];
         if (!provider)
           return {

@@ -1,4 +1,4 @@
-import { globSync } from "node:fs";
+import { existsSync, globSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
@@ -20,3 +20,36 @@ export const browserOptions = {
       ? { flags: { "single-process": true, "disable-gpu": true } }
       : {},
 };
+
+/**
+ * The browser production renders with: an explicit path, the project's headless
+ * shell, or an installed Chrome. A missing browser must fail here, because
+ * Remotion would otherwise download one.
+ */
+export function localBrowser(): string {
+  const explicit = process.env.REMOTION_BROWSER_EXECUTABLE;
+  const candidates = explicit
+    ? [explicit]
+    : [
+        globSync("node_modules/.remotion/chrome-headless-shell/**/chrome-headless-shell")[0],
+        shell && resolve(root, shell),
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+      ];
+  const executable = candidates.find((file) => file && existsSync(file));
+  if (!executable)
+    throw new Error("Install Chrome or set REMOTION_BROWSER_EXECUTABLE to a local headless shell");
+  return resolve(executable);
+}
+
+/** Launch options for a browser. macOS sandboxes may disallow the ports the headless shell's children use. */
+export function launchOptions(browserExecutable: string) {
+  return {
+    browserExecutable,
+    chromiumOptions:
+      process.platform === "darwin" && browserExecutable.endsWith("chrome-headless-shell")
+        ? { flags: { "single-process": true, "disable-gpu": true } }
+        : {},
+  };
+}
