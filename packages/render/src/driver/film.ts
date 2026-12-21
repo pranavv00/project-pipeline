@@ -2,22 +2,17 @@ import { copyFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   applyLookPack,
-  COMPONENT_PROPS,
-  PARTS,
   RenderInput,
   RENDER_FPS,
   type AspectRatio,
-  type ComponentId,
-  type ComponentProps,
   type DesignTokens,
   type FilmPlan,
-  type PartManifest,
   type Script,
-  type TimedScene,
   type VoiceTrack,
 } from "@studio/core";
 import { concatVideos } from "@studio/media";
 import { temporary } from "@studio/media/ffmpeg";
+import { busiestFrame } from "../busiest";
 import { sceneFrames } from "../remotion/scene";
 import { checkpoint, timed, pictureHash, RenderTimeout } from "./checkpoint";
 import { remotionRenderer, type Renderer } from "./renderer";
@@ -71,16 +66,6 @@ interface FilmRender {
   progress?: (message: string) => void;
 }
 
-function stillFrame<K extends ComponentId>(id: K, scene: TimedScene, fps: number) {
-  const part: PartManifest<K> = PARTS[id];
-  const props = COMPONENT_PROPS[id].parse(scene.props) as ComponentProps[K];
-  const durationMs = scene.endMs - scene.startMs;
-  return Math.max(
-    0,
-    Math.round((part.busiestAt(props, durationMs, scene.actions ?? []) * fps) / 1000),
-  );
-}
-
 /** Render silent chapters serially and report the time and frames spent on fresh video jobs. */
 export async function renderFilm({
   inputs,
@@ -108,7 +93,7 @@ export async function renderFilm({
         const start = performance.now();
         if (job.kind === "still") {
           const scene = job.input.scenes[job.index]!;
-          await session.run({ ...job, frame: stillFrame(scene.component, scene, job.input.fps) });
+          await session.run({ ...job, frame: busiestFrame(scene, job.input.fps) });
         } else {
           await session.run(job);
         }

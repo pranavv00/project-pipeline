@@ -4,26 +4,20 @@ import { stack } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
 import { enter } from "../motion";
 import { riseStyle, TextBlock } from "../ui";
+import { initialsOf, Medallion } from "./medallion";
 
-const segmenter = new Intl.Segmenter("hi", { granularity: "grapheme" });
 function layout(p: ComponentProps["name_card"], { stage, tokens }: SceneContext) {
   const b = stage.content,
     portrait = stage.aspect === "9:16";
   const d = Math.min(b.h * (portrait ? 0.35 : 0.76), b.w * (portrait ? 0.5 : 0.32));
   const x = portrait ? b.x + b.w / 2 : b.x + b.w * 0.2,
     y = portrait ? b.y + d / 2 + 10 : b.y + b.h / 2;
-  const initials = p.name
-    .split(/\s+/)
-    .filter((_, i, a) => i === 0 || i === a.length - 1)
-    .map((w) => segmenter.segment(w)[Symbol.iterator]().next().value?.segment)
-    .join("")
-    .toUpperCase();
   const seal = stack(
     [
       {
         key: "initials",
         spec: {
-          text: initials,
+          text: initialsOf(p.name),
           role: "serif",
           size: Math.floor(d * 0.4),
           minSize: 22,
@@ -102,32 +96,7 @@ export const nameCard: ComponentDef<"name_card"> = {
     return (
       <>
         <svg style={{ position: "absolute", opacity: progress }} width="100%" height="100%">
-          <g
-            transform={`translate(${x} ${y}) rotate(${turn + (progress - 1) * 30}) scale(${(d / 400) * (0.88 + progress * 0.12)})`}
-            stroke={c.accent}
-            fill="none"
-          >
-            <circle r="198" strokeWidth="3" />
-            <circle r="188" strokeWidth="2" />
-            {Array.from({ length: 96 }, (_, i) => (
-              <path
-                key={i}
-                d="M-5 187 Q0 143 5 187"
-                transform={`rotate(${i * 3.75})`}
-                strokeWidth="1.6"
-              />
-            ))}
-            <circle r="160" strokeWidth="5" />
-            <circle r="150" strokeWidth="2" strokeDasharray="2 5" />
-            {[-1, 1].map((n) => (
-              <path
-                key={n}
-                d="M0 -13L7 0 0 13 -7 0Z"
-                transform={`translate(0 ${n * 113})`}
-                fill={c.accent}
-              />
-            ))}
-          </g>
+          <Medallion x={x} y={y} d={d} turn={turn} progress={progress} color={c.accent} />
         </svg>
         {Object.entries(texts).map(([k, t], i) => (
           <TextBlock

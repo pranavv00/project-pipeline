@@ -1,6 +1,28 @@
 import { chapterTitle } from "./chapter-title";
 import { nameCard } from "./name-card";
 import { typewriterPage } from "./typewriter-page";
+import { portraitInitials } from "./portrait-initials";
+import { scriptScroll } from "./script-scroll";
+import { pressClipping } from "./press-clipping";
+import { yearRewind } from "./year-rewind";
+import { odometer } from "./odometer";
+import { flashMontage } from "./flash-montage";
+import { creditsRoll } from "./credits-roll";
+import { codeScroll } from "./code-scroll";
+import { waveformReveal } from "./waveform-reveal";
+import { tapeMachine } from "./tape-machine";
+import { stateMachine } from "./state-machine";
+import { gearTrain } from "./gear-train";
+import { relayBank } from "./relay-bank";
+import { neuron } from "./neuron";
+import { perceptron } from "./perceptron";
+import { layeredNet } from "./layered-net";
+import { graphSearch } from "./graph-search";
+import { board } from "./board";
+import { attentionArcs } from "./attention-arcs";
+import { tokenStream } from "./token-stream";
+import { chatWindow } from "./chat-window";
+import { barRace } from "./bar-race";
 import type { Registry } from "../component-types";
 import { barChart } from "./bar-chart";
 import { bulletList } from "./bullet-list";
@@ -27,6 +49,28 @@ export const COMPONENTS: Registry = {
   chapter_title: chapterTitle,
   name_card: nameCard,
   typewriter_page: typewriterPage,
+  portrait_initials: portraitInitials,
+  script_scroll: scriptScroll,
+  press_clipping: pressClipping,
+  year_rewind: yearRewind,
+  odometer,
+  flash_montage: flashMontage,
+  credits_roll: creditsRoll,
+  code_scroll: codeScroll,
+  waveform_reveal: waveformReveal,
+  tape_machine: tapeMachine,
+  state_machine: stateMachine,
+  gear_train: gearTrain,
+  relay_bank: relayBank,
+  neuron,
+  perceptron,
+  layered_net: layeredNet,
+  graph_search: graphSearch,
+  board,
+  attention_arcs: attentionArcs,
+  token_stream: tokenStream,
+  chat_window: chatWindow,
+  bar_race: barRace,
   headline_card: headlineCard,
   kinetic_captions: kineticCaptions,
   lower_third: lowerThird,

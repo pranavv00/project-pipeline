@@ -2,7 +2,7 @@ import { z } from "zod";
 import { text, type Manifest } from "./shared";
 
 export const schema = z.strictObject({
-  title: text(100),
+  title: text(72),
   /** The film's real narration, in order. A line with a heading opens a chapter. */
   lines: z
     .array(z.strictObject({ heading: text(60).optional(), text: text(400) }))

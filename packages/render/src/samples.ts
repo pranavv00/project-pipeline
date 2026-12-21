@@ -8,10 +8,13 @@ import {
   type ComponentInput,
   type DesignTokens,
   type Language,
+  type QuotedScene,
   type StyleSpec,
   type TimedScene,
   type VoicedLine,
 } from "@studio/core";
+import { sampleSceneMs } from "./busiest";
+import { FILM_ENGLISH, FILM_HINDI, QUOTED, quotedLook } from "./samples-film";
 import { previewScript, type PreviewScene } from "./style-previews";
 import { tokensForStyle } from "./tokens";
 
@@ -21,10 +24,13 @@ import { tokensForStyle } from "./tokens";
  * invented for the demo and every name is generic.
  */
 
-type Sample<K extends ComponentId> = { props: ComponentInput[K]; narration: string };
+/** The film samples are constants, so their lists are read-only until a scene copies them. */
+type Frozen<T> = T extends object ? { readonly [P in keyof T]: Frozen<T[P]> } : T;
+type Sample<K extends ComponentId> = { props: Frozen<ComponentInput[K]>; narration: string };
 type Samples = { [K in ComponentId]: Sample<K> };
 
 const ENGLISH: Samples = {
+  ...FILM_ENGLISH,
   chapter_title: {
     props: {
       number: 1,
@@ -224,6 +230,7 @@ const ENGLISH: Samples = {
 };
 
 const HINDI: Samples = {
+  ...FILM_HINDI,
   chapter_title: {
     props: {
       number: 1,
@@ -451,6 +458,28 @@ export function sampleVoicedLine(
   };
 }
 
+/** The scenes the flash_montage sample shows, on their own clocks and in their own looks. */
+function sampleQuotes({ language, tokens }: { language: Language; tokens: DesignTokens }) {
+  return QUOTED.map(({ id, look, component }): QuotedScene => {
+    const { props, narration } = sampleFor(component, language);
+    const endMs = sampleSceneMs(component, props);
+    const scene: TimedScene = {
+      id,
+      component,
+      props,
+      transition: "cut",
+      lineIds: ["L901"],
+      startMs: 0,
+      endMs,
+    };
+    return {
+      scene,
+      lines: [sampleVoicedLine("L901", narration, 0, endMs - 200)],
+      ...quotedLook(tokens, look),
+    };
+  });
+}
+
 /** Builds a render input from a list of components, one scene and one line each. */
 export function sampleInput(options: {
   components: readonly ComponentId[];
@@ -458,17 +487,17 @@ export function sampleInput(options: {
   tokens: DesignTokens;
   language: Language;
   captionStyle: RenderInput["captionStyle"];
+  /** Left out, each scene lasts as long as its part needs to finish. */
   sceneMs?: number;
   transitions?: boolean;
 }): RenderInput {
-  const sceneMs = options.sceneMs ?? 3000;
   const kinds = ["fade", "slide", "wipe", "cut"] as const;
   const scenes: TimedScene[] = [];
   const lines: VoicedLine[] = [];
+  let startMs = 0;
   options.components.forEach((component, i) => {
     const sample = sampleFor(component, options.language);
-    const startMs = i * sceneMs;
-    const endMs = startMs + sceneMs;
+    const endMs = startMs + (options.sceneMs ?? sampleSceneMs(component, sample.props));
     const lineId = `L${i + 1}`;
     lines.push(sampleVoicedLine(lineId, sample.narration, startMs + 150, endMs - 250));
     scenes.push({
@@ -480,11 +509,14 @@ export function sampleInput(options: {
       startMs,
       endMs,
     });
+    startMs = endMs;
   });
+  const quoted = options.components.includes("flash_montage") && sampleQuotes(options);
   return RenderInput.parse({
+    ...(quoted ? { quoted } : {}),
     aspect: options.aspect,
     fps: RENDER_FPS,
-    durationMs: options.components.length * sceneMs,
+    durationMs: startMs,
     language: options.language,
     tokens: options.tokens,
     captionStyle: options.captionStyle,
