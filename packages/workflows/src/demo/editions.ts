@@ -137,7 +137,7 @@ export function illustrate(plan: ScenePlan, slug: string, script: Script) {
     scene.component = "device_mockup";
     scene.props = {
       device: "phone",
-      title: "Permission request",
+      title: "Allow access?",
       lines: ["Profile name", "Contact details", "Review access"],
     };
   } else if (slug === "raasta") {

@@ -54,7 +54,12 @@ describe("the rule-based frame check", () => {
     const [headline, captions] = metrics.map(checkSceneText);
     expect(headline!.map((i) => i.kind)).toEqual(["text_overflow"]);
     expect(headline![0]!.detail).toContain('cut off mid-phrase at "Hindi support in —"');
-    expect(captions!.map((i) => i.detail).join(" ")).toContain('("CONNECTIO / N")');
+    // The font determines the split point. The operator needs to identify the broken word.
+    const split = captions!
+      .map((issue) => issue.detail)
+      .join(" ")
+      .match(/breaks a word across lines \("([A-Z]+) \/ ([A-Z]+)"\)/);
+    expect(split?.slice(1).join("")).toBe("CONNECTION");
   });
 
   it("passes the same line once the planner gives it a component that fits", async () => {

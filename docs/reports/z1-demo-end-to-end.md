@@ -1,3 +1,158 @@
+# Z1: the lead's own run on the final tree · 21 December 2026
+
+After the integration below, the lead ran the command once on a fresh embedded database in this worktree, outside any sandbox, with the scene cache from earlier runs left in place:
+
+```text
+$ DATABASE_URL= pnpm -s studio run-day --brand demo --approve-held        (2266 s, exit 0)
+video                                 title                                                  final state  youtube    instagram  stopped
+3528084e-22e5-4b65-970d-2f826b8abd16  India's app store rule: does your Friday build count?  measured     confirmed  confirmed  —
+1c28718b-652b-498a-8417-23d40a77af92  Hindi dictation and the PIN code that lost a digit     measured     confirmed  confirmed  —
+f389c475-0823-40ef-b05a-5c703969d5a0  Satellite internet at PIN 341001: book it or wait?     measured     confirmed  confirmed  —
+82260247-cb0e-4a38-a5d6-4550479c6234  TypeScript's Content Mapper: the underline goes home   measured     confirmed  confirmed  —
+
+$ DATABASE_URL= pnpm -s studio inbox
+Inbox empty
+```
+
+The first video was sent back by the reviewer once and remade before it passed. The lead looked at three frames of its vertical render (1080 by 1920, 71 s, H.264 and AAC): a source card, a dated timeline of the rule, and burned-in captions, all about the topic.
+
+---
+
+# Z1 after merging main · 21 December 2026
+
+## Seven failures traced
+
+1. **World replay and reset** (`world.test.ts`). The lead was right. The simulation called `offline!()` to get the base script for `edition`, but the writer now omits that callback by default. In `packages/workflows/src/demo/recordings.ts` only the dedicated simulated runner opts into `allowRehearsalScripts`. Its rotating synthetic leads need a scaffold with the right source, beats and language. The regular offline writer still stops on a missing recording.
+2. **World preserves existing operator data** (same file). Same dependency, same fix. Both worlds then exposed another integration defect in the demo unit on main. Its planner overwrote repairs with the same oversized text and could slice a headline mid-word. The simulation now uses the complete hook after the dash, reserves kinetic captions for short words, uses smaller source cards for longer lines in those slots, and displays milliseconds as ms. In `demo/editions.ts` the phone asks “Allow access?” so “Permission” no longer splits. Both tests keep their original assertions.
+3. **Full slate** (`run-day.test.ts`). The prompt-wrapping theory was wrong. The recorded plans loaded. The styles change made Hindi portrait scenes 1, 8 and 15 split “address.”, “sentence:” and “caught”, and TypeScript scene 10 split “user.name,”. The automatic replacement plans then failed at scene 2 on “transcription?” and “experimental”. I changed the Hindi plan (`scene_planner/342b…`) to three short headline cards and moved the line number into the kicker above `user.name` in `402a…`. The existing review reasons still describe the scenes. I moved those two reviewer recordings to the keys for the changed screen text (`da1fb6ba`, `2cfff892`). No key logic changed.
+4. **Approval audit** (`operator-audit.verify3.test.ts`). Same Hindi frame failure on the second topic. The first topic correctly stayed held for sensitivity. Fixing the Hindi plan cleared the failure. Neither CLI test nor the lead’s exit policy changed.
+5. **Writer remake** (`production-review.verify3.test.ts`). The extra two artifacts were legitimate. The styles unit changed kinetic type and Z1’s deterministic check caught “PROPOSE / D” in portrait scene 6. Production rendered the initial plan, a frame repair, then the writer remake. The test checks the failed and passing portrait checks before review, two initial plans, and three distinct versions per aspect with six unique storage keys after review.
+6. **Crash recovery** (`robustness-render.test.ts`). The same split explains the third driver call. The first two calls share one plan and the resumed call skips both scene-one files. The third starts a changed plan at scene one. The test now verifies those distinctions and keeps the cache and exact resume assertions. Neither count indicated duplicate work.
+7. **Caption break** (`text-metrics.test.ts`). The lead was right about the new wrap position. The test now requires a reported break with two nonempty fragments that reconstruct CONNECTION. The truncated-headline assertion is unchanged.
+
+No database, schema, API, publishing or exit-code changes.
+
+## Verification
+
+The one root `pnpm check` passed before the real run. Lint and all ten typechecks passed.
+
+```text
+ Test Files  101 passed (101)
+      Tests  1670 passed | 3 expected fail (1673)
+   Start at  16:21:08
+   Duration  115.51s (tests 94%, import 5%, transform 1%)
+
+== ci passed
+```
+
+I moved the prior embedded database and lock into `.studio/pre-merge-proof/` and used the local Playwright headless shell via `REMOTION_BROWSER_EXECUTABLE`. The fresh command exited 1. All four topics rendered portrait and landscape, then stopped during packaging before review. There were no posts in that run. These were browser launch errors, with no missing recording.
+
+**Additional defect fixed in main’s thumbnail renderer.** The styles unit supplied macOS headless-shell options for stills and video, but `packages/render/src/thumbnails.ts` opened a separate browser without them. The fatal line below is the Mach port permission denial. I reused the shared browser options in the thumbnail path and retained the installed-browser fallback. This change came after the full check and after the CLI loaded its modules. I verified it with a real three-PNG render, `pnpm --filter @studio/render typecheck` and `pnpm exec eslint packages/render/src/thumbnails.ts`. All passed. [Remotion browser options](https://www.remotion.dev/docs/renderer/open-browser)
+
+### DATABASE_URL= pnpm studio run-day --brand demo --approve-held
+
+```text
+$ node --env-file-if-exists=.env --import tsx apps/cli/src/main.ts run-day --brand demo --approve-held
+.env not found. Continuing without it.
+DRY RUN  demo  2026-12-21  research complete
+9a995a66-c9c2-4feb-9573-bbab1e326512  research awaiting_operator
+9a995a66-c9c2-4feb-9573-bbab1e326512  operator sign-off recorded — approved
+9a995a66-c9c2-4feb-9573-bbab1e326512  production
+9a995a66-c9c2-4feb-9573-bbab1e326512  packaging
+f7551a28-c809-47fa-ae26-a4e1112bd25b  research awaiting_operator
+f7551a28-c809-47fa-ae26-a4e1112bd25b  operator sign-off recorded — approved
+f7551a28-c809-47fa-ae26-a4e1112bd25b  production
+f7551a28-c809-47fa-ae26-a4e1112bd25b  packaging
+a4d9eb97-bfc9-490c-a21d-21717ed73291  research awaiting_operator
+a4d9eb97-bfc9-490c-a21d-21717ed73291  operator sign-off recorded — approved
+a4d9eb97-bfc9-490c-a21d-21717ed73291  production
+a4d9eb97-bfc9-490c-a21d-21717ed73291  packaging
+79a3aecc-3156-4966-b7a0-3867772910ce  research awaiting_operator
+79a3aecc-3156-4966-b7a0-3867772910ce  operator sign-off recorded — approved
+79a3aecc-3156-4966-b7a0-3867772910ce  production
+79a3aecc-3156-4966-b7a0-3867772910ce  packaging
+video                                 title                                                          final state  youtube  instagram  stopped
+9a995a66-c9c2-4feb-9573-bbab1e326512  India’s rules for app stores explained                         needs_human  —        —          packaging — stage_failed — Packaging failed after retries. Failed to launch the browser process! [1221/162541.566971:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9 [1221/162541.570154:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start. [1221/162541.571175:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.38952: Permission denied (1100) Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+f7551a28-c809-47fa-ae26-a4e1112bd25b  Testing Hindi support in open speech models                    needs_human  —        —          packaging — stage_failed — Packaging failed after retries. Failed to launch the browser process! [1221/162933.951463:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9 [1221/162933.952310:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start. [1221/162933.952757:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.54258: Permission denied (1100) Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+a4d9eb97-bfc9-490c-a21d-21717ed73291  India’s satellite internet launch and network coverage         needs_human  —        —          packaging — stage_failed — Packaging failed after retries. Failed to launch the browser process! [1221/163136.333040:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9 [1221/163136.334052:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start. [1221/163136.334499:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.57499: Permission denied (1100) Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+79a3aecc-3156-4966-b7a0-3867772910ce  TypeScript’s Content Mapper and the misplaced error underline  needs_human  —        —          packaging — stage_failed — Packaging failed after retries. Failed to launch the browser process! [1221/163339.190708:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9 [1221/163339.193262:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start. [1221/163339.193742:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.59907: Permission denied (1100) Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+
+Stopped on a failure: 4
+  9a995a66-c9c2-4feb-9573-bbab1e326512  India’s rules for app stores explained  needs_human / stage_failed — packaging — stage_failed — Packaging failed after retries. Failed to launch the browser process! [1221/162541.566971:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9 [1221/162541.570154:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start. [1221/162541.571175:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.38952: Permission denied (1100) Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+  f7551a28-c809-47fa-ae26-a4e1112bd25b  Testing Hindi support in open speech models  needs_human / stage_failed — packaging — stage_failed — Packaging failed after retries. Failed to launch the browser process! [1221/162933.951463:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9 [1221/162933.952310:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start. [1221/162933.952757:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.54258: Permission denied (1100) Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+  a4d9eb97-bfc9-490c-a21d-21717ed73291  India’s satellite internet launch and network coverage  needs_human / stage_failed — packaging — stage_failed — Packaging failed after retries. Failed to launch the browser process! [1221/163136.333040:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9 [1221/163136.334052:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start. [1221/163136.334499:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.57499: Permission denied (1100) Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+  79a3aecc-3156-4966-b7a0-3867772910ce  TypeScript’s Content Mapper and the misplaced error underline  needs_human / stage_failed — packaging — stage_failed — Packaging failed after retries. Failed to launch the browser process! [1221/163339.190708:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9 [1221/163339.193262:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start. [1221/163339.193742:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.59907: Permission denied (1100) Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+[ELIFECYCLE] Command failed with exit code 1.
+```
+
+### pnpm studio inbox (exit 0)
+
+```text
+$ node --env-file-if-exists=.env --import tsx apps/cli/src/main.ts inbox
+.env not found. Continuing without it.
+79a3aecc-3156-4966-b7a0-3867772910ce  TypeScript’s Content Mapper and the misplaced error underline  rendered / stage_failed  Packaging failed after retries. Failed to launch the browser process!
+[1221/163339.190708:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9
+[1221/163339.193262:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start.
+[1221/163339.193742:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.59907: Permission denied (1100)
+
+Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+reject 79a3aecc-3156-4966-b7a0-3867772910ce --reason <text>  release 79a3aecc-3156-4966-b7a0-3867772910ce --to candidate|approved|scripted|planned|rendered
+9a995a66-c9c2-4feb-9573-bbab1e326512  India’s rules for app stores explained  rendered / stage_failed  Packaging failed after retries. Failed to launch the browser process!
+[1221/162541.566971:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9
+[1221/162541.570154:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start.
+[1221/162541.571175:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.38952: Permission denied (1100)
+
+Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+reject 9a995a66-c9c2-4feb-9573-bbab1e326512 --reason <text>  release 9a995a66-c9c2-4feb-9573-bbab1e326512 --to candidate|approved|scripted|planned|rendered
+a4d9eb97-bfc9-490c-a21d-21717ed73291  India’s satellite internet launch and network coverage  rendered / stage_failed  Packaging failed after retries. Failed to launch the browser process!
+[1221/163136.333040:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9
+[1221/163136.334052:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start.
+[1221/163136.334499:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.57499: Permission denied (1100)
+
+Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+reject a4d9eb97-bfc9-490c-a21d-21717ed73291 --reason <text>  release a4d9eb97-bfc9-490c-a21d-21717ed73291 --to candidate|approved|scripted|planned|rendered
+f7551a28-c809-47fa-ae26-a4e1112bd25b  Testing Hindi support in open speech models  rendered / stage_failed  Packaging failed after retries. Failed to launch the browser process!
+[1221/162933.951463:ERROR:base/power_monitor/thermal_state_observer_mac.mm:122] ThermalStateObserverMac unable to register to power notifications. Result: 9
+[1221/162933.952310:ERROR:net/dns/dns_config_service_posix.cc:139] DNS config watch failed to start.
+[1221/162933.952757:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.54258: Permission denied (1100)
+
+Troubleshooting: https://remotion.dev/docs/troubleshooting/browser-launch
+reject f7551a28-c809-47fa-ae26-a4e1112bd25b --reason <text>  release f7551a28-c809-47fa-ae26-a4e1112bd25b --to candidate|approved|scripted|planned|rendered
+```
+
+## Recovery check on a separate copy
+
+I left the CLI database with those four holds. To test the fix without running the command a second time, I copied the database and rendered files under `.studio/merge-recovery/`. I used `decideVideo` to release the browser failures to `rendered` and `runPipeline` with the same dry-run clock advancement and approval rule as the CLI. This exercised the actual thumbnail renderer, reviewer, publishing adapters and learning workflow. No database states were edited directly.
+
+All four reached `measured` on the recovery copy. The app-store video went back to production once and passed on the revised plan. All eight dry-run posts were confirmed, with 24 checkpoint rows. All four content roles used recordings. The packager total includes 12 attempts from the original thumbnail failures.
+
+```text
+┌─────────┬────────────────────────────────────────┬────────────┬─────────────┬───────────┬─────────────┬────────────────┐
+│ (index) │ id                                     │ state      │ platform    │ mode      │ status      │ checkpoints    │
+├─────────┼────────────────────────────────────────┼────────────┼─────────────┼───────────┼─────────────┼────────────────┤
+│ 0       │ '79a3aecc-3156-4966-b7a0-3867772910ce' │ 'measured' │ 'instagram' │ 'dry_run' │ 'confirmed' │ '24h, 72h, 7d' │
+│ 1       │ '79a3aecc-3156-4966-b7a0-3867772910ce' │ 'measured' │ 'youtube'   │ 'dry_run' │ 'confirmed' │ '24h, 72h, 7d' │
+│ 2       │ '9a995a66-c9c2-4feb-9573-bbab1e326512' │ 'measured' │ 'instagram' │ 'dry_run' │ 'confirmed' │ '24h, 72h, 7d' │
+│ 3       │ '9a995a66-c9c2-4feb-9573-bbab1e326512' │ 'measured' │ 'youtube'   │ 'dry_run' │ 'confirmed' │ '24h, 72h, 7d' │
+│ 4       │ 'a4d9eb97-bfc9-490c-a21d-21717ed73291' │ 'measured' │ 'instagram' │ 'dry_run' │ 'confirmed' │ '24h, 72h, 7d' │
+│ 5       │ 'a4d9eb97-bfc9-490c-a21d-21717ed73291' │ 'measured' │ 'youtube'   │ 'dry_run' │ 'confirmed' │ '24h, 72h, 7d' │
+│ 6       │ 'f7551a28-c809-47fa-ae26-a4e1112bd25b' │ 'measured' │ 'instagram' │ 'dry_run' │ 'confirmed' │ '24h, 72h, 7d' │
+│ 7       │ 'f7551a28-c809-47fa-ae26-a4e1112bd25b' │ 'measured' │ 'youtube'   │ 'dry_run' │ 'confirmed' │ '24h, 72h, 7d' │
+└─────────┴────────────────────────────────────────┴────────────┴─────────────┴───────────┴─────────────┴────────────────┘
+[
+  { role: 'packager', model: 'recording', count: 17 },
+  { role: 'reviewer', model: 'recording', count: 5 },
+  { role: 'scene_planner', model: 'recording', count: 5 },
+  { role: 'writer', model: 'recording', count: 4 }
+]
+```
+
+I inspected three FFmpeg frames from each final portrait MP4. The app-store form highlights “Data-sharing declaration” and asks who gets the data and why. The Hindi dictation cards ask whether the PIN matched and recommend a read-back. The satellite bulletin shows PIN 341001, a separate app-store news item and the kit, plan and deposit breakdown. TypeScript highlights the typo and ends with the whole corrected `user.name` under “The fix on line 3”. The sampled captions and headlines fit.
+
+**Limits.** The single fresh CLI invocation failed. I did not repeat it or the full suite after fixing thumbnails, so a clean one-command finish on the final tree remains unverified. The original inbox still has four packaging holds. I did not run live publishing, external databases, Temporal, the separate browser test suite or a full rendered six-brand world. The worktree is uncommitted.
+
+---
+
 # z1-demo-end-to-end: final message (2026-12-21)
 
 Finished by completing the last two failing tests left after the continuation worker stopped, verifying the writer-repair test, and running the full `pnpm check` suite. No video was rendered and no commit was made.

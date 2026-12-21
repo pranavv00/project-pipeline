@@ -5,7 +5,7 @@ import {
   RENDER_SIZES,
   RenderedVideo,
   ReviewAnswer,
-  type FrameCheck,
+  FrameCheck,
   type ReviewCheck,
   type VideoId,
 } from "@studio/core";
@@ -131,13 +131,25 @@ async function produced(rt: Runtime): Promise<VideoId> {
 it("remakes a video the reviewer sent back to the writer and moves it to rendered again", async () => {
   await testRuntime(async (rt) => {
     const videoId = await produced(rt);
+    // The original plan and its frame repair each produced both aspect ratios.
+    const before = await listArtifacts(rt.db, videoId);
+    const portraitChecks = before
+      .filter((a) => a.kind === "frame_check" && a.variant === "9:16")
+      .map((a) => FrameCheck.parse(a.content).scenes.every((scene) => scene.ok));
+    expect(portraitChecks).toEqual([false, true]);
+    expect(before.filter((a) => a.kind === "scene_plan")).toHaveLength(2);
+    expect(before.filter((a) => a.kind === "render")).toHaveLength(4);
     const sent = await runReview(scriptedReview(rt, "facts"), videoId, reviewOptions);
     expect(sent).toMatchObject({ to: "writer", state: "approved" });
     await runProduction(rt, { brandSlug: "demo", videoId, driver, retry });
     expect((await getVideo(rt.db, videoId))?.state).toBe("rendered");
     const renders = (await listArtifacts(rt.db, videoId)).filter((a) => a.kind === "render");
-    expect(renders).toHaveLength(4);
-    expect(new Set(renders.map((a) => a.storageKey)).size).toBe(4);
+    // The writer send-back adds one fresh pair without replacing either earlier pair.
+    for (const aspect of ["9:16", "16:9"]) {
+      expect(renders.filter((a) => a.variant === aspect).map((a) => a.version)).toEqual([1, 2, 3]);
+    }
+    expect(renders).toHaveLength(6);
+    expect(new Set(renders.map((a) => a.storageKey)).size).toBe(6);
   });
 });
 

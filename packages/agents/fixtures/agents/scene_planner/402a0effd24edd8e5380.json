@@ -98,8 +98,8 @@
       "id": "S10",
       "component": "headline_card",
       "props": {
-        "kicker": "The fix",
-        "headline": "user.name, on line 3"
+        "kicker": "The fix on line 3",
+        "headline": "user.name"
       },
       "lineIds": ["L10"],
       "transition": "cut"

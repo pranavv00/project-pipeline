@@ -3,9 +3,9 @@
   "scenes": [
     {
       "id": "S1",
-      "component": "kinetic_captions",
+      "component": "headline_card",
       "props": {
-        "highlight": ["Six", "digits"]
+        "headline": "Six digits. One PIN."
       },
       "lineIds": ["L1"],
       "transition": "cut"
@@ -91,9 +91,9 @@
     },
     {
       "id": "S8",
-      "component": "kinetic_captions",
+      "component": "headline_card",
       "props": {
-        "highlight": ["code"]
+        "headline": "Did the PIN match?"
       },
       "lineIds": ["L10"],
       "transition": "cut"
@@ -187,9 +187,9 @@
     },
     {
       "id": "S15",
-      "component": "kinetic_captions",
+      "component": "headline_card",
       "props": {
-        "highlight": ["every"]
+        "headline": "Read it back to catch the slip"
       },
       "lineIds": ["L18"],
       "transition": "cut"
