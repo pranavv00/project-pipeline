@@ -272,7 +272,7 @@
       "first": 4,
       "last": 7
     },
-    "firstCutMs": 2500
+    "firstCutMs": 1500
   },
   "look": {
     "id": "minimal",
@@ -349,12 +349,27 @@
       "variant": 0
     }
   ],
-  "camera": [],
+  "camera": [
+    {
+      "id": "M1",
+      "atMs": 1500,
+      "kind": "crop_cut",
+      "scale": 1.14,
+      "durationMs": 1500
+    },
+    {
+      "id": "M2",
+      "atMs": 3000,
+      "kind": "crop_cut",
+      "scale": 1,
+      "durationMs": 2500
+    }
+  ],
   "sounds": [
     {
       "id": "S1",
       "effect": "pop",
-      "hitMs": 2533,
+      "hitMs": 1533,
       "gainDb": -8,
       "cause": {
         "change": "hook_cut",
@@ -363,6 +378,16 @@
     },
     {
       "id": "S2",
+      "effect": "whoosh_short",
+      "hitMs": 3033,
+      "gainDb": -16,
+      "cause": {
+        "change": "camera_punch",
+        "ref": "M2"
+      }
+    },
+    {
+      "id": "S3",
       "effect": "click",
       "hitMs": 4033,
       "gainDb": -8,
@@ -372,7 +397,7 @@
       }
     },
     {
-      "id": "S3",
+      "id": "S4",
       "effect": "sparkle",
       "hitMs": 5433,
       "gainDb": -14,
@@ -407,7 +432,7 @@
     {
       "stage": "hook",
       "subject": "first cut",
-      "choice": "2500 ms",
+      "choice": "1500 ms",
       "reason": "Spoken onset in the hook interval, preferring emphasis",
       "rejected": ["off-word cut"]
     },
@@ -455,22 +480,36 @@
     },
     {
       "stage": "camera",
-      "subject": "minimal",
-      "choice": "hold",
-      "reason": "No eligible phrase boundary",
-      "rejected": ["punch"]
+      "subject": "M1",
+      "choice": "1.14x",
+      "reason": "Cut on the hook",
+      "rejected": ["holding the same shot"]
+    },
+    {
+      "stage": "camera",
+      "subject": "M2",
+      "choice": "1x",
+      "reason": "Alternate crops within the picture change interval",
+      "rejected": ["holding the same shot"]
     },
     {
       "stage": "sound",
-      "subject": "B1 hook_cut at 2500 ms",
+      "subject": "B1 hook_cut at 1500 ms",
       "choice": "S1 pop",
       "reason": "Table gain, one frame after the visible change",
       "rejected": ["on-frame transient"]
     },
     {
       "stage": "sound",
+      "subject": "M2 camera_punch at 3000 ms",
+      "choice": "S2 whoosh_short",
+      "reason": "Table gain, one frame after the visible change",
+      "rejected": ["on-frame transient"]
+    },
+    {
+      "stage": "sound",
       "subject": "C1 cutaway_in at 4000 ms",
-      "choice": "S2 click",
+      "choice": "S3 click",
       "reason": "Table gain, one frame after the visible change",
       "rejected": ["on-frame transient"]
     },
@@ -484,7 +523,7 @@
     {
       "stage": "sound",
       "subject": "B2 number_land at 5400 ms",
-      "choice": "S3 sparkle",
+      "choice": "S4 sparkle",
       "reason": "Table gain, one frame after the visible change",
       "rejected": ["on-frame transient"]
     },

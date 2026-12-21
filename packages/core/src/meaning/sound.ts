@@ -1,3 +1,4 @@
+import { CRAFT_RULES } from "../craft/registry";
 import type {
   CutMs,
   EditPlanInput,
@@ -64,17 +65,19 @@ export function scheduleSounds(
     if (move.atMs !== hook.firstCutMs || !sounds.hook_cut)
       events.push({ at: move.atMs, change: "camera_punch", ref: move.id });
   const cues: SoundCue[] = [];
+  const { minGapMs, loudGainDbAbove, quietEffects } = CRAFT_RULES.sound_loud_spacing.threshold;
+  const quiet = new Set<string>(quietEffects);
   let lastLoud = -Infinity;
   for (const { at, change, ref } of events.sort((a, b) => a.at - b.at)) {
     const hitMs = (at + 33) as CutMs;
     const entry = sounds[change];
-    const loud = entry && entry.gainDb >= -12;
+    const loud = entry && entry.gainDb > loudGainDbAbove && !quiet.has(entry.effect);
     const skip = !entry
       ? "No table entry"
       : hitMs >= transcript.cutDurationMs
         ? "Transient outside edit"
-        : loud && hitMs - lastLoud < 500
-          ? "Loud hit within 500 ms"
+        : loud && hitMs - lastLoud < minGapMs
+          ? `Loud hit within ${minGapMs} ms`
           : cues.at(-1)?.effect === entry.effect && cues.at(-2)?.effect === entry.effect
             ? "Third consecutive identical effect"
             : null;

@@ -240,7 +240,11 @@ describe("footage activities", () => {
         await makeClip(clipPath, 21);
         const videoId = await approvedClip(rt, clipPath, { look: "minimal" });
         const acts = createFootageActivities(rt, {
-          transcriber: placedTranscriber(DEMO_WORDS, join(dir, "plan-fail-tr.json")),
+          // The ordinary minimal demo now passes. One unsplittable word exceeds its 26-character limit.
+          transcriber: placedTranscriber(
+            DEMO_WORDS.replace("sawaal", "antidisestablishmentarianism"),
+            join(dir, "plan-fail-tr.json"),
+          ),
         });
         expect(await acts.prepare({ videoId, checkSensitive: true })).toEqual({ ok: true });
         const result = await acts.plan({ videoId, revision: 0, feedback: null });
@@ -248,6 +252,7 @@ describe("footage activities", () => {
         if (!result.ok) {
           expect(result.reason).toBe("stage_failed");
           expect(result.detail.startsWith("The plan broke ")).toBe(true);
+          expect(result.detail).toContain("caption_group_chars");
           const checkRow = await getLatestArtifact(rt.db, videoId, "craft_check", "plan");
           const report = CraftReport.parse(checkRow!.content);
           expect(report.passed).toBe(false);

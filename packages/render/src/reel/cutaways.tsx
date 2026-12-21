@@ -1,3 +1,4 @@
+import { captionCase } from "@studio/core";
 import type { CSSProperties, ReactNode } from "react";
 import type {
   AspectRatio,
@@ -63,7 +64,7 @@ export function cutawayText(
     case "stat":
       return beat.numbers[0] ? [beat.numbers[0].display] : [];
     case "question": {
-      const w = beatFocusWord(beat, words).toLocaleLowerCase("en-IN");
+      const w = captionCase(beatFocusWord(beat, words), true);
       return w ? [`${w}?`] : [];
     }
     case "list":
@@ -118,6 +119,16 @@ function cardBg(style: CSSProperties): CSSProperties {
   return { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", ...style };
 }
 
+// Keep the filmed room moving around the dark title area during long holds.
+function titleBackdrop(cutaway: Cutaway, cutMs: number) {
+  const progress = clamp01((cutMs - cutaway.startMs) / (cutaway.endMs - cutaway.startMs));
+  const x = Math.round((cutaway.variant % 2 ? 1 - progress : progress) * 100);
+  return [
+    "linear-gradient(to bottom, transparent, #100d0b 31%, #100d0b 46%, transparent)",
+    `radial-gradient(80% 110% at ${x}% 50%, rgba(63,42,26,.42), rgba(10,7,5,.86))`,
+  ].join(",");
+}
+
 function StatCutaway({ beat, cutaway, cutMs, width }: CutawayProps) {
   const num = beat.numbers[0];
   if (!num) return null;
@@ -127,7 +138,11 @@ function StatCutaway({ beat, cutaway, cutMs, width }: CutawayProps) {
   const size = fitSingleLine(num.display, "condensed", 700, 760, 240, 80, 0.005);
   const accent = cutaway.variant % 2 === 1 ? "#3fae77" : "#ffffff";
   return (
-    <div data-cutaway="stat" data-cutaway-variant={cutaway.variant} style={cardBg({ background: "#000000" })}>
+    <div
+      data-cutaway="stat"
+      data-cutaway-variant={cutaway.variant}
+      style={cardBg({ background: titleBackdrop(cutaway, cutMs) })}
+    >
       <div
         data-stat-value={shown}
         data-stat-progress={progress.toFixed(3)}
@@ -164,7 +179,7 @@ function QuestionCutaway({
   frame,
   fps,
 }: CutawayProps) {
-  const word = beatFocusWord(beat, words).toLocaleLowerCase("en-IN");
+  const word = captionCase(beatFocusWord(beat, words), true);
   const label = word ? `${word}?` : "";
   const size = fitSingleLine(label || "?", "hand", 800, 320, 128, 56, -0.02);
   const polaroidIn = easeOutCubic(clamp01((cutMs - cutaway.startMs) / 420));
@@ -302,8 +317,13 @@ function TornCardsPage({
   const totalW = count * cardW + Math.max(0, count - 1) * gap;
   const startX = Math.round((960 - totalW) / 2);
   const seedBase = cutaway.variant * 13;
+  const drift = (cutMs - cutaway.startMs) / (cutaway.endMs - cutaway.startMs);
   return (
-    <div data-cutaway={kind} data-cutaway-variant={cutaway.variant} style={cardBg({ background: "#d7d7da" })}>
+    <div
+      data-cutaway={kind}
+      data-cutaway-variant={cutaway.variant}
+      style={cardBg({ background: "#d7d7da" })}
+    >
       {shown.map((item, idx) => {
         const wordStart = words[item.words.first]?.cutStartMs ?? cutaway.startMs;
         const arriveAt = Math.max(cutaway.startMs, wordStart - 50);
@@ -320,7 +340,7 @@ function TornCardsPage({
             style={{
               position: "absolute",
               left: startX + idx * (cardW + gap),
-              top,
+              top: top + (idx % 2 ? -1 : 1) * 36 * (drift - 0.5),
               width: cardW,
               height: cardH,
               opacity: progress,
@@ -366,7 +386,7 @@ function TornCardsPage({
                 fontSize: size,
                 lineHeight: 1.05,
                 color: "#ffffff",
-                whiteSpace: "nowrap",
+                overflowWrap: "anywhere",
               }}
             >
               {label}
@@ -381,7 +401,11 @@ function TornCardsPage({
 function FlowCutaway({ beat, cutaway, cutMs, words }: CutawayProps) {
   const shown = beat.items.slice(0, 3);
   return (
-    <div data-cutaway="flow" data-cutaway-variant={cutaway.variant} style={cardBg({ background: "#d7d7da" })}>
+    <div
+      data-cutaway="flow"
+      data-cutaway-variant={cutaway.variant}
+      style={cardBg({ background: "#d7d7da" })}
+    >
       <div
         style={{
           position: "absolute",
@@ -396,11 +420,22 @@ function FlowCutaway({ beat, cutaway, cutMs, words }: CutawayProps) {
       >
         {shown.map((item, idx) => {
           const wordStart = words[item.words.first]?.cutStartMs ?? cutaway.startMs;
-          const progress = easeOutCubic(clamp01((cutMs - Math.max(cutaway.startMs, wordStart)) / 300));
+          const progress = easeOutCubic(
+            clamp01((cutMs - Math.max(cutaway.startMs, wordStart)) / 300),
+          );
           const concept = iconForItem(beat, item);
           const size = fitSingleLine(item.label, "sans", 700, 560, 62, 34, -0.02);
           return (
-            <div key={idx} style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 20 }}>
+            <div
+              key={idx}
+              style={{
+                width: "100%",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 20,
+              }}
+            >
               <div
                 style={{
                   width: 720,
@@ -452,7 +487,15 @@ function BlackWordCutaway({
   const focus = beatFocusWord(beat, words).toLocaleUpperCase("en-IN");
   if (!focus) return null;
   const enter = easeOutCubic(clamp01((cutMs - cutaway.startMs) / 140));
-  const size = fitSingleLine(focus, "condensed", 700, 760, kind === "big_type" ? 260 : 220, 88, 0.005);
+  const size = fitSingleLine(
+    focus,
+    "condensed",
+    700,
+    760,
+    kind === "big_type" ? 260 : 220,
+    88,
+    0.005,
+  );
   const verdictColor =
     kind === "stamp" && beat.kinds.includes("verdict_no")
       ? "#d9694a"
@@ -460,7 +503,11 @@ function BlackWordCutaway({
         ? "#3fae77"
         : "#ffffff";
   return (
-    <div data-cutaway={kind} data-cutaway-variant={cutaway.variant} style={cardBg({ background: "#000000" })}>
+    <div
+      data-cutaway={kind}
+      data-cutaway-variant={cutaway.variant}
+      style={cardBg({ background: titleBackdrop(cutaway, cutMs) })}
+    >
       <div
         style={{
           position: "absolute",
@@ -506,7 +553,7 @@ function AccentCutaway({ beat, words, cutaway, cutMs, width }: CutawayProps) {
         style={{
           position: "absolute",
           left: Math.round((width - 780) / 2),
-          top: 1320,
+          top: 1120,
           width: 780,
           textAlign: "center",
           ...reelFontCss("sans", 800),

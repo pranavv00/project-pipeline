@@ -647,3 +647,44 @@ describe("reel render driver checkpoints", () => {
     });
   });
 });
+
+it("preserves the English I in a lowercase caption and on the editorial page", () => {
+  for (const plan of [makeMinimalFixturePlan(), makeEditorialFixturePlan()]) {
+    for (const [i, roman] of ["if", "i", "told", "you"].entries()) {
+      Object.assign(plan.transcript.words[i]!, { language: "en", roman, heard: roman });
+    }
+    const markup = renderToStaticMarkup(
+      createElement(plan.look.id === "minimal" ? MinimalReel : EditorialReel, {
+        plan,
+        aspect: "9:16",
+        cutSrc: "",
+        frame: 30,
+        fps: 30,
+        width: 1080,
+        height: 1920,
+      }),
+    );
+    expect(markup.replace(/<[^>]+>/g, "").replace(/\s/g, "")).toContain("ifItoldyou");
+    expect(plan.transcript.words[1]!.heard).toBe("i");
+  }
+});
+
+it("sets a long opening in large measured pages with no missing words or prolonged lead-in", () => {
+  const plan = makeEditorialFixturePlan();
+  const opening = plan.beats[0]!;
+  plan.beats = [{ ...opening, words: { first: 0, last: 16 }, emphasis: 12 }];
+  const pages = buildEditorialWindows(plan);
+  expect(pages.length).toBeGreaterThan(1);
+  expect(pages.flatMap((page) => page.words.map((w) => w.index))).toEqual(
+    plan.transcript.words.map((_, i) => i),
+  );
+  for (const page of pages) {
+    expect(page.words.length).toBeLessThanOrEqual(9);
+    expect(page.fontSize).toBeGreaterThanOrEqual(74);
+    expect(page.lines.flat().some((entry) => entry.index === page.emphasisIndex)).toBe(true);
+    expect(
+      page.words[page.leadCount]!.word.cutStartMs - page.words[0]!.word.cutStartMs,
+    ).toBeLessThanOrEqual(600);
+    expect(page.lines.length * page.fontSize * 1.05).toBeLessThanOrEqual(page.typeBox.h);
+  }
+});

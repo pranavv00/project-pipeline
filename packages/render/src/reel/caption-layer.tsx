@@ -1,3 +1,4 @@
+import { captionCase } from "@studio/core";
 import { Fragment, type CSSProperties } from "react";
 import type { CaptionGroup, CaptionTrack, TranscriptWord } from "@studio/core";
 import { wrap } from "../layout/text";
@@ -100,10 +101,7 @@ export function captionStateAtMs(
 export function rectsOverlap(a: PixelRect, b: PixelRect): boolean {
   const eps = 0.5;
   return (
-    a.x < b.x + b.w - eps &&
-    a.x + a.w > b.x + eps &&
-    a.y < b.y + b.h - eps &&
-    a.y + a.h > b.y + eps
+    a.x < b.x + b.w - eps && a.x + a.w > b.x + eps && a.y < b.y + b.h - eps && a.y + a.h > b.y + eps
   );
 }
 
@@ -177,7 +175,7 @@ export function layoutCaption(
   const startSize = Math.max(minSize, options.targetSize);
   const letterSpacing = options.letterSpacingEm ?? -0.035;
   const font = reelFont(options.fontKey, options.weight);
-  const display = (s: string) => (options.lowercase ? s.toLocaleLowerCase("en-IN") : s);
+  const display = (s: string) => captionCase(s, options.lowercase);
   const fullText = active.words.map((w) => display(w.word.roman)).join(" ");
 
   let chosenSize = minSize;
@@ -316,9 +314,7 @@ export function ReelCaptionLayer({
       {layout.lines.map((line, lineIdx) => (
         <div key={lineIdx} style={{ whiteSpace: "nowrap" }}>
           {line.map((entry, wordIdx) => {
-            const text = lowercase
-              ? entry.word.roman.toLocaleLowerCase("en-IN")
-              : entry.word.roman;
+            const text = captionCase(entry.word.roman, lowercase);
             const opacity = wordByWord ? 0.25 + 0.75 * entry.lit : 1;
             const rise = wordByWord ? Math.round((1 - entry.lit) * 8) : 0;
             return (

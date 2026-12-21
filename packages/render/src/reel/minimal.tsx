@@ -1,4 +1,5 @@
-import type { AspectRatio, Beat, Cutaway, EditPlan } from "@studio/core";
+import { captionCase } from "@studio/core";
+import type { AspectRatio, Cutaway, EditPlan } from "@studio/core";
 import { avoidFaceBox, captionStateAtMs, ReelCaptionLayer } from "./caption-layer";
 import { cutawayUsesLightPage, CutawayView } from "./cutaways";
 import { fitSingleLine, reelFont, reelFontCss } from "./fonts";
@@ -22,11 +23,6 @@ const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 /** Finds the cutaway covering `cutMs`, or null when none is active. */
 export function activeCutawayAtMs(cutaways: readonly Cutaway[], cutMs: number): Cutaway | null {
   return cutaways.find((c) => cutMs >= c.startMs && cutMs < c.endMs) ?? null;
-}
-
-/** Finds the beat whose spoken span contains `wordIndex`. */
-function beatForWord(beats: readonly Beat[], wordIndex: number): Beat | undefined {
-  return beats.find((b) => wordIndex >= b.words.first && wordIndex <= b.words.last);
 }
 
 /** Side choice matching `minimal.py`: clear the speaker's horizontal position, else alternate left/right. */
@@ -65,11 +61,11 @@ export function layoutMinimalEmphasis(
   const side = emphasisSide(face, width, activeGroupIndex);
   const leadWords = words
     .slice(group.words.first, emphasisIndex)
-    .map((w) => w.roman.toLocaleLowerCase("en-IN"));
-  const emphasisText = stripTrailPunct(words[emphasisIndex]!.roman).toLocaleLowerCase("en-IN");
+    .map((w) => captionCase(w.roman, true));
+  const emphasisText = captionCase(stripTrailPunct(words[emphasisIndex]!.roman), true);
   const tailWords = words
     .slice(emphasisIndex + 1, group.words.last + 1)
-    .map((w) => w.roman.toLocaleLowerCase("en-IN"));
+    .map((w) => captionCase(w.roman, true));
 
   // Recipe inset: 64 px left; right keeps room clear of Reels UI buttons (152 px).
   const insetLeft = 64;
@@ -127,23 +123,8 @@ export function MinimalReel({ plan, aspect, cutSrc, frame, fps, width, height }:
     plan.cut.cutDurationMs,
     isFinalFrame,
   );
-  // Emphasis word comes strictly from the plan: group.keyWords first, else active beat's emphasis.
-  let emphasisIndex: number | null = null;
-  if (activeCaption && !cutaway) {
-    if (activeCaption.group.keyWords.length > 0) {
-      emphasisIndex = activeCaption.group.keyWords[0]!;
-    } else {
-      const beat = beatForWord(plan.beats, activeCaption.group.words.first);
-      if (
-        beat &&
-        beat.emphasis !== null &&
-        beat.emphasis >= activeCaption.group.words.first &&
-        beat.emphasis <= activeCaption.group.words.last
-      ) {
-        emphasisIndex = beat.emphasis;
-      }
-    }
-  }
+  // The plan selects a few strong words across the reel.
+  const emphasisIndex = cutaway ? null : (activeCaption?.group.keyWords[0] ?? null);
 
   const sideAlign: "left" | "right" = activeCaption
     ? emphasisSide(face, width, activeCaption.groupIndex)
