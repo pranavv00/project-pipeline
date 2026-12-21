@@ -5,4 +5,5 @@ export * from "./ffmpeg";
 export * from "./preflight";
 export * from "./footage";
 export * from "./transcribe";
+export * from "./reel-qa";
 export * from "./sfx";
