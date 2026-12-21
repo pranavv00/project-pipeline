@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import type { BrainGraph } from "../../../../../packages/agents/src/brain/brain";
+import type { BrainGraph } from "@studio/agents/brain";
 
 /** Lay out controller notes between two banks of brand clusters, keeping real links visible. */
 export function Graph({

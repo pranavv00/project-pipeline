@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import { ManualClock } from "@studio/core";
 import { createTestDb } from "@studio/db/testing";
-import { DiskStore } from "../../../../packages/storage/src/index";
+import { DiskStore } from "@studio/storage";
 import { createRuntime } from "@studio/workflows";
-import { temporary } from "../../../../packages/media/src/ffmpeg/run";
+import { temporary } from "@studio/media/ffmpeg";
 import { produceCommand } from "./produce";
 
 it("stops an unrecorded topic offline with the offline message and renders nothing", () =>

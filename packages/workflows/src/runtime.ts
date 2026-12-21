@@ -29,7 +29,7 @@ import { readdirSync } from "node:fs";
 import { migrate, openDb, seedDemo, type Db } from "@studio/db";
 import { graphReader } from "./research/graph";
 import { type bindPublisher, workerPublisher } from "./publishing/publisher";
-import { openObjectStore, type ObjectStore } from "@studio/storage";
+import { openObjectStore, studioDirectories, type ObjectStore } from "@studio/storage";
 
 /**
  * Everything the activities need, built once per process from the environment.
@@ -74,7 +74,8 @@ export async function createRuntime(
   const log = overrides.log ?? createLogger();
   const clock = overrides.clock ?? systemClock;
 
-  const db = overrides.db ?? (await openDb({ databaseUrl: config.databaseUrl }));
+  const { embeddedDir, objectDir } = studioDirectories(env, process.cwd());
+  const db = overrides.db ?? (await openDb({ databaseUrl: config.databaseUrl, embeddedDir }));
   if (!overrides.db) {
     await migrate(db);
     // The demo seed refreshes its profile at startup. Preserve explicit collector choices.
@@ -90,7 +91,7 @@ export async function createRuntime(
       );
   }
 
-  const store = overrides.store ?? openObjectStore(config);
+  const store = overrides.store ?? openObjectStore(config, objectDir);
   // Non-publishing commands (including the emergency stop) work even if the vault is down.
   const { settings: publishing, getPublisher } = workerPublisher(
     db,

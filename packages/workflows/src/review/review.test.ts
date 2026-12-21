@@ -23,9 +23,9 @@ import {
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { ffmpeg } from "../../../media/src/ffmpeg/run";
-import { approved } from "../../../publisher/src/contracts";
-import recording from "../../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
+import { ffmpeg } from "@studio/media/ffmpeg";
+import { approved } from "@studio/publisher/contracts";
+import recording from "@studio/agents/fixtures/reviewer.json";
 import { createRuntime, type Runtime } from "../runtime";
 import { createReviewActivities, runReview, type ReviewOptions } from "./activities";
 import { demoRender, demoOptions } from "./demo";

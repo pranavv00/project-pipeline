@@ -3,8 +3,20 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./commands/approve": "./src/commands/approve.ts",
+    "./commands/inbox": "./src/commands/inbox.ts",
+    "./commands/release": "./src/commands/release.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2",
+    "@studio/media": "workspace:*",
+    "@studio/publisher": "workspace:*",
+    "@studio/storage": "workspace:*",
+    "@temporalio/testing": "1.28.0"
   },
   "dependencies": {
     "@studio/core": "workspace:*",

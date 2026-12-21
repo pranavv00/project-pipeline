@@ -1,8 +1,9 @@
-import { readdir, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { ffmpeg, temporary } from "../../media/src/ffmpeg/run";
-import { DiskStore } from "../../storage/src/index";
+import { ffmpeg, temporary } from "@studio/media/ffmpeg";
+import { DiskStore } from "@studio/storage";
 import { loadTokens, sampleInput } from "../src/index";
 import { renderProduction } from "../src/driver/index";
 import { RenderTimeout } from "../src/driver/checkpoint";
@@ -34,13 +35,15 @@ it("kills a renderer that hangs mid-scene and leaves no partial file in the chec
     const kill = vi.fn();
     const renderer: Renderer = {
       kill,
-      async run(job: Job) {
-        if (job.kind === "bundle" || job.kind === "close") return;
+      run(job: Job) {
+        // Only the deliberately hung job should race the timer, never filesystem latency.
+        if (job.kind === "bundle" || job.kind === "close") return Promise.resolve();
         if (job.index === 1) {
-          await writeFile(job.output, "half a scene");
-          return new Promise(() => {});
+          writeFileSync(job.output, "half a scene");
+          return new Promise<void>(() => {});
         }
-        await writeFile(job.output, "frames");
+        writeFileSync(job.output, "frames");
+        return Promise.resolve();
       },
     };
     await expect(
@@ -62,11 +65,12 @@ it("resumes after a crash without re-rendering finished scenes", async () => {
     const kill = vi.fn();
     const renderer: Renderer = {
       kill,
-      async run(job: Job) {
-        if (job.kind === "bundle" || job.kind === "close") return;
+      run(job: Job) {
+        if (job.kind === "bundle" || job.kind === "close") return Promise.resolve();
         jobs.push(job.kind + job.index);
-        if (crash && job.index === 2) throw new Error("browser crashed");
-        await writeFile(job.output, "frames");
+        if (crash && job.index === 2) return Promise.reject(new Error("browser crashed"));
+        writeFileSync(job.output, "frames");
+        return Promise.resolve();
       },
     };
     const request = { inputs: [input()], audioKey: "voice.wav", prefix: "p", store, cacheDir };

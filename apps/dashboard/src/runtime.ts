@@ -2,19 +2,20 @@ import { resolve } from "node:path";
 import { loadConfig, systemClock } from "@studio/core";
 import { migrate, openDb, seedDemo, type Db } from "@studio/db";
 import { createPublisher, type Clients } from "@studio/publisher";
-import { openObjectStore } from "@studio/storage";
+import { openObjectStore, studioDirectories } from "@studio/storage";
 import { headers } from "next/headers";
 import { authorize } from "./access";
 import type { OAuthDeps } from "./oauth";
 
 export const root = resolve(process.cwd(), "../..");
+const { embeddedDir, objectDir } = studioDirectories(process.env, root);
 const config = loadConfig(process.env);
 const single = globalThis as typeof globalThis & { studioDb?: Promise<Db> };
 
 async function connect() {
   const db = await openDb({
     databaseUrl: config.databaseUrl,
-    embeddedDir: process.env.STUDIO_EMBEDDED_DIR || resolve(root, ".studio/pglite"),
+    embeddedDir,
   });
   try {
     await migrate(db, resolve(root, "packages/db/migrations"));
@@ -57,10 +58,7 @@ export function publisher(
     dryRun: rt.mode === "dry_run",
     db: rt.db,
     clock: rt.clock,
-    store: openObjectStore(
-      rt.mode === "live" ? config : { s3: undefined },
-      resolve(root, ".studio/objects"),
-    ),
+    store: openObjectStore(rt.mode === "live" ? config : { s3: undefined }, objectDir),
     clients,
     http,
   });
@@ -68,7 +66,7 @@ export function publisher(
 
 /** Resolve a preview through the configured object store. */
 export function mediaStore() {
-  return openObjectStore(config, process.env.STUDIO_OBJECT_DIR || resolve(root, ".studio/objects"));
+  return openObjectStore(config, objectDir);
 }
 
 /** Wire the OAuth round trip to this process's database, clock, settings and publisher. */

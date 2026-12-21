@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { allowRehearsalScripts } from "@studio/agents";
 import type { ReviewCheck } from "@studio/core";
 import { listPublications, listReviews, setPublishingPaused, getVideo } from "@studio/db";
-import { temporary } from "../../../media/src/ffmpeg/run";
+import { temporary } from "@studio/media/ffmpeg";
 import { offlineSources } from "../review/checks";
 import { setup } from "./fixture";
 import { runPipeline } from "./local";

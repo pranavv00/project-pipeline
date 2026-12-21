@@ -2,8 +2,8 @@
 import { sampleFrame } from "./frame";
 import type { RenderInput } from "@studio/core";
 import { Player, Thumbnail } from "@remotion/player";
-import { VideoComposition } from "../../../../../packages/render/src/remotion/compositions";
-import { videoFrames } from "../../../../../packages/render/src/remotion/scene";
+import { VideoComposition } from "@studio/render/compositions";
+import { videoFrames } from "@studio/render/scene";
 
 // https://www.remotion.dev/docs/player/player
 /** Play the render package's actual scenes without a server browser or external media. */

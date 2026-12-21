@@ -33,7 +33,7 @@ import { createTestDb, createVideoAt, recordTestReview } from "@studio/db/testin
 import { autonomy, decide, pause, switchPublishing, connectFake } from "../src/actions";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Learning } from "../src/screens/brain/learning";
-import { operatorActions } from "../../../packages/workflows/src/publishing/operator";
+import { operatorActions } from "@studio/workflows/operator";
 
 let db: Db;
 // The UTC date is still the 20th. Day boundaries belong to the brand.

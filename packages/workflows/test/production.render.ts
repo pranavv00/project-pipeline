@@ -6,15 +6,15 @@ import { expect, it } from "vitest";
 import { RENDER_SIZES, TARGET_LUFS, VoiceTrack } from "@studio/core";
 import { getLatestArtifact, getVideoPosition } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
-import { measureLoudness, probe } from "../../media/src/index";
-import { temporary } from "../../media/src/ffmpeg/run";
-import { DiskStore } from "../../storage/src/index";
-import { allowRehearsalScripts } from "../../agents/src/index";
-import { createRuntime } from "../../workflows/src/runtime";
-import { runProduction } from "../../workflows/src/production/local";
+import { measureLoudness, probe } from "@studio/media";
+import { temporary } from "@studio/media/ffmpeg";
+import { DiskStore } from "@studio/storage";
+import { allowRehearsalScripts } from "@studio/agents";
+import { createRuntime } from "../src/runtime";
+import { runProduction } from "../src/production/local";
 
-import { makeStage } from "../src/layout/safe-area";
-import { loadTokens } from "../src/index";
+import { makeStage } from "@studio/render/layout";
+import { loadTokens } from "@studio/render/tokens";
 
 // https://vitest.dev/api/test
 it("produces both demo MP4s from an operator topic and checks their actual media streams", async () => {

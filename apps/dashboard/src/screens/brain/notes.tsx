@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import Form from "next/form";
 import Link from "next/link";
 import { readNoteUses, type Db } from "@studio/db";
-import { brainGraph, loadBrain } from "../../../../../packages/agents/src/brain/brain";
+import { brainGraph, loadBrain } from "@studio/agents/brain";
 import { root } from "../../runtime";
 import { label, stamp, words } from "../../ui/format";
 import { EmptyState } from "../../ui/parts";

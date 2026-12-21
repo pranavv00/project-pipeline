@@ -6,10 +6,10 @@ import { createLogger, HOUR, ManualClock, RENDER_SIZES, RenderedVideo } from "@s
 import { DEMO_BRAND_ID, getVideo, type Db } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { temporary, ffmpeg } from "../../media/src/ffmpeg/run";
+import { temporary, ffmpeg } from "@studio/media/ffmpeg";
 import { stat } from "node:fs/promises";
-import draft from "../../agents/fixtures/agents/packager/en_Kestrel_pricing-e8cfc0e419.json";
-import pass from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
+import draft from "@studio/agents/fixtures/packager.json";
+import pass from "@studio/agents/fixtures/reviewer.json";
 import { demoOptions } from "../src/review/demo";
 import {
   createRuntime,

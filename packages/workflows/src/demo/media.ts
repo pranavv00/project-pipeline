@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { stat } from "node:fs/promises";
 import { RenderedVideo, type VideoId } from "@studio/core";
-import { renderProduction, type RenderRequest } from "../../../render/src/driver/index";
-import { renderThumbnails } from "../../../render/src/thumbnails";
+import { renderProduction, type RenderRequest } from "@studio/render/driver";
+import { renderThumbnails } from "@studio/render/thumbnails";
 import type { PipelineOptions } from "../pipeline/activities";
 import type { Runtime } from "../runtime";
 import { art } from "./brands";

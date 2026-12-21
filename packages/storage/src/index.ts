@@ -283,6 +283,14 @@ export class S3Store implements ObjectStore {
   }
 }
 
+/** Resolve relative overrides from the Studio root, including when Next runs in apps/dashboard. */
+export function studioDirectories(env: Record<string, string | undefined>, root: string) {
+  return {
+    embeddedDir: resolve(root, env.STUDIO_EMBEDDED_DIR || ".studio/pglite"),
+    objectDir: resolve(root, env.STUDIO_OBJECT_DIR || ".studio/objects"),
+  };
+}
+
 /** S3 when it is configured, the local disk otherwise. */
 export function openObjectStore(
   config: Pick<Config, "s3">,

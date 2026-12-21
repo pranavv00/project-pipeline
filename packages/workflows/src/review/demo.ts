@@ -11,7 +11,7 @@ import {
   seedDemo,
 } from "@studio/db";
 import { DiskStore } from "@studio/storage";
-import { temporary } from "../../../media/src/ffmpeg/run";
+import { temporary } from "@studio/media/ffmpeg";
 import { createRuntime, type Runtime } from "../runtime";
 import { runReview, type ReviewOptions } from "./activities";
 

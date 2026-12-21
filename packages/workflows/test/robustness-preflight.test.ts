@@ -5,8 +5,8 @@ import { it, expect } from "vitest";
 import { ManualClock } from "@studio/core";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { ffmpeg, temporary } from "../../media/src/ffmpeg/run";
-import { arrival } from "../../publisher/src/simulation";
+import { ffmpeg, temporary } from "@studio/media/ffmpeg";
+import { arrival } from "@studio/publisher/simulation";
 import { createRuntime, runPublishing } from "../src/index";
 
 it.each(["codec", "aspect", "duration", "size"])(

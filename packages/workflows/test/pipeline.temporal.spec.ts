@@ -15,7 +15,7 @@ import {
   LEARNING_SCHEDULE_ID,
 } from "../src/index";
 import { temporalActivities } from "../src/temporal/activities";
-import { temporary } from "../../media/src/ffmpeg/run";
+import { temporary } from "@studio/media/ffmpeg";
 import { setup } from "../src/pipeline/fixture";
 import { dispatchPublishing } from "../src/temporal/publishing-dispatch";
 import { applyVideoEvent } from "@studio/db";

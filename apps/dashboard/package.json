@@ -12,6 +12,7 @@
     "screens": "node --import tsx test/screens.ts"
   },
   "dependencies": {
+    "@studio/workflows": "workspace:*",
     "@remotion/player": "4.0.550",
     "@studio/agents": "workspace:*",
     "@studio/core": "workspace:*",
@@ -27,6 +28,8 @@
     "remotion": "4.0.550"
   },
   "devDependencies": {
+    "vitest": "^5.1.2",
+    "@studio/cli": "workspace:*",
     "@types/react": "19.3.4",
     "@types/react-dom": "^19"
   }

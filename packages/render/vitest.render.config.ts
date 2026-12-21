@@ -14,6 +14,7 @@ export default defineConfig({
       : {},
     include: [
       "packages/render/test/**/*.render.ts",
+      "packages/workflows/test/**/*.render.ts",
       "packages/render/test/layout.test.ts",
       "packages/render/test/styles.test.ts",
       "packages/render/test/components.test.ts",

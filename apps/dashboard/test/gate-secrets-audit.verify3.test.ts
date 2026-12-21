@@ -25,11 +25,11 @@ import {
 } from "@studio/db";
 import { createTestDb, createVideoAt, PASSING_SCORES } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import recording from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
-import { approveCommand } from "../../../apps/cli/src/commands/approve";
-import { decide } from "../../../apps/dashboard/src/actions";
-import { approved } from "../../publisher/src/contracts";
-import { arrival, fixture } from "../../publisher/src/simulation";
+import recording from "@studio/agents/fixtures/reviewer.json";
+import { approveCommand } from "@studio/cli/commands/approve";
+import { decide } from "../src/actions";
+import { approved } from "@studio/publisher/contracts";
+import { arrival, fixture } from "@studio/publisher/simulation";
 import {
   createRuntime,
   decideVideo,
@@ -38,11 +38,11 @@ import {
   runReview,
   weeklyReport,
   type Runtime,
-} from "../src/index";
-import { syncLearningNotes } from "../src/learning/brain";
-import { demoOptions, demoRender } from "../src/review/demo";
+} from "@studio/workflows";
+import { syncLearningNotes } from "@studio/workflows/brain";
+import { demoOptions, demoRender } from "@studio/workflows/review-demo";
 
-vi.mock("../../../apps/dashboard/src/runtime", () => ({ runtime: () => ({ db, clock }) }));
+vi.mock("../src/runtime", () => ({ runtime: () => ({ db, clock }) }));
 
 let db: Db;
 let dir: string;

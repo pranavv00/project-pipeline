@@ -15,11 +15,11 @@ import {
   type Db,
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
-import { DiskStore } from "../../../../packages/storage/src/index";
+import { DiskStore } from "@studio/storage";
 import { createRuntime, runPublishing, type Runtime } from "@studio/workflows";
-import { arrival, fixture } from "../../../../packages/publisher/src/simulation";
-import { temporary } from "../../../../packages/media/src/ffmpeg/run";
-import { setup } from "../../../../packages/workflows/src/pipeline/fixture";
+import { arrival, fixture } from "@studio/publisher/simulation";
+import { temporary } from "@studio/media/ffmpeg";
+import { setup } from "@studio/workflows/testing";
 import { runDay } from "./run-day";
 import { releaseCommand } from "./release";
 

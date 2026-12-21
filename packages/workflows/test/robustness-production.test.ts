@@ -11,7 +11,7 @@ import {
 } from "@studio/db";
 import { createTestDb, createVideoAt } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { temporary } from "../../media/src/ffmpeg/run";
+import { temporary } from "@studio/media/ffmpeg";
 import {
   createProductionActivities,
   createResearchActivities,
