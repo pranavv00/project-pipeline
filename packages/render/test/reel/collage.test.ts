@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 import { CutMs } from "@studio/core";
 import { describe, it, expect } from "vitest";
-import { CollageReel, IMPLEMENTED_REEL_LOOKS } from "../../src/reel";
+import { CollageReel, IMPLEMENTED_REEL_LOOKS, measureReelText } from "../../src/reel";
 import { collagePlan } from "./collage-fixture";
 
 // https://react.dev/reference/react-dom/server/renderToStaticMarkup
@@ -43,14 +43,37 @@ describe("paper collage", () => {
     expect(page).toContain('data-reel-icon="coin"');
     expect(page).not.toContain("hain?");
   });
-  it("wraps long shared labels without changing their wording", () => {
-    const plan = collagePlan();
-    plan.beats[1]!.items[0]!.label = "but now you have enough";
-    const page = at(116, plan);
-    expect(page).toContain('data-collage-cards="torn"');
-    expect(page).toContain("white-space: normal");
-    expect(page).toContain(">but now you have enough<");
-  });
+  it.each(["list", "compare", "flow"] as const)(
+    "keeps every line of a long label inside its torn %s card",
+    (graphic) => {
+      for (const label of ["but now you have enough", "responsibilities", "internationalisation"]) {
+        const plan = collagePlan();
+        const beat = plan.beats[1]!;
+        beat.items[0]!.label = label;
+        beat.items[1]!.label = label;
+        plan.cutaways[0]!.graphic = graphic;
+        if (graphic === "compare")
+          beat.comparison = { left: beat.items[0]!, right: beat.items[1]! };
+        const page = at(116, plan);
+        const [font, weight, room] =
+          graphic === "flow" ? (["sans", 700, 648] as const) : (["hand", 800, 320 - 40] as const);
+        const blocks = [
+          ...page.matchAll(
+            /font-size:(\d+)px;[^"]*white-space:pre[^"]*"[^>]*>((?:<div>[^<]+<\/div>)+)/g,
+          ),
+        ];
+        expect(blocks).toHaveLength(2);
+        for (const [, size, html] of blocks) {
+          const lines = [...html!.matchAll(/<div>([^<]+)<\/div>/g)].map((m) => m[1]!);
+          expect(lines.join("").replaceAll(" ", "")).toBe(label.replaceAll(" ", ""));
+          expect(lines.length).toBeLessThanOrEqual(3);
+          expect(Number(size)).toBeGreaterThanOrEqual(24);
+          for (const line of lines)
+            expect(measureReelText(line, font, weight, Number(size))).toBeLessThanOrEqual(room);
+        }
+      }
+    },
+  );
 
   it("respects a second cutaway on the same beat", () => {
     const plan = collagePlan();

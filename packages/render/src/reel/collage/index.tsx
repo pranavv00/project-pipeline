@@ -117,15 +117,9 @@ export function CollageReel(props: LookRenderProps) {
         background: "radial-gradient(120% 90% at 50% 40%,#efe9dc,#e9e2d3 55%,#dcd3c0)",
       }}
     >
-      {/* Shared cards normally occupy the full canvas. Let the sheet show through
-          and wrap long labels inside the narrow torn cards. */}
+      {/* Shared cards normally occupy the full canvas. Let the sheet show through. */}
       <style>{`
         [data-collage-cards] > [data-cutaway] { background: transparent !important }
-        [data-collage-cards="torn"] > [data-cutaway] > div > div:last-child {
-          white-space: normal !important;
-          overflow-wrap: anywhere;
-          text-wrap: balance;
-        }
       `}</style>
       <div
         style={{
