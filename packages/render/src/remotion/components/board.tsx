@@ -76,8 +76,14 @@ function Man({ piece, x, y, s, ink }: { piece: Piece; x: number; y: number; s: n
         strokeLinejoin="round"
         strokeLinecap="round"
       >
-        <path d={man.body} fill="none" stroke={piece.side === "w" ? dark : light} strokeWidth={9} />
-        <path d={man.body} fill={fill} stroke={piece.side === "w" ? dark : light} strokeWidth={4} />
+        {/* A rim of the other tone outside the shape, so a piece reads on squares of either tone. */}
+        <path d={man.body} fill="none" stroke={line} strokeWidth={7} />
+        <path
+          d={man.body}
+          fill={fill}
+          stroke={piece.side === "w" ? dark : fill}
+          strokeWidth={2.5}
+        />
         <path d={man.line} fill="none" stroke={line} strokeWidth={3.5} />
       </g>
     );
@@ -168,17 +174,17 @@ function layout(p: Props, ctx: SceneContext) {
   const { texts: head, body } = headed(ctx, p.title);
   const texts: Record<string, PlacedText> = { ...head };
   const side = portrait ? Math.min(body.w, body.h * 0.7) : Math.min(body.h, body.w * 0.55);
-  const lean = portrait ? 0.5 : 0.12;
+  // On a wide frame the board and its panel are centred together, as one group.
+  const panelW = Math.min(body.w - side - 90, 660);
   const board: Rect = {
-    x: portrait ? body.x + (body.w - side) / 2 : body.x + (body.w * 0.55 - side) * lean,
+    x: body.x + (body.w - side - (portrait ? 0 : 90 + panelW)) / 2,
     y: body.y + (portrait ? 0 : (body.h - side) / 2),
     w: side,
     h: side,
   };
-  const px = board.x + side + 90;
   const panel: Rect = portrait
     ? { x: body.x, y: board.y + side + 24, w: body.w, h: body.h - side - 24 }
-    : { x: px, y: body.y, w: body.x + body.w - px, h: body.h };
+    : { x: board.x + side + 90, y: body.y, w: panelW, h: body.h };
   const col = portrait ? panel.w / 2 - 16 : panel.w;
   const players = [
     { key: "black", name: p.players?.black ?? words.black },
@@ -257,6 +263,7 @@ export const board: ComponentDef<"board"> = {
     const ink = useInk(ctx.tokens);
     const { c } = ink;
     const words = partWords(ctx.language);
+    const onDark = luminance(c.text) > luminance(c.background);
     const positions = useMemo(() => playMoves(props), [props]);
     const times = boardTimes(props, ctx.actions ?? []);
     const { step, t } = playhead(times, nowMs(frame, ctx), SLIDE_MS);
@@ -348,10 +355,11 @@ export const board: ComponentDef<"board"> = {
             Array.from({ length: 64 }, (_, i) => {
               const q = at(i);
               const touched = last?.path.includes(i);
-              const black = (i + Math.floor(i / 8)) % 2 === 1;
+              // The shade is darker than a light ground and lighter than a dark one; a1 is always dark.
+              const shaded = (i + Math.floor(i / 8)) % 2 === (onDark ? 0 : 1);
               return (
                 <g key={i}>
-                  {black && (
+                  {shaded && (
                     <rect
                       x={q.x - s / 2}
                       y={q.y - s / 2}

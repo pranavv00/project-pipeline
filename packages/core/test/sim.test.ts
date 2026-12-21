@@ -10,6 +10,7 @@ import {
   runTuring,
   searchGrid,
   trainPerceptron,
+  wheelPositions,
   type BoardRecord,
   type LabelledPoint,
 } from "../src";
@@ -59,7 +60,7 @@ describe("perceptron", () => {
     expect(run.states.every((s) => s.wrong.length > 0)).toBe(true);
   });
   it("learns AND, and every point ends on its own side", () => {
-    const and = XOR.map((p) => ({ ...p, label: p.x === 1 && p.y === 1 ? 1 : 0 }) as LabelledPoint);
+    const and = XOR.map((p): LabelledPoint => ({ ...p, label: p.x === 1 && p.y === 1 ? 1 : 0 }));
     expect(linearlySeparable(and)).toBe(true);
     const run = trainPerceptron(and, 0.5, 100);
     expect(run.settled).toBe(true);
@@ -220,4 +221,13 @@ describe("board games", () => {
     expect(() => play("go", ["E4", "A1", "A2", "D4"], { position })).not.toThrow();
     expect(() => play("go", ["I5"])).toThrow(/no such point/);
   });
+});
+
+it("turns a counter's wheels the way a real one does", () => {
+  expect(wheelPositions(153, 3)).toEqual([1, 5, 3]);
+  // Only the last wheel turns between whole numbers, until it passes nine.
+  expect(wheelPositions(153.5, 3)).toEqual([1, 5, 3.5]);
+  const [hundreds, tens, units] = wheelPositions(199.5, 3);
+  expect([hundreds, tens, units]).toEqual([1.5, 9.5, 9.5]);
+  expect(wheelPositions(200, 3)).toEqual([2, 0, 0]);
 });

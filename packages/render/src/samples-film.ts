@@ -267,7 +267,7 @@ export const FILM_ENGLISH = {
   },
   board: {
     props: {
-      title: "A shoulder hit",
+      title: "Straight to the middle",
       game: "go",
       moves: goMoves,
       mark: { move: 9, label: "Nobody expected it" },

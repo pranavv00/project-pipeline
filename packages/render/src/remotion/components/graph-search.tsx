@@ -240,7 +240,9 @@ export const graphSearch: ComponentDef<"graph_search"> = {
               : key === "waiting"
                 ? open.length
                 : key === "shortest"
-                  ? Math.round(found * (path.length - 1))
+                  ? found > 0
+                    ? Math.round(found * (path.length - 1))
+                    : "–"
                   : undefined;
           return (
             <TextBlock

@@ -33,6 +33,9 @@ export function sceneAt(input: RenderInput, ms: number): TimedScene | undefined 
 /** Only kinetic_captions sets the narration itself, so it is the one scene without the caption layer. */
 export const drawsOwnCaptions = (component: ComponentId) => component === "kinetic_captions";
 
+/** A montage shows pictures that carry their own stock, so the film's must not lie over them too. */
+export const drawsOwnStock = (component: ComponentId) => component === "flash_montage";
+
 export function sceneContext(
   input: RenderInput,
   scene: TimedScene,
@@ -56,6 +59,8 @@ export function sceneContext(
     language: input.language,
     opening,
     quote: (sceneId, frame) => <Quote input={input} sceneId={sceneId} frame={frame} />,
+    stock: (frame) =>
+      input.texture && <TextureLayer texture={input.texture} frame={frame} seed={scene.seed} />,
     endsOnCut: next !== undefined && next.transition === "cut",
     lines: input.lines
       .filter((line) => scene.lineIds.includes(line.lineId))

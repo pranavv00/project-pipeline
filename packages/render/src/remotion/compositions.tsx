@@ -5,7 +5,7 @@ import { TransitionSeries } from "@remotion/transitions";
 import type { RenderInput } from "@studio/core";
 import { makeStage } from "../layout/safe-area";
 import { CaptionLayer } from "./caption-layer";
-import { SceneView, sceneFrames, videoFrames } from "./scene";
+import { SceneView, drawsOwnStock, sceneFrames, videoFrames } from "./scene";
 import { presentationFor, transitionFrames } from "./transitions";
 import { Background } from "./ui";
 
@@ -100,7 +100,7 @@ export function VideoComposition(input: RenderInput) {
     <AbsoluteFill>
       <Background tokens={input.tokens} width={width} height={height} frame={frame} />
       <Scenes input={input} />
-      {input.texture && (
+      {input.texture && !(scene && drawsOwnStock(scene.component)) && (
         <TextureLayer texture={input.texture} frame={frame} seed={scene ? scene.seed : undefined} />
       )}
       {input.tokens.look.progress && <ProgressBar input={input} />}
@@ -136,7 +136,9 @@ export function StillComposition({ input, sceneId, frame }: StillProps) {
           <SceneView input={input} scene={scene} />
         </Drift>
       </Freeze>
-      {input.texture && <TextureLayer texture={input.texture} frame={absolute} seed={scene.seed} />}
+      {input.texture && !drawsOwnStock(scene.component) && (
+        <TextureLayer texture={input.texture} frame={absolute} seed={scene.seed} />
+      )}
       {input.tokens.look.progress && (
         <Freeze frame={absolute}>
           <ProgressBar input={input} />

@@ -49,7 +49,8 @@ function layout(p: Props, ctx: SceneContext) {
     );
     texts[`weight${i}`] = boxed(
       signed(input.weight),
-      { x: x + r + 14, y: y - r - 6, w: 84, h: 40 },
+      // On the side its wire bends away from.
+      { x: x + r + 14, y: y > soma.y + 1 ? y + r - 34 : y - r - 6, w: 84, h: 40 },
       tokens.fonts,
       { role: "mono", size: 40, minSize: 18, weight: 700 },
     );

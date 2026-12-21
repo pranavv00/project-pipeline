@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lateFrame, refuse, stepTimes, text, type Manifest } from "./shared";
+import { refuse, stepTimes, text, type Manifest } from "./shared";
 import type { TimedAction } from "../cues";
 
 export const schema = z

@@ -5,7 +5,7 @@ import {
   type ComponentInput,
   type ComponentProps,
 } from "@studio/core";
-import { FILM_ENGLISH } from "../src/samples-film";
+import type { FILM_ENGLISH } from "../src/samples-film";
 
 /**
  * Props for every component at the longest text and the most items its schema
@@ -88,7 +88,7 @@ function longestFilmProps(t: Fill): { [K in FilmId]: ComponentProps[K] } {
     code_scroll: parse("code_scroll", {
       files: [{ path: "w".repeat(100), code: `const x = "${"W".repeat(200)}";\n`.repeat(90) }],
     }),
-    waveform_reveal: parse("waveform_reveal", { levels: Array(60).fill(1), word: t(24) }),
+    waveform_reveal: parse("waveform_reveal", { levels: Array<number>(60).fill(1), word: t(24) }),
     tape_machine: parse("tape_machine", {
       title: t(50),
       tape: "W".repeat(24),
@@ -147,7 +147,7 @@ function longestFilmProps(t: Fill): { [K in FilmId]: ComponentProps[K] } {
       layers: [8, 8, 8, 8, 8],
       layerNames: [0, 1, 2, 3, 4].map((i) => t(16, i)),
       outputs: Array.from({ length: 8 }, (_, i) => t(14, i)),
-      inputs: Array(8).fill(1),
+      inputs: Array<number>(8).fill(1),
     }),
     graph_search: parse("graph_search", { title: t(50), map }),
     board: parse("board", {
@@ -161,7 +161,7 @@ function longestFilmProps(t: Fill): { [K in FilmId]: ComponentProps[K] } {
     attention_arcs: parse("attention_arcs", {
       title: t(50),
       words: Array.from({ length: 10 }, (_, i) => t(6, i)),
-      queries: [{ word: 0, weights: Array(10).fill(0.1) }],
+      queries: [{ word: 0, weights: Array<number>(10).fill(0.1) }],
     }),
     token_stream: parse("token_stream", {
       title: t(50),

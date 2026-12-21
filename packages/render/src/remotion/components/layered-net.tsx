@@ -65,7 +65,7 @@ function layout(p: Props, ctx: SceneContext) {
         weight: 500,
         maxLines: 2,
         lineHeight: 1.1,
-        align: portrait ? "left" : "center",
+        align: portrait || at.x - w / 2 < body.x ? "left" : "center",
         keepWords: false,
       },
     );

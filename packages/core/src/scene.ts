@@ -223,7 +223,7 @@ function parsedWork(scene: Scene, actions: readonly TimedAction[]) {
   if (!parsed.success) return { needsMs: 0, cuesMs: [] };
   // The registry is keyed by id, so the props parsed for this id are the ones its manifest takes.
   const part = PARTS[scene.component] as unknown as PartManifest<ComponentId>;
-  const props = parsed.data as ComponentProps[ComponentId];
+  const props = parsed.data;
   return {
     needsMs: part.needsMs?.(props, actions) ?? 0,
     cuesMs: part.cues(props, actions).map((cue) => cue.atMs),

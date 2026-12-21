@@ -159,7 +159,7 @@ export const portraitInitials: ComponentDef<"portrait_initials"> = {
                     : ink.c.text
               }
               style={riseStyle(
-                seal ? seen[i]! : enter(frame, ctx.fps, motion, 1, times[i]!),
+                seal ? seen[i]! : enter(frame, ctx.fps, motion, 1, times[i]),
                 seal ? 0 : 26,
               )}
             />

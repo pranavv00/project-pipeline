@@ -33,6 +33,8 @@ export interface SceneContext {
   endsOnCut: boolean;
   /** Draws another scene of the film, frozen at a frame, in its own look. For flash_montage. */
   quote?: (sceneId: string, frame: number) => ReactNode;
+  /** The look's stock (grain, dust, scanlines), for a part that draws its own. See drawsOwnStock. */
+  stock?: (frame: number) => ReactNode;
 }
 
 /** Every text box a component draws, placed and fitted. Tests check these against the safe area. */
