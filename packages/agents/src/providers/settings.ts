@@ -137,6 +137,9 @@ function family(i: Instance) {
   return model.match(/[a-z]+/)?.[0] ?? "unknown";
 }
 
+/** Only the Anthropic SDK is given web tools. Anyone else would answer from memory. */
+export const canResearch = (p: Instance) => p.kind === "anthropic";
+
 /** Validate effective routes including inherited defaults, also for hand-edited files. */
 export function validateRoutes(data: Settings) {
   const get = (role: AgentRole) => {
@@ -163,6 +166,13 @@ export function validateRoutes(data: Settings) {
         "Independent review requires a reviewer from a different model family than the " +
           role +
           ". Route the reviewer before setting the default.",
+      );
+  }
+  for (const role of ["writer", "film_outliner"] as const) {
+    const p = get(role);
+    if (p && !canResearch(p))
+      throw new Error(
+        `${role} researches the web, which only an anthropic provider can do here. Route ${role} to one.`,
       );
   }
 }

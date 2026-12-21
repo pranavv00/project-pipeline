@@ -7,7 +7,7 @@ import type { AgentRequest, AgentUsage } from "../runner/types";
 import { descriptors, presets, type Enabled } from "./catalog";
 import { wireSchema } from "./schema";
 import { invoke, ProviderFailure, type Limits } from "./process";
-import type { Instance } from "./settings";
+import { canResearch, type Instance } from "./settings";
 
 const object = z.record(z.string(), z.unknown());
 function json(s: string): unknown {
@@ -195,6 +195,11 @@ export async function askProvider<T>(
       return failed(
         "refused",
         "This provider cannot accept images required by " + request.role + ".",
+      );
+    if (request.tools === "web_research" && !canResearch(p))
+      return failed(
+        "refused",
+        "This provider cannot research the web, which " + request.role + " requires.",
       );
     const isLoopback =
       p.baseUrl !== undefined &&
