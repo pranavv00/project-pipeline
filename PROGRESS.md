@@ -272,6 +272,9 @@ Each of these has an offline implementation so the pipeline runs with no paid ke
 | 2026-12-21 | The kinoedits craft is rebuilt inside Studio's own renderer and checks; the kinoedits engine is not called | Asked for by the operator, who said it is not built for a production system. It renders through a second renderer, fetches scripts from a CDN at render time, estimates text widths, and its models and sounds are unpinned or of unknown origin |
 | 2026-12-21 | Footage mode takes only the operator's own clips from a local file, with the declaration stored on the video | Rule 1 of the brief. No clip is fetched from a URL |
 | 2026-12-21 | The six looks that need no cutout come first; sound effects are synthesised, not copied from the kit | Eight looks need the speaker cut out from the background, which needs a pinned, licensed model. The kit's sound effects have no recorded source |
+| 2026-12-21 | Studio is offered to other creators as both a desktop app and a hosted web app, from the start, on one shared core | Asked for by the operator. The desktop app runs on the creator's machine with their own signed-in CLIs or API keys; the hosted app runs on our servers with users' API keys or ours. Both need user workspaces, per-user secrets and data isolation |
+| 2026-12-21 | Agents run through provider instances: any signed-in CLI or any OpenAI-compatible or Anthropic API, routed per role | Asked for by the operator, modelled on T3 Code. The reviewer must run on a different model family from the writer |
+| 2026-12-21 | Fewest tokens for the best output: each role is right-sized with an eval before it moves to a cheaper model | Asked for by the operator. Every role ran on the strongest model with the same budget |
 
 ## Needs Pranav
 
