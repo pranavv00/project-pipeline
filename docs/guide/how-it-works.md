@@ -29,7 +29,7 @@ Rules, all in `packages/core/src/video-state.ts`:
 
 - Any active state (`candidate` to `scheduled`) can be escalated to `needs_human` with a reason, or rejected or failed to `failed`.
 - A send-back puts the video in the state the blamed stage consumes: editor-in-chief to `candidate`, writer to `approved`, scene planner to `scripted`, producer to `planned`, packager to `rendered`. At most 3 send-backs (`MAX_REWORKS`); the fourth failure holds it as `review_exhausted`.
-- A held video may be released to the state it was held at (run the stage again), any earlier active state, past the topic gate (`approved`, only when held at `candidate`), or past the review gate (`reviewed`, only when held at `packaged` and a review of the current package is on file).
+- A held video may be released to the state it was held at (run the stage again), any earlier active state, past the topic gate (`approved`, only when held at `candidate`), or past the review gate (`reviewed`, only when held at `packaged` and an independent review of the current package passed).
 - Going back to any state before `packaged` clears the review on file. A release resets the send-back count to 0.
 
 Only `applyVideoEvent` in `packages/db/src/video-state.ts` writes a state. It asks `transition` first and sets a transaction flag; a database trigger (`videos_state_guard`, migration 0008) refuses any change to `state`, `held_from`, `hold_reason`, `rework_count`, `review_on_file` or `cleared_package_id` made without that flag, even by hand in `psql`. Every change is appended to `video_events` (append-only) with an actor, a detail and an idempotency key, so applying the same event twice does nothing.
@@ -101,7 +101,7 @@ Research is recorded in `research_runs`, one per brand per day. A second run the
 ### 8. Reviewer (the controller)
 
 - Code: `agents/src/roles/review-video.ts`, `workflows/src/review/`.
-- Sees only: one frame per scene, captions, the package (with the thumbnail images) and the cited source pages. Not the script's history, not the brief.
+- Sees only: one frame per scene, captions, the package (the winning title and all three cover images with their text) and the cited source pages. Not the script's history, not the brief.
 - Scores six checks from 1 to 5 with a reason each: facts, originality, policy, brand fit, quality, sameness. A check passes at 4 or more. Code then cross-checks the facts against the source pages and media quality (`review/checks.ts`).
 - Routing: any score under 4 sends the video to the stage that owns the check: facts and originality to the writer, policy to the packager, brand fit to the editor-in-chief, quality to the producer, sameness to the scene planner. The earliest owning stage wins.
 - Holds: not confident: `reviewer_unsure`; sensitive: `sensitive_topic`; send-backs used up: `review_exhausted`; pass on `approve_all`, or pass of a flagged video on `approve_flagged`: `awaiting_approval`. Otherwise `review_passed`.
@@ -148,15 +148,13 @@ Research is recorded in `research_runs`, one per brand per day. A second run the
 
 ## The review gate
 
-A video can reach `reviewed` only when a completed review with scores is stored for its current package (`videos.review_on_file`). This is checked in three places:
+The latest independent review of the current package must say `pass` and score at least 4 on every check. An operator can sign off a pass, including a sensitive video held for approval. An unsure verdict, a send-back, an exhausted review loop or an unavailable reviewer requires another review. Changing the hold reason cannot make the video eligible.
 
-1. The state machine refuses `review_passed` and `review_sent_back` without a review on file, and refuses an operator release to `reviewed` without one.
-2. Database triggers (migrations 0005 and 0008) refuse reviews of another video's package and publications without a cleared, newest package.
-3. The publisher checks before every upload that the latest matching review of the exact package and render ids is a pass.
+The state writer checks the stored evidence before approval, scheduling and confirmation. The database checks the cleared package and media owner when a publication is booked. The publisher checks the review and render versions before upload. Replacing the package or a render voids approval.
 
-Replacing a render or a package voids the approval. An operator approval is stored as a review with reviewer `operator` and verdict `pass` against the same package, so the publisher treats it the same way.
+Migration 0020 makes reviews append-only and records publishing mode and reviewer kind. Existing reviews count as dry-run evidence with unknown provenance. Migration leaves videos in their current states. Live publishing requires a live-mode pass by the live reviewer, even after operator sign-off. When live scheduling encounters a video cleared only for dry run, it holds the video in `needs_human`. Run `pnpm studio release <id> --to packaged`, then `pnpm studio review --video <id>` with live publishing and live agents configured.
 
-The operator can approve past the gate after a pass on `approve_all`, an exhausted loop, an unsure reviewer (its scores are there to read) or a sensitive topic. Never after `reviewer_unavailable`, and never when the hold came before any review was stored. The third verification pass pinned this as a gap against rule 5 (an unsure verdict can be signed off); PROGRESS.md records it as a decision still open for us.
+YouTube cover tests may compare two of the three reviewed cover keys. Studio verifies the pair at registration and again before each change. Only the winning title reaches the reviewer, so there is no second cleared title for a comparison.
 
 ## The agent runner
 

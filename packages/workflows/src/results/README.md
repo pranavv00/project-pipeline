@@ -6,14 +6,16 @@ Use `postResults(db, { brandId, mode }, rt.clock.now())` for the grid or `brandR
 
 ## YouTube tests
 
+Only cover tests are available. The reviewer sees all three covers and just one title. Choose two distinct keys from the cleared package’s `thumbnailKeys`. Studio checks both when registering the plan and before each change.
+
 The caller obtains explicit operator approval for the video, both exact values, their order and the duration. The second value stays in place after measurement. Use immutable object keys for covers. Instagram's publishing API cannot change published captions or covers this way.
 
 ```ts
 const activities = createVariantActivities(rt);
 const outcome = await runVariantTest(activities, {
   brandId, videoId, platform: "youtube", mode: rt.config.publishMode,
-  kind: "title", variants: [questionTitle, statementTitle],
-  series: "question-vs-statement", minutes: 120, operatorApproved: true,
+  kind: "cover", variants: [firstCoverKey, secondCoverKey],
+  series: "news-vs-highlights", minutes: 120, operatorApproved: true,
 }, waitUntil);
 ```
 
@@ -21,4 +23,4 @@ Supply a timer accepting absolute epoch milliseconds. A local simulation can adv
 
 Use the same series name, kind, duration and A/B meanings across distinct videos. The saved rates `a` and `b` describe one video. The series result stores the count, mean of B minus A and sample standard deviation of those paired differences. After ten videos the leading arm is descriptive only. The later arm sees an older video, and platform counters and thumbnail propagation can lag.
 
-For live title edits request the optional grant with `consent("youtube", client, state, true)`. [YouTube blocks title updates during its own Title Test & Compare](https://developers.google.com/youtube/data/reference/rest/v3/videos/update). [Custom covers require processing to finish for Shorts](https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set). Allow [50 quota units per write and one per video lookup](https://developers.google.com/youtube/data/determine_quota_cost). Each complete live pair uses two writes, two ownership checks and four counter reads. Follow [YouTube's consent rules](https://developers.google.com/youtube/terms/developer-policies) and [analytics guidance](https://developers.google.com/youtube/terms/developer-policies-guide) for owner-only reporting.
+[Custom covers require processing to finish for Shorts](https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set). Allow [50 quota units per write and one per video lookup](https://developers.google.com/youtube/data/determine_quota_cost). Each complete live pair uses two writes, two ownership checks and four counter reads. Follow [YouTube's consent rules](https://developers.google.com/youtube/terms/developer-policies) and [analytics guidance](https://developers.google.com/youtube/terms/developer-policies-guide) for owner-only reporting.

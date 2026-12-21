@@ -8,9 +8,9 @@ import { DEMO_BRAND_ID, ensureAccount } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { consent, createPublisher } from "../src";
-import { arrival } from "../src/simulation";
+import { reviewedVideo } from "./reviewed";
 
-it("edits only the title, preserves mutable snippet fields and charges each actual API call", async () => {
+it("refuses unreviewed titles before HTTP and charges only the reviewed cover change", async () => {
   const db = await createTestDb();
   const dir = await mkdtemp(join(tmpdir(), "variant-http-"));
   const clock = new ManualClock("2026-12-01T12:00Z");
@@ -41,8 +41,6 @@ it("edits only the title, preserves mutable snippet fields and charges each actu
       { access_token: "test", scope, expires_in: 3600, refresh_token: "refresh" },
       { items: [{ id: "own" }] },
       { items: [video] },
-      { id: "post" },
-      { items: [video] },
       { items: [{}] },
     ];
     const http = vi.fn<typeof fetch>(() => Promise.resolve(Response.json(replies.shift())));
@@ -51,7 +49,7 @@ it("edits only the title, preserves mutable snippet fields and charges each actu
     await publisher.connect!(a.id, "code", "state", "state");
     await store.put("demo.mp4", Buffer.from("test"));
     await store.put("a.jpg", Buffer.from([255, 216, 255, 217]));
-    const id = await arrival(db, clock, 4);
+    const id = await reviewedVideo(db, clock, 4, "live");
     const yt = (await publisher.schedule(id)).find((p) => p.platform === "youtube")!;
     await db.query(
       "UPDATE publications SET platform_post_id='post',published_at=$2,status='confirmed' WHERE id=$1",
@@ -71,18 +69,16 @@ it("edits only the title, preserves mutable snippet fields and charges each actu
         ],
       );
       const test = rows[0]!.id;
-      await publisher.changeVariant(test, 0);
+      if (kind === "title") {
+        await expect(publisher.changeVariant(test, 0)).rejects.toThrow("review");
+        expect(http).toHaveBeenCalledTimes(2);
+      } else await publisher.changeVariant(test, 0);
       await expect(publisher.changeVariant(test, 0)).rejects.toThrow("state");
       await db.query("UPDATE variant_tests SET finished_at=$2 WHERE id=$1", [test, clock.now()]);
     }
-    expect(http.mock.calls[3]![0]).toMatch(/videos\?part=snippet$/);
-    expect(http.mock.calls[3]![1]).toMatchObject({
-      method: "PUT",
-      body: JSON.stringify({ id: "post", snippet: { title: "New title", ...snippet } }),
-    });
-    expect(http.mock.calls[5]![0]).toMatch(/thumbnails\/set.*videoId=post$/);
-    expect(http.mock.calls[5]![1]).toMatchObject({ method: "POST" });
-    expect(http.mock.calls[5]![1]?.body).toBeInstanceOf(Blob);
+    expect(http.mock.calls[3]![0]).toMatch(/thumbnails\/set.*videoId=post$/);
+    expect(http.mock.calls[3]![1]).toMatchObject({ method: "POST" });
+    expect(http.mock.calls[3]![1]?.body).toBeInstanceOf(Blob);
     expect(
       (
         await db.query(
@@ -92,8 +88,7 @@ it("edits only the title, preserves mutable snippet fields and charges each actu
     ).toEqual([
       { kind: "channels.list", units: 1 },
       { kind: "thumbnails.set", units: 50 },
-      { kind: "videos.list", units: 2 },
-      { kind: "videos.update", units: 50 },
+      { kind: "videos.list", units: 1 },
     ]);
   } finally {
     vi.unstubAllEnvs();

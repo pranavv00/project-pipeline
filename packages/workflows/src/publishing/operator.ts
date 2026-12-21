@@ -13,6 +13,7 @@ import {
   publication,
   getAccount,
   publishingPaused,
+  publishingMode,
   getVideoPosition,
   hasReviewOfCurrentPackage,
   listReviews,
@@ -32,9 +33,7 @@ export async function operatorActions(db: Queryable, id: VideoId) {
     pos.reviewOnFile &&
     pos.holdReason !== "reviewer_unavailable" &&
     pos.holdReason !== "reviewer_unsure" &&
-    (await hasReviewOfCurrentPackage(db, id, {
-      passing: pos.heldFrom === "scheduled",
-    }));
+    (await hasReviewOfCurrentPackage(db, id, { passing: true }));
   const approve: ActiveState | null =
     pos.heldFrom === "candidate"
       ? "approved"
@@ -84,6 +83,8 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
         packageArtifactId: evidence.packageArtifactId,
         scores: evidence.scores,
         reviewer: "operator",
+        reviewerKind: "operator",
+        mode: publishingMode(),
         summary: "Operator approved review " + evidence.attempt,
         verdict: "pass",
         at,
