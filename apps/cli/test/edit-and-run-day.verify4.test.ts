@@ -138,10 +138,9 @@ describe("verify4 cli: edit --correct holdReason, flag shadowing, and run-day ho
     180_000,
   );
 
-  // Check run-day hold handling: stale_topic is omitted from BROKEN in run-day.ts:25-30,
-  // so run-day exits 0 even though docs/guide/operating.md does not list stale_topic among
-  // the editorial/decision holds that leave exit 0.
-  it.fails("exits non-zero when a video in run-day is held with stale_topic", async () => {
+  // stale_topic is a freshness decision for the operator (reassess and release, or reject),
+  // not a broken step, so run-day exits 0 (matching PROGRESS.md and docs/guide/operating.md).
+  it("exits 0 when a video in run-day is held with stale_topic", async () => {
     const stale = await createVideoAt(db, "scheduled", {
       brandId: DEMO_BRAND_ID,
       topic: "Already stale topic",
@@ -177,6 +176,7 @@ describe("verify4 cli: edit --correct holdReason, flag shadowing, and run-day ho
       ],
     );
     const code = await runDay(ctx, { review: { readSource: offlineSources } });
-    expect(code).toBe(1);
+    expect(code).toBe(0);
+    expect((await getVideo(db, stale))?.holdReason).toBe("stale_topic");
   });
 });

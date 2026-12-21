@@ -101,6 +101,21 @@ describe("redact", () => {
     ["URL param", "GET /cb?fb_exchange_token=plainvalue1", "plainvalue1"],
     ["URL code param", "GET /cb?code=plainvalue2&state=s", "plainvalue2"],
     ["JSON field", '400 {"client_secret": "plainvalue3"}', "plainvalue3"],
+    [
+      "Telegram bot URL",
+      "POST https://api.telegram.org/bot123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890/sendMessage",
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+    ],
+    [
+      "Telegram bot token",
+      "bad token 123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+    ],
+    ["ct0 cookie", "Cookie: ct0=secretct0val; other=ok", "secretct0val"],
+    ["li_at cookie", "Cookie: li_at=AQEDARsecretliat; other=ok", "AQEDARsecretliat"],
+    ["auth_token cookie", "Cookie: auth_token=secretauthval; other=ok", "secretauthval"],
+    ["ct0 JSON field", '{"ct0":"secretct0json"}', "secretct0json"],
+    ["li_at JSON field", '{"li_at":"secretliatjson"}', "secretliatjson"],
   ];
   for (const [format, text, secret] of ALONE) {
     it(`scrubs a ${format} on its own`, () => {

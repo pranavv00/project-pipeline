@@ -589,265 +589,244 @@ describe("verify4 workflows: footage, review checks, style looks, learning, and 
     expect(plan.meta.tokens).toEqual(tokensForStyle("demo", style!.spec));
   });
 
-  // BUG: finishExperiment() (packages/workflows/src/learning/experiments.ts:64-75) requires every
-  // assigned video to have an on-time 7d reading (`onCheckpoint`). A single late 7d capture can
-  // never be overwritten, permanently deadlocking the brand's experiment slot.
-  it.fails(
-    "does not permanently deadlock finishExperiment when one assigned video's 7d metric is late",
-    async () => {
-      const ids = await seedMeasuredTen(DEMO_BRAND_ID, "dry_run");
-      await db.transaction(async (tx) => {
-        await tx.query("SELECT set_config('studio.state_writer', 'state-machine', true)");
-        await tx.query("UPDATE videos SET state='published' WHERE id = ANY($1::uuid[])", [ids]);
-      });
-      const expId = await startExperiment(
-        db,
-        {
-          brandId: DEMO_BRAND_ID,
-          mode: "dry_run",
-          platform: "youtube",
-          variable: "hook_style",
-          metric: "views",
-          arms: [
-            { label: "A", videos: ids.slice(0, 5) },
-            { label: "B", videos: ids.slice(5, 10) },
-          ],
-        },
-        clock.now(),
-      );
-      expect(expId).toBeTruthy();
-      await db.transaction(async (tx) => {
-        await tx.query("SELECT set_config('studio.state_writer', 'state-machine', true)");
-        await tx.query("UPDATE videos SET state='measured' WHERE id = ANY($1::uuid[])", [ids]);
-      });
-      // Make the last video's 7d reading arrive 2 hours late (outside [168h, 169h)).
-      await db.query(
-        `UPDATE metrics SET captured_at = p.published_at + interval '170 hours'
+  it("does not permanently deadlock finishExperiment when one assigned video's 7d metric is late", async () => {
+    const ids = await seedMeasuredTen(DEMO_BRAND_ID, "dry_run");
+    await db.transaction(async (tx) => {
+      await tx.query("SELECT set_config('studio.state_writer', 'state-machine', true)");
+      await tx.query("UPDATE videos SET state='published' WHERE id = ANY($1::uuid[])", [ids]);
+    });
+    const expId = await startExperiment(
+      db,
+      {
+        brandId: DEMO_BRAND_ID,
+        mode: "dry_run",
+        platform: "youtube",
+        variable: "hook_style",
+        metric: "views",
+        arms: [
+          { label: "A", videos: ids.slice(0, 5) },
+          { label: "B", videos: ids.slice(5, 10) },
+        ],
+      },
+      clock.now(),
+    );
+    expect(expId).toBeTruthy();
+    await db.transaction(async (tx) => {
+      await tx.query("SELECT set_config('studio.state_writer', 'state-machine', true)");
+      await tx.query("UPDATE videos SET state='measured' WHERE id = ANY($1::uuid[])", [ids]);
+    });
+    // Make the last video's 7d reading arrive 2 hours late (outside [168h, 169h)).
+    await db.query(
+      `UPDATE metrics SET captured_at = p.published_at + interval '170 hours'
        FROM publications p WHERE metrics.publication_id = p.id AND p.video_id = $1 AND metrics.checkpoint = '7d'`,
-        [ids[9]],
-      );
-      const finished = await finishExperiment(
+      [ids[9]],
+    );
+    const finished = await finishExperiment(
+      db,
+      { brandId: DEMO_BRAND_ID, mode: "dry_run" },
+      clock.now(),
+    );
+    expect(finished).not.toBeNull();
+    expect(finished?.winner).toBeNull();
+  });
+
+  it("does not permanently cache an empty fixture analyze() result so a later live run can analyze it", async () => {
+    await seedMeasuredTen(DEMO_BRAND_ID, "dry_run");
+    const stats = { mode: "dry_run" as const, stats: () => Promise.resolve({ views: 100 }) };
+    const first = await createLearningActivities(rt, stats, brainDir).analyze({
+      brandId: DEMO_BRAND_ID,
+      mode: "dry_run",
+    });
+    expect(first).toEqual({ accepted: 0, refused: 0, stopped: null });
+
+    const liveAgentRt = await createRuntime(
+      {},
+      {
         db,
-        { brandId: DEMO_BRAND_ID, mode: "dry_run" },
-        clock.now(),
-      );
-      expect(finished).not.toBeNull();
-    },
-  );
-
-  // BUG: learning/activities.ts:104-156 caches `{ accepted: 0, refused: 0, stopped: null }` from
-  // fixture mode (when no recording exists) under the non-expiring `batch` key, blocking later live
-  // analysis of the same cohort.
-  it.fails(
-    "does not permanently cache an empty fixture analyze() result so a later live run can analyze it",
-    async () => {
-      await seedMeasuredTen(DEMO_BRAND_ID, "dry_run");
-      const stats = { mode: "dry_run" as const, stats: () => Promise.resolve({ views: 100 }) };
-      const first = await createLearningActivities(rt, stats, brainDir).analyze({
-        brandId: DEMO_BRAND_ID,
-        mode: "dry_run",
-      });
-      expect(first).toEqual({ accepted: 0, refused: 0, stopped: null });
-
-      const liveAgentRt = await createRuntime(
-        {},
-        {
-          db,
-          clock,
-          store: rt.store,
-          agents: {
-            mode: "live",
-            run: () =>
-              Promise.resolve({
-                output: { lessons: [] } as never,
-                usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
-                durationMs: 1,
-                attempts: 1,
-              }),
-          },
+        clock,
+        store: rt.store,
+        agents: {
+          mode: "live",
+          run: () =>
+            Promise.resolve({
+              output: { lessons: [] } as never,
+              usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
+              durationMs: 1,
+              attempts: 1,
+            }),
         },
-      );
-      let called = false;
-      liveAgentRt.agents = {
-        mode: "live",
-        run: () => {
-          called = true;
-          return Promise.resolve({
-            output: { lessons: [] } as never,
-            usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
-            durationMs: 1,
-            attempts: 1,
-          });
-        },
-      };
-      await createLearningActivities(liveAgentRt, stats, brainDir).analyze({
-        brandId: DEMO_BRAND_ID,
-        mode: "dry_run",
-      });
-      expect(called).toBe(true);
-    },
-  );
+      },
+    );
+    let called = false;
+    liveAgentRt.agents = {
+      mode: "live",
+      run: () => {
+        called = true;
+        return Promise.resolve({
+          output: { lessons: [] } as never,
+          usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
+          durationMs: 1,
+          attempts: 1,
+        });
+      },
+    };
+    await createLearningActivities(liveAgentRt, stats, brainDir).analyze({
+      brandId: DEMO_BRAND_ID,
+      mode: "dry_run",
+    });
+    expect(called).toBe(true);
+  });
 
-  // BUG: weeklyReport() (packages/workflows/src/learning/report.ts:141) filters `mature` only by
-  // `dayOf(r.captured) <= start`, not `r.captured <= rt.clock.now()`, leaking future readings from
-  // later in the same ISO week into slotAdvice.
-  it.fails(
-    "excludes 7d readings captured after clock.now() from weeklyReport slotAdvice",
-    async () => {
-      const idsA = await seedMeasuredTen(DEMO_BRAND_ID, "dry_run", 0);
-      const idsB = await seedMeasuredTen(DEMO_BRAND_ID, "dry_run", 10);
-      const mondayNow = new Date("2026-12-21T01:00:00Z"); // 2026-W52 Monday morning (06:30 IST)
-      clock.set(mondayNow);
-      const pastCapture = new Date("2026-12-20T05:00:00Z"); // Sunday 10:30 IST
-      const futureCapture = new Date("2026-12-21T18:00:00Z"); // Monday 23:30 IST (after clock.now()!)
-      await db.query(
-        `UPDATE metrics SET captured_at = $2, stats = '{"views":100}'::jsonb
+  it("excludes 7d readings captured after clock.now() from weeklyReport slotAdvice", async () => {
+    const idsA = await seedMeasuredTen(DEMO_BRAND_ID, "dry_run", 0);
+    const idsB = await seedMeasuredTen(DEMO_BRAND_ID, "dry_run", 10);
+    const mondayNow = new Date("2026-12-21T01:00:00Z"); // 2026-W52 Monday morning (06:30 IST)
+    clock.set(mondayNow);
+    const pastCapture = new Date("2026-12-20T05:00:00Z"); // Sunday 10:30 IST
+    const futureCapture = new Date("2026-12-21T18:00:00Z"); // Monday 23:30 IST (after clock.now()!)
+    await db.query(
+      `UPDATE metrics SET captured_at = $2, stats = '{"views":100}'::jsonb
        FROM publications p WHERE metrics.publication_id = p.id AND p.video_id = ANY($1::uuid[])`,
-        [idsA, pastCapture],
-      );
-      await db.query(`UPDATE publications SET published_at = $2 WHERE video_id = ANY($1::uuid[])`, [
-        idsA,
-        new Date(+pastCapture - 168 * HOUR),
-      ]);
-      await db.query(
-        `UPDATE metrics SET captured_at = $2, stats = '{"views":999999}'::jsonb
+      [idsA, pastCapture],
+    );
+    await db.query(`UPDATE publications SET published_at = $2 WHERE video_id = ANY($1::uuid[])`, [
+      idsA,
+      new Date(+pastCapture - 168 * HOUR),
+    ]);
+    await db.query(
+      `UPDATE metrics SET captured_at = $2, stats = '{"views":999999}'::jsonb
        FROM publications p WHERE metrics.publication_id = p.id AND p.video_id = ANY($1::uuid[])`,
-        [idsB, futureCapture],
-      );
-      await db.query(`UPDATE publications SET published_at = $2 WHERE video_id = ANY($1::uuid[])`, [
-        idsB,
-        new Date(+futureCapture - 168 * HOUR),
-      ]);
-      const md = await weeklyReport(rt, "demo", "2026-W52", brainDir);
-      expect(md).not.toContain("999999");
-    },
-  );
+      [idsB, futureCapture],
+    );
+    await db.query(`UPDATE publications SET published_at = $2 WHERE video_id = ANY($1::uuid[])`, [
+      idsB,
+      new Date(+futureCapture - 168 * HOUR),
+    ]);
+    const md = await weeklyReport(rt, "demo", "2026-W52", brainDir);
+    expect(md).not.toContain("999999");
+  });
 
-  // BUG: operator.ts:111-117 cancels held publications where `platform_post_id IS NULL` without
-  // checking `private_id IS NULL`, so releasing a video held with `unpublished` (private YouTube
-  // upload already on the channel) to `approved` lets rescheduling wipe `private_id` and re-upload.
-  it.fails(
-    "preserves private_id when releasing a video with an unpublished private YouTube upload",
-    async () => {
-      const size = await fixture(dir);
-      const { videoId } = await createVideo(
-        db,
-        { brandId: DEMO_BRAND_ID, topic: "Private YT upload", sensitive: false },
-        { actor: "test", at: clock.now() },
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "topic_approved" },
-        { actor: "test", at: clock.now() },
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "script_written" },
-        { actor: "test", at: clock.now() },
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "scenes_planned" },
-        { actor: "test", at: clock.now() },
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "render_completed" },
-        { actor: "test", at: clock.now() },
-      );
-      const { artifact: render } = await saveArtifact(db, {
-        videoId,
-        kind: "render",
-        variant: "9:16",
+  it("preserves private_id when releasing a video with an unpublished private YouTube upload", async () => {
+    const size = await fixture(dir);
+    const { videoId } = await createVideo(
+      db,
+      { brandId: DEMO_BRAND_ID, topic: "Private YT upload", sensitive: false },
+      { actor: "test", at: clock.now() },
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "topic_approved" },
+      { actor: "test", at: clock.now() },
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "script_written" },
+      { actor: "test", at: clock.now() },
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "scenes_planned" },
+      { actor: "test", at: clock.now() },
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "render_completed" },
+      { actor: "test", at: clock.now() },
+    );
+    const { artifact: render } = await saveArtifact(db, {
+      videoId,
+      kind: "render",
+      variant: "9:16",
+      storageKey: "demo.mp4",
+      createdBy: "test",
+      content: {
+        aspect: "9:16",
         storageKey: "demo.mp4",
-        createdBy: "test",
-        content: {
-          aspect: "9:16",
-          storageKey: "demo.mp4",
-          width: 270,
-          height: 480,
-          fps: 30,
-          durationMs: 4000,
-          videoCodec: "h264",
-          audioCodec: "aac",
-          sizeBytes: size,
-          loudnessLufs: -14,
-          scenes: [],
+        width: 270,
+        height: 480,
+        fps: 30,
+        durationMs: 4000,
+        videoCodec: "h264",
+        audioCodec: "aac",
+        sizeBytes: size,
+        loudnessLufs: -14,
+        scenes: [],
+      },
+    });
+    const { artifact: pkg } = await saveArtifact(db, {
+      videoId,
+      kind: "package",
+      createdBy: "packager",
+      content: {
+        title: "Private YT upload",
+        description: "desc " + marker(videoId + ":youtube"),
+        tags: ["t"],
+        caption: "cap " + marker(videoId + ":instagram"),
+        styleVersion: "v1",
+        thumbnailKey: "cover.jpg",
+        renders: {
+          youtube: { aspect: "9:16", id: render.id, version: render.version },
+          instagram: { aspect: "9:16", id: render.id, version: render.version },
         },
-      });
-      const { artifact: pkg } = await saveArtifact(db, {
-        videoId,
-        kind: "package",
-        createdBy: "packager",
-        content: {
-          title: "Private YT upload",
-          description: "desc " + marker(videoId + ":youtube"),
-          tags: ["t"],
-          caption: "cap " + marker(videoId + ":instagram"),
-          styleVersion: "v1",
-          thumbnailKey: "cover.jpg",
-          renders: {
-            youtube: { aspect: "9:16", id: render.id, version: render.version },
-            instagram: { aspect: "9:16", id: render.id, version: render.version },
-          },
-        },
-      });
-      await db.query(
-        "INSERT INTO reviews(video_id, attempt, package_artifact_id, scores, min_score, verdict, summary, reviewer, mode, reviewer_kind) VALUES ($1, 1, $2, $3::jsonb, 5, 'pass', 'ok', 'fixture', 'dry_run', 'fixture')",
-        [videoId, pkg.id, JSON.stringify(PASSING_SCORES)],
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "package_built" },
-        { actor: "packager", at: clock.now() },
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "review_recorded" },
-        { actor: "reviewer", at: clock.now() },
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "review_passed" },
-        { actor: "reviewer", at: clock.now() },
-      );
-      const acct = (
-        await db.query<{ id: string }>(
-          "INSERT INTO accounts(brand_id, platform, mode, status) VALUES ($1, 'youtube', 'dry_run', 'active') RETURNING id",
-          [DEMO_BRAND_ID],
-        )
-      ).rows[0]!.id;
-      await db.query(
-        `INSERT INTO publications(video_id, account_id, platform, idempotency_key, slot_at, weekday, slot_kind, style_version, mode, package_id, render_id, status, status_reason, private_id)
+      },
+    });
+    await db.query(
+      "INSERT INTO reviews(video_id, attempt, package_artifact_id, scores, min_score, verdict, summary, reviewer, mode, reviewer_kind) VALUES ($1, 1, $2, $3::jsonb, 5, 'pass', 'ok', 'fixture', 'dry_run', 'fixture')",
+      [videoId, pkg.id, JSON.stringify(PASSING_SCORES)],
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "package_built" },
+      { actor: "packager", at: clock.now() },
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "review_recorded" },
+      { actor: "reviewer", at: clock.now() },
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "review_passed" },
+      { actor: "reviewer", at: clock.now() },
+    );
+    const acct = (
+      await db.query<{ id: string }>(
+        "INSERT INTO accounts(brand_id, platform, mode, status) VALUES ($1, 'youtube', 'dry_run', 'active') RETURNING id",
+        [DEMO_BRAND_ID],
+      )
+    ).rows[0]!.id;
+    await db.query(
+      `INSERT INTO publications(video_id, account_id, platform, idempotency_key, slot_at, weekday, slot_kind, style_version, mode, package_id, render_id, status, status_reason, private_id)
        VALUES ($1, $2, 'youtube', $3, $4, 1, 'slot', 'v1', 'dry_run', $5, $5, 'held', 'unpublished', 'yt-priv-123')`,
-        [videoId, acct, videoId + ":youtube", clock.now(), pkg.id],
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "slot_assigned" },
-        { actor: "scheduler", at: clock.now() },
-      );
-      await applyVideoEvent(
-        db,
-        videoId,
-        { type: "escalated", reason: "publish_unconfirmed" },
-        { actor: "publisher", at: clock.now() },
-      );
-      await decideVideo(db, videoId, { type: "release", to: "approved" }, clock.now());
-      const pub = (await publication(db, videoId + ":youtube"))!;
-      expect(pub.status).not.toBe("cancelled");
-      expect((await listPublications(db, videoId)).length).toBe(1);
-      expect((await getVideo(db, videoId))?.state).toBe("approved");
-    },
-  );
+      [videoId, acct, videoId + ":youtube", clock.now(), pkg.id],
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "slot_assigned" },
+      { actor: "scheduler", at: clock.now() },
+    );
+    await applyVideoEvent(
+      db,
+      videoId,
+      { type: "escalated", reason: "publish_unconfirmed" },
+      { actor: "publisher", at: clock.now() },
+    );
+    await decideVideo(db, videoId, { type: "release", to: "approved" }, clock.now());
+    const pub = (await publication(db, videoId + ":youtube"))!;
+    expect(pub.status).toBe("held");
+    expect(pub.status_reason).toBe("unpublished");
+    expect(pub.private_id).toBe("yt-priv-123");
+    expect((await listPublications(db, videoId)).length).toBe(1);
+    expect((await getVideo(db, videoId))?.state).toBe("approved");
+  });
 
   // Positive control: a footage video with no passing review cannot be released to reviewed.
   it("prevents a filmed video from reaching reviewed or scheduled without a passing review", async () => {

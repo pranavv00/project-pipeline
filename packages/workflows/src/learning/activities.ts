@@ -97,7 +97,10 @@ export function createLearningActivities(
       const trends = performanceTrends(await observations(db, scope, "7d"));
       const outcome: Analysis = { accepted: 0, refused: 0, stopped: null };
       if (!trends.length) return outcome;
-      const batch = JSON.stringify(trends.map((t) => [t.platform, t.metric, t.videoIds]));
+      // Prefix fixture runs (including empty runs with no recording) so they never block a later live run.
+      const batch =
+        (rt.agents.mode === "fixture" ? "fixture:" : "") +
+        JSON.stringify(trends.map((t) => [t.platform, t.metric, t.videoIds]));
       // A budget stop expires with the runner's UTC daily allowance.
       const budgetKey = batch + "/" + clock.now().toISOString().slice(0, 10);
       const key = [scope.brandId, scope.mode, batch, budgetKey];

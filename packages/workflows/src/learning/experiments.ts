@@ -50,7 +50,7 @@ export async function startExperiment(db: Db, plan: ExperimentPlan, at: Date) {
   return result.rows[0]?.id ?? null;
 }
 
-/** Compare the preassigned arms only after every distinct video has a seven-day result. */
+/** Compare the preassigned arms once every assigned video has settled its seven-day result. */
 export async function finishExperiment(db: Db, scope: LearningScope, at: Date) {
   return db.transaction(async (tx) => {
     const plan = (
@@ -61,33 +61,38 @@ export async function finishExperiment(db: Db, scope: LearningScope, at: Date) {
       )
     ).rows[0];
     if (!plan) return null;
-    const rows = (await observations(tx, scope, "7d")).filter(
-      (r) =>
-        onCheckpoint(r) &&
-        r.measured &&
-        r.platform === plan.platform &&
-        r.stats[plan.metric] !== undefined,
-    );
     const videos = plan.arms.flatMap((a) => a.videos);
-    const observed = rows.filter((r) => videos.includes(r.videoId));
-    if (observed.length < 10 || observed.length !== videos.length) return null;
-    const arms = plan.arms.map((a) => ({
-      label: a.label,
-      n: a.videos.length,
-      median: metricMedian(
-        observed.filter((r) => a.videos.includes(r.videoId)),
-        plan.metric,
-      )!,
-    }));
+    const settled = (await observations(tx, scope, "7d")).filter(
+      (r) => r.measured && r.platform === plan.platform && videos.includes(r.videoId),
+    );
+    // Keep waiting while any assigned video has no settled 7d reading yet.
+    if (settled.length !== videos.length) return null;
+    // Close as inconclusive rather than deadlocking the slot or mixing late readings with on-time ones.
+    const observed = settled.filter((r) => onCheckpoint(r) && r.stats[plan.metric] !== undefined);
+    const observedIds = new Set(observed.map((r) => r.videoId));
+    const excludedVideos = videos.filter((id) => !observedIds.has(id));
+    const arms = plan.arms.map((a) => {
+      const sample = observed.filter((r) => a.videos.includes(r.videoId));
+      return {
+        label: a.label,
+        n: sample.length,
+        median: metricMedian(sample, plan.metric),
+      };
+    });
+    const incomplete = excludedVideos.length > 0 || observed.length < 10;
     const result = {
       videos,
       arms,
       winner:
+        incomplete ||
+        arms[0]!.median === null ||
+        arms[1]!.median === null ||
         arms[0]!.median === arms[1]!.median
           ? null
           : arms[0]!.median > arms[1]!.median
             ? arms[0]!.label
             : arms[1]!.label,
+      ...(incomplete ? { inconclusive: "incomplete_checkpoint" as const, excludedVideos } : {}),
     };
     await tx.query("UPDATE learning_experiments SET result=$2::jsonb,finished_at=$3 WHERE id=$1", [
       plan.id,

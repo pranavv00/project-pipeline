@@ -45,10 +45,7 @@ describe("verify4 collectors: both-switches-off guarantee and target validation"
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  // BUG: collectors/index.ts:132-135 only validates `target` for `kind === "video"` (publicVideo).
-  // Calling `service.run("linkedin", brand, "../../in/someone")` forwards the traversal string
-  // straight to the worker without checking the company slug pattern enforced on BrandSources.
-  it.fails("rejects path-traversal targets for linkedin in collectors().run()", async () => {
+  it("rejects path-traversal targets for linkedin in collectors().run()", async () => {
     const cookiePath = join(dir, "li-burner.json");
     await writeFile(cookiePath, JSON.stringify({ li_at: "synthetic" }));
     await chmod(cookiePath, 0o600);

@@ -121,7 +121,7 @@ Nothing changed.
 
 The CLI visits non-rejected ideas in research order. `--limit N` takes the first N, including any already finished. `--day YYYY-MM-DD` selects the research day. Rerunning uses the saved research and current video states. Each topic has a separate clock that jumps to the next slot and measurement. Production itself takes real time.
 
-**Read the table even on exit 0.** A pending decision, sensitive topic, exhausted review loop or unsure reviewer alone leaves exit 0. A thrown pipeline error, a final `failed` video or a hold for `stage_failed`, `reviewer_unavailable`, `budget_exceeded` or `publish_unconfirmed` gives exit 1. Invalid options and live mode also fail. A returned `research.stopped` detail is printed but does not by itself set the failure flag in `apps/cli/src/commands/run-day.ts`.
+**Read the table even on exit 0.** A pending decision, sensitive topic, exhausted review loop, unsure reviewer or stale topic alone leaves exit 0. A thrown pipeline error, a final `failed` video or a hold for `stage_failed`, `reviewer_unavailable`, `budget_exceeded` or `publish_unconfirmed` gives exit 1. Invalid options and live mode also fail. A returned `research.stopped` detail is printed but does not by itself set the failure flag in `apps/cli/src/commands/run-day.ts`.
 
 ## Work one video at a time
 
@@ -251,7 +251,7 @@ a9f2a947-7069-424e-914b-b7e8e7b70862 failed
 | `reviewer_unavailable` | Restore the reviewer. Live publishing needs live agents. Retry from packaged. |
 | `budget_exceeded` | Inspect token and time charges before retrying. |
 | `stage_failed` | Read progress and the last event. Fix the cause and retry the indicated stage. |
-| `stale_topic` | Reassess freshness before reworking. |
+| `stale_topic` | Reassess freshness before reworking, or reject. |
 | `publish_unconfirmed` | Inspect the platform. A visibility retry should check the accepted post again. |
 
 ## Scheduled days

@@ -162,7 +162,7 @@ async function shift(
 
 /** Schedule both destinations atomically, preserving the first dispatch keys on replay. */
 export async function schedule(c: Context, id: VideoId) {
-  const reviewed = await approved(c.db, id);
+  const reviewed = await approved(c.db, id, c.mode);
   if (!reviewed) throw new Error("Current review required");
   // Missing covers (including legacy bookings) must fail preflight even if a file appears later.
   const cover = (await c.store.head(reviewed.data.thumbnailKey))
@@ -181,7 +181,7 @@ export async function schedule(c: Context, id: VideoId) {
       [id],
     );
     const video = await getVideo(tx, id);
-    const pkg = await approved(tx, id);
+    const pkg = await approved(tx, id, c.mode);
     if (
       !video ||
       !pkg ||
@@ -223,7 +223,7 @@ export async function schedule(c: Context, id: VideoId) {
          SET cover_digest=excluded.cover_digest,private_id=NULL,cover_set=false,media_digest=excluded.media_digest,status = 'scheduled', slot_at = excluded.slot_at, weekday = excluded.weekday,
            slot_kind = excluded.slot_kind, slot_rule=excluded.slot_rule,slot_sample=excluded.slot_sample, style_version = excluded.style_version, package_id = excluded.package_id,
            render_id = excluded.render_id, updated_at = excluded.updated_at, status_reason = NULL, check_at = NULL
-         WHERE publications.status = 'cancelled'`,
+         WHERE publications.status = 'cancelled' AND publications.private_id IS NULL`,
         [
           id,
           a.id,

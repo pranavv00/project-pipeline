@@ -59,7 +59,7 @@ export async function approved(db: Queryable, id: VideoId, mode: PublishMode = p
   if (!(await getVideoPosition(db, id)).reviewOnFile) return;
   const pkg = await getLatestArtifact(db, id, "package");
   const data = DeliveryPackage.safeParse(pkg?.content);
-  if (!pkg || !data.success || !(await hasReviewOfCurrentPackage(db, id))) return;
+  if (!pkg || !data.success || !(await hasReviewOfCurrentPackage(db, id, { mode }))) return;
   const reviews = await listReviews(db, id);
   const latest = reviews.at(-1);
   const independent = reviews.findLast((r) => r.reviewerKind !== "operator");

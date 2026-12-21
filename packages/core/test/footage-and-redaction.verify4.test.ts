@@ -81,18 +81,14 @@ describe("verify4 core: spoken numbers, redaction, and Hinglish/Hindi spelling",
     },
   );
 
-  // BUG: redact() (packages/core/src/log.ts:12-35) has no Telegram bot-token pattern, so
-  // Telegram URLs and error strings leak the bot token in logs, alerts, agent_runs and notes.
-  it.fails("redacts Telegram bot tokens", () => {
+  it("redacts Telegram bot tokens", () => {
     const token = "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
     expect(redact(`https://api.telegram.org/bot${token}/sendMessage`)).not.toContain(
       "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
     );
   });
 
-  // BUG: redact() (packages/core/src/log.ts:12-35) does not match collector burner cookie names
-  // `ct0` or `li_at` used in collectors/worker.py and collectors/browser/sitecustomize.py.
-  it.fails("redacts collector burner cookies ct0 and li_at", () => {
+  it("redacts collector burner cookies ct0 and li_at", () => {
     const text = "Cookie: ct0=secretct0cookieval; li_at=AQEDARsecretlinkedincookie";
     const cleaned = String(redact(text));
     expect(cleaned).not.toContain("secretct0cookieval");

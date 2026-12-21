@@ -6,15 +6,7 @@ import { z } from "zod";
 import { breakerHeld } from "../breaker";
 import { Limited, requestWithin, Unconfigured, type Ledger } from "../quota";
 import type { ResearchSource } from "../types";
-import {
-  base,
-  burner,
-  cleanupStale,
-  installed,
-  worker,
-  WorkerFailure,
-  type Kind,
-} from "./process";
+import { base, burner, cleanupStale, installed, worker, WorkerFailure, type Kind } from "./process";
 export { base, cleanPath, installed, model, root, versions, type Kind } from "./process";
 
 const limits = { video: 6, instagram: 0, x: 2, linkedin: 1 };
@@ -45,6 +37,45 @@ export function publicVideo(input: string) {
     /^\/(posts\/[\w-]+|feed\/update\/urn:li:activity:\d+)\/?$/.test(path)
   )
     return "https://www.linkedin.com" + path;
+}
+
+const LINKEDIN_COMPANY = /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,99}$/;
+const INSTAGRAM_ACCOUNT = /^(?!\.+$)[\w.]{1,30}$/;
+const INSTAGRAM_HASHTAG = /^#[\p{L}\p{M}\p{N}_]{1,100}$/u;
+const X_ACCOUNT = /^@\d{1,25}$/;
+
+function hasControlChar(value: string) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+/** Validate and normalise every collector target before checking quota or spawning a worker. */
+function validateTarget(kind: Kind, target: string): string {
+  switch (kind) {
+    case "video": {
+      const canonical = publicVideo(target);
+      if (!canonical) throw new WorkerFailure("invalid video URL");
+      return canonical;
+    }
+    case "linkedin":
+      if (!LINKEDIN_COMPANY.test(target)) throw new WorkerFailure("invalid linkedin target");
+      return target;
+    case "instagram":
+      if (!INSTAGRAM_ACCOUNT.test(target) && !INSTAGRAM_HASHTAG.test(target))
+        throw new WorkerFailure("invalid instagram target");
+      return target;
+    case "x":
+      if (target.startsWith("@")) {
+        if (!X_ACCOUNT.test(target)) throw new WorkerFailure("invalid x target");
+        return target;
+      }
+      if (!target || target !== target.trim() || target.length > 500 || hasControlChar(target))
+        throw new WorkerFailure("invalid x target");
+      return target;
+  }
 }
 
 function identity(item: SourceItem) {
@@ -133,11 +164,7 @@ export function collectors(ledger: Ledger, env: Env, dispatch = worker, stateDir
     const why = reason(kind, b);
     if (why) throw new Unconfigured(why);
     await cleanupStale(stateDir);
-    if (kind === "video") {
-      const canonical = publicVideo(target);
-      if (!canonical) throw new WorkerFailure("invalid video URL");
-      target = canonical;
-    }
+    target = validateTarget(kind, target);
     const bucket = "collector:" + kind + ":" + b.id;
     // The existing breaker table uses text keys. A smoke call must respect the same
     // failures as research, including for downloads outside scout polling.
