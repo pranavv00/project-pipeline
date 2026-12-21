@@ -1,5 +1,6 @@
-import { writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { TARGET_LUFS } from "@studio/core";
 import { temporary } from "../ffmpeg/run";
 import { ffmpegOver } from "../footage/process";
@@ -7,6 +8,9 @@ import type { Shot } from "./director";
 import type { Rect } from "./seats";
 
 const FPS = 30;
+
+/** A file name inside a filter, escaped once for the option and once for the graph around it. */
+const inFilter = (file: string) => file.replace(/[\\':]/g, "\\$&").replace(/[\\'[\],;]/g, "\\$&");
 
 /** Cut between the wide picture and one crop per seat in a single pass, on exact frames. */
 export async function renderPodcast(
@@ -31,7 +35,7 @@ export async function renderPodcast(
     const names = ["wide", ...crops.map((_, i) => `seat${i}`)];
     const label = (suffix: string) => names.map((n) => `[${n}${suffix}]`).join("");
     const finish = "scale=1920:1080:flags=lanczos,setsar=1";
-    const cue = shots.length > 1 ? `sendcmd=f=${cues.replace(/([\\':,;[\]])/g, "\\$1")},` : "";
+    const cue = shots.length > 1 ? `sendcmd=f=${inFilter(cues)},` : "";
     const graph = [
       `[0:v:0]fps=${FPS},${cue}split=${names.length}${label("")}`,
       `[wide]scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1920:1080:-1:-1,setsar=1[wide1]`,
@@ -40,12 +44,19 @@ export async function renderPodcast(
       ),
       `${label("1")}streamselect@cut=inputs=${names.length}:map=${input(shots[0]!)}[v]`,
     ].join(";");
-    await ffmpegOver(durationMs, [
-      ...["-i", resolve(file), "-filter_complex", graph, "-map", "[v]", "-map", "0:a:0"],
-      ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p"],
-      ...["-af", `loudnorm=I=${TARGET_LUFS}:TP=-1.5:LRA=11`, "-c:a", "aac", "-b:a", "192k"],
-      ...["-ar", "48000", "-t", (durationMs / 1000).toFixed(3), "-movflags", "+faststart"],
-      resolve(output),
-    ]);
+    // Only a finished film takes the output's name, so a failed run leaves nothing to clear away.
+    const partial = join(dirname(resolve(output)), `.${randomUUID()}.mp4`);
+    try {
+      await ffmpegOver(durationMs, [
+        ...["-i", resolve(file), "-filter_complex", graph, "-map", "[v]", "-map", "0:a:0"],
+        ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p"],
+        ...["-af", `loudnorm=I=${TARGET_LUFS}:TP=-1.5:LRA=11`, "-c:a", "aac", "-b:a", "192k"],
+        ...["-ar", "48000", "-t", (durationMs / 1000).toFixed(3), "-movflags", "+faststart"],
+        partial,
+      ]);
+      await rename(partial, resolve(output));
+    } finally {
+      await rm(partial, { force: true });
+    }
   });
 }
