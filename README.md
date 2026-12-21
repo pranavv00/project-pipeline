@@ -151,16 +151,16 @@ Help also accepts `help` and `-h` as the first argument. The help footer describ
 ## Known problems
 
 1. **Citation coverage.** Review reads five synthetic pages. An unknown URL gives `reviewer_unsure` even with live agents. No general citation reader is connected. This limits live review.
-2. **Missing cause on storage failure.** With an unreachable MinIO endpoint all four topics stopped with `Voicing the script failed after retries.` Exit 1. Verbose production reported no failed agent runs. No alert appeared.
-3. **Subcommand help.** The parser rejects `--help` after a command name. Use top-level help.
-4. **Text layout under load.** Production reproduced the split `EXPERIMENT / AL` and held the video after two repairs. The [layout investigation](docs/briefs/r7-layout-under-load.md) records a split word on a busy machine and a pass with the same inputs when quiet. This differs from the patched Chrome response race.
-5. **Editor activity replay.** A repeated editor activity can spend the budget twice. Replaying a stored day is a different operation.
-6. **One-sided authorization loss.** The affected destination stays held but the video can become published when its peer confirms. This follows the recorded decision and conflicts with the brief’s video hold.
-7. **Devanagari digits.** The package validator can miss an invented figure. Check the numbers against the narration. Items 5–7 are the [expected failures](docs/ROBUSTNESS.md#three-expected-failures).
-8. **Instagram research grant.** Publishing consent does not supply the separate Facebook discovery authorization. Accounts has no discovery connection flow. The logged-out reels collector is disabled.
-9. **Browser selection.** Production and thumbnail generation look for cached shells in different directories. Installed Chrome failed to launch in this environment. Three videos rendered but stopped making covers. Set the absolute executable path before startup. The [recovery run](docs/guide/operating.md#rehearse-a-day) reached review.
-10. **Checks under load.** Concurrent runs exceeded test deadlines, including those for the demo day and world. See [verification](docs/guide/development.md#verification) for counts. An earlier ordinary check also reproduced a `PROPOSE / D` word split without the separate video jobs; a subsequent `pnpm check` run passed all 111 files (1,732 passed, 3 expected failures, 112.89 s). Next’s development watcher also reported `EMFILE` here. Polling served Today.
-11. **Weekly counts and views disagree.** The report excluded simulated future releases from the number of posts but included their 24-hour views. It printed zero Instagram posts and 1,152 views across four posts.
+2. **Subcommand help.** The parser rejects `--help` after a command name. Use top-level help.
+3. **Editor activity replay.** A repeated editor activity can spend the budget twice. Replaying a stored day is a different operation.
+4. **One-sided authorization loss.** The affected destination stays held but the video can become published when its peer confirms. This follows the recorded decision and conflicts with the brief’s video hold.
+5. **Devanagari digits.** The package validator can miss an invented figure. Check the numbers against the narration. Items 3–5 are the [expected failures](docs/ROBUSTNESS.md#three-expected-failures).
+6. **Instagram research grant.** Publishing consent does not supply the separate Facebook discovery authorization. Accounts has no discovery connection flow. The logged-out reels collector is disabled.
+7. **Browser selection.** Production and thumbnail generation look for cached shells in different directories. Installed Chrome failed to launch in this environment. Three videos rendered but stopped making covers. Set the absolute executable path before startup. The [recovery run](docs/guide/operating.md#rehearse-a-day) reached review.
+8. **Checks under load.** Concurrent runs exceeded test deadlines, including those for the demo day and world. See [verification](docs/guide/development.md#verification) for counts. An earlier ordinary check also reproduced a `PROPOSE / D` word split without the separate video jobs; a subsequent `pnpm check` run passed all 111 files (1,732 passed, 3 expected failures, 112.89 s). Next’s development watcher also reported `EMFILE` here. Polling served Today.
+9. **Weekly counts and views disagree.** The report excluded simulated future releases from the number of posts but included their 24-hour views. It printed zero Instagram posts and 1,152 views across four posts.
+
+Fixed since this list was first written: a stage that fails because the object store or database is down now names the service and what to do, and refuses to start before changing anything; and a slow frame decode no longer fails a good video, while headlines fit whole words.
 
 See [troubleshooting](docs/guide/troubleshooting.md) for the evidence, recovery steps and why results can be empty after a measured dry run.
 
