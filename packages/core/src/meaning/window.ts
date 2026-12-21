@@ -1,0 +1,94 @@
+import { CutList, Transcript, sourceToCut, type SpeechAnalysis } from "../footage";
+import { analyseSpeech } from "./analysis";
+import { resolved } from "./hooks";
+
+function narrow(cut: CutList, start: number, end: number) {
+  const kept: { sourceStartMs: number; sourceEndMs: number; cutStartMs: number }[] = [];
+  const removed: { sourceStartMs: number; sourceEndMs: number; why: string }[] = [...cut.removed];
+  for (const range of cut.kept) {
+    const { sourceStartMs: a, sourceEndMs: b, cutStartMs: t } = range;
+    const left = Math.min(b, a + Math.max(0, start - t));
+    const right = Math.max(a, Math.min(b, a + end - t));
+    if (a < left) removed.push({ sourceStartMs: a, sourceEndMs: left, why: "outside_window" });
+    if (right < b) removed.push({ sourceStartMs: right, sourceEndMs: b, why: "outside_window" });
+    if (left < right)
+      kept.push({ sourceStartMs: left, sourceEndMs: right, cutStartMs: t + left - a - start });
+  }
+  return CutList.parse({
+    ...cut,
+    kept,
+    removed: removed.sort((a, b) => a.sourceStartMs - b.sourceStartMs),
+    verified: null,
+    cutDurationMs: end - start,
+  });
+}
+/** Select the best complete stretch within targetMs. Use the returned analysis to retain all original candidates. */
+export function chooseWindow(
+  cut: CutList,
+  transcript: Transcript,
+  targetMs: number,
+  analysis: SpeechAnalysis = analyseSpeech(transcript),
+) {
+  if (cut.cutDurationMs <= targetMs) return { cut, transcript, analysis };
+  const { beats, hookCandidates } = analysis;
+  const { words } = transcript;
+  const scores = new Map(hookCandidates.map((c) => [c.sourceStartMs, c.total]));
+  const starts = beats
+    .map((b, i) => ({ i, score: scores.get(words[b.words.first]!.sourceStartMs) ?? 0 }))
+    .sort((a, b) => b.score - a.score);
+  for (const { i } of starts) {
+    const first = beats[i]!.words.first;
+    const start = words[first]!.cutStartMs;
+    let last = -1;
+    for (let j = i; j < beats.length; j++) {
+      const b = beats[j]!;
+      const w = words[b.words.last]!;
+      if (w.cutEndMs - start > targetMs) break;
+      const line = words
+        .slice(b.words.first, b.words.last + 1)
+        .map((w) => w.roman)
+        .join(" ");
+      const next = words[b.words.last + 1];
+      if (
+        (!next ||
+          next.cutStartMs - w.cutEndMs >= 700 ||
+          /[.!।]["'”)]?$/.test(w.heard) ||
+          /[.!]["'”)]?$/.test(w.roman)) &&
+        resolved(line, b)
+      )
+        last = b.words.last;
+    }
+    if (last < 0) continue;
+    const finish = words[last]!.cutEndMs;
+    const end = Math.min(
+      cut.cutDurationMs,
+      words[last + 1]?.cutStartMs ?? Infinity,
+      finish + 100,
+      start + targetMs,
+    );
+    const begin = Math.max(0, words[first - 1]?.cutEndMs ?? 0, start - 80, end - targetMs);
+    const selected = narrow(cut, begin, end);
+    const rebased = Transcript.parse({
+      ...transcript,
+      cutDurationMs: end - begin,
+      words: words.slice(first, last + 1).map((w) => ({
+        ...w,
+        cutStartMs: sourceToCut(selected, w.sourceStartMs),
+        cutEndMs: sourceToCut(selected, w.sourceEndMs),
+      })),
+      gaps: transcript.gaps
+        .filter((g) => g.cutStartMs < end && g.cutEndMs > begin)
+        .map((g) => ({
+          ...g,
+          cutStartMs: Math.max(0, g.cutStartMs - begin),
+          cutEndMs: Math.min(g.cutEndMs, end) - begin,
+        })),
+    });
+    return {
+      cut: selected,
+      transcript: rebased,
+      analysis: { beats: analyseSpeech(rebased).beats, hookCandidates },
+    };
+  }
+  throw new RangeError("No complete, resolved sentence fits the target duration");
+}
