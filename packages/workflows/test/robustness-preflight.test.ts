@@ -18,6 +18,7 @@ it.each(["codec", "aspect", "duration", "size"])(
         const clock = new ManualClock("2026-12-01T00:00:00Z");
         const rt = await createRuntime({}, { db, clock, store: new DiskStore(dir) });
         const [width, height] = fault === "aspect" ? [1320, 120] : [270, 480];
+        await rt.store.put("cover.jpg", Buffer.from([255, 216, 255, 217]));
         const file = join(dir, "demo.mp4");
         // https://ffmpeg.org/ffmpeg-filters.html#color
         await ffmpeg([

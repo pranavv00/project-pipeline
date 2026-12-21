@@ -16,6 +16,12 @@ const activities = proxyActivities<TemporalActivities>({
   startToCloseTimeout: "25m",
   retry: { maximumAttempts: 3, initialInterval: 500 },
 });
+const deliveryActivities = proxyActivities<TemporalActivities>({
+  // A progressing upload can span several ten-minute requests.
+  // https://typescript.temporal.io/api/interfaces/common.ActivityOptions
+  startToCloseTimeout: "6h",
+  retry: { maximumAttempts: 3, initialInterval: 500 },
+});
 // Keep retrying the durable wake-up subscription and escalation through a DB outage.
 // https://typescript.temporal.io/api/interfaces/common.RetryPolicy#maximumattempts
 const durable = proxyActivities<TemporalActivities>({
@@ -34,7 +40,7 @@ export async function publishingWorkflow(id: VideoId) {
   await durable.publishingWait(id, null);
   const delivery = {
     scheduleVideo: (video: VideoId) => activities.scheduleVideo(video),
-    advancePublication: activities.advancePublication.bind(activities),
+    advancePublication: deliveryActivities.advancePublication.bind(deliveryActivities),
     alertPublishingFailure: (video: VideoId) => durable.alertPublishingFailure(video),
   };
   for (;;) {

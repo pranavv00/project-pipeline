@@ -1,0 +1,45 @@
+{
+  "colors": {
+    "background": "#FAF9F6",
+    "surface": "#FFFFFF",
+    "text": "#0D1B2A",
+    "muted": "#64748B",
+    "accent": "#C2410C",
+    "accentAlt": "#1D4ED8",
+    "positive": "#0F7B5F",
+    "negative": "#C92A2A",
+    "captionText": "#0D1B2A",
+    "captionHighlight": "#C2410C",
+    "captionBackground": "#FAF9F6"
+  },
+  "fonts": {
+    "display": "Poppins",
+    "body": "Inter",
+    "mono": "IBM Plex Mono",
+    "devanagari": "IBM Plex Sans Devanagari"
+  },
+  "radius": 8,
+  "motion": {
+    "easing": [0.22, 1, 0.36, 1],
+    "enterMs": 650,
+    "staggerMs": 110,
+    "exitMs": 260,
+    "transitionMs": 420
+  },
+  "captions": {
+    "position": "bottom",
+    "maxWordsPerLine": 3,
+    "uppercase": false,
+    "treatment": "plain",
+    "activeWord": "color"
+  },
+  "look": {
+    "background": "grid",
+    "grain": 0,
+    "card": "flat",
+    "emphasis": "color",
+    "uppercaseHeadlines": false,
+    "progress": false,
+    "anchor": "top"
+  }
+}

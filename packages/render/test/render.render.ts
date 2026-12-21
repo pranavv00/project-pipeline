@@ -1,3 +1,4 @@
+import { browserOptions } from "../src/browser";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,6 +75,7 @@ describe("real renders", () => {
     const serveUrl = await bundleProject();
     const inputProps = videoProps(input);
     const composition = await selectComposition({
+      ...browserOptions,
       serveUrl,
       id: COMPOSITION_IDS.video,
       inputProps,
@@ -82,6 +84,7 @@ describe("real renders", () => {
     expect({ width: composition.width, height: composition.height }).toEqual(RENDER_SIZES["16:9"]);
     const file = join(out, "video.mp4");
     await renderMedia({
+      ...browserOptions,
       composition,
       serveUrl,
       codec: "h264",

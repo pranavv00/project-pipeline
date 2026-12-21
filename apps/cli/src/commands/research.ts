@@ -1,7 +1,9 @@
 import { FormatBrief, type CandidateScores } from "@studio/core";
-import { getLatestArtifact, getVideo, listCandidates } from "@studio/db";
+import { getBrandBySlug, getLatestArtifact, getVideo, listCandidates } from "@studio/db";
 import {
   runResearch,
+  watchPublic,
+  watchVideo,
   type IdeaOutcome,
   type ResearchResult,
   type Runtime,
@@ -31,6 +33,27 @@ export async function research(
   options: { brandSlug: string; day?: string },
 ): Promise<ResearchReport> {
   const result = await runResearch(rt, options);
+  const service = rt.collectors;
+  if (rt.config.sourcesMode === "live" && service?.enabled) {
+    const brand = await getBrandBySlug(rt.db, options.brandSlug);
+    if (brand && !brand.paused)
+      await watchPublic(
+        rt,
+        brand,
+        result.day,
+        result.sources,
+        service,
+        (url) =>
+          watchVideo(rt.agents, brand.id, url, {
+            publicClip: true,
+            model: rt.whisperModel,
+            download: async (input, path) => {
+              await service.run("video", brand, input, path);
+            },
+          }),
+        result.alreadyRan,
+      );
+  }
   const ideas: IdeaReport[] = [];
   for (const idea of result.ideas) {
     const video = await getVideo(rt.db, idea.videoId);
@@ -103,7 +126,12 @@ export function formatResearch(report: ResearchReport): string {
   out.push("Sources");
   if (result.sources.length === 0) out.push("  none polled");
   for (const s of result.sources) {
-    const state = s.status === "ok" ? (s.origin ?? "ok") : (SOURCE_STATUS[s.status] ?? s.status);
+    const state =
+      s.source === "instagram" && s.tier === "collector" && s.status === "not_configured"
+        ? "disabled (logged-out reels require login, HTTP 401)"
+        : s.status === "ok"
+          ? (s.origin ?? "ok")
+          : (SOURCE_STATUS[s.status] ?? s.status);
     out.push(
       `  ${s.source.padEnd(16)} ${s.itemsRead} read (${s.newItems ?? 0} new, ${s.refreshedItems ?? 0} refreshed), ${s.duplicateItems ?? 0} duplicate, ${s.watched ?? 0} watched | ${s.tier ?? "official"} | ${state} | last success ${s.lastSuccessAt ?? "none"}${s.error ? " " + s.error : ""}`,
     );

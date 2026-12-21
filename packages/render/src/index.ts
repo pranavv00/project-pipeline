@@ -46,6 +46,8 @@ export async function bundleProject(
   const { bundle } = await import("@remotion/bundler");
   return bundle({
     entryPoint: ENTRY_POINT,
+    // Concurrent workers otherwise rename the same Webpack .pack_ file.
+    enableCaching: false,
     publicDir: PUBLIC_DIR,
     rootDir: packageRoot,
     outDir: options.outDir,

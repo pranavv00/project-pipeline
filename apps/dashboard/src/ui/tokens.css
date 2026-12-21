@@ -1,0 +1,202 @@
+/*
+ * Studio design tokens. Every colour, size, radius, shadow and timing the console uses is a
+ * custom property here; screens never hard-code a value.
+ *
+ * The point of view: warm graphite neutrals, a muted aubergine rail, and one accent, signal
+ * orange, that means "this needs you" and nothing else. Status colours are muted and appear as
+ * small dots and words, almost never as fills. Hairlines and alignment do the structural work.
+ *
+ * Contrast: text tokens are at least 4.5:1 on every surface (WCAG AA) and tone text is at least
+ * 4.5:1 on its own tint. test/contrast.test.ts checks this.
+ */
+@layer tokens {
+  :root {
+    color-scheme: dark;
+
+    /* Surfaces, darkest first. 1 holds panels; 2 holds cards; 3 is raised or hovered; 4 pressed. */
+    --canvas: #121211;
+    --surface-1: #161615;
+    --surface-2: #1b1b19;
+    --surface-3: #232321;
+    --surface-4: #2c2c29;
+    --overlay: #1e1e1c;
+    --scrim: rgb(8 8 7 / 0.6);
+
+    /* The rail: a muted aubergine, flat. Studio's own colour lives here and nowhere else. */
+    --rail: #221c23;
+    --rail-raised: #2d252e;
+    --rail-line: rgb(255 240 250 / 0.07);
+    --rail-text: #dcd3da;
+    --rail-text-muted: #b5aab3;
+    --rail-selected: #f3f1ec;
+    --rail-selected-text: #1a161a;
+
+    /* Washes: the faint lift under a hovered row, and the rail's search field. */
+    --wash: rgb(240 236 225 / 0.025);
+    --rail-wash: rgb(255 240 250 / 0.045);
+    --rail-wash-hover: rgb(255 240 250 / 0.075);
+    --selection: rgb(255 122 61 / 0.32);
+
+    /* Media sits on black, behind a faint edge so dark frames keep their shape. */
+    --media-bg: #000;
+    --media-edge: rgb(255 255 255 / 0.06);
+
+    /* Hairlines */
+    --line-subtle: rgb(240 236 225 / 0.055);
+    --line: rgb(240 236 225 / 0.085);
+    --line-strong: rgb(240 236 225 / 0.14);
+    --line-bold: rgb(240 236 225 / 0.24);
+
+    /* Text */
+    --text-strong: #f5f4ef;
+    --text: #dddcd5;
+    --text-muted: #b5b4ac;
+    --text-faint: #a09f97;
+    --text-inverse: #161614;
+    --text-inverse-muted: #4a4844;
+
+    /* Focus: a warm white ring, never a status colour. */
+    --focus: #efece4;
+    --focus-ring: 0 0 0 1.5px var(--canvas), 0 0 0 3px var(--focus);
+
+    /*
+     * Tones. One meaning per colour on every screen:
+     *   attention  signal orange  the operator must act. The only accent.
+     *   working    lavender       an agent or the publisher is working on it
+     *   pending    ochre          waiting on a check, or going stale
+     *   booked     steel          booked for later
+     *   done       sage           done and confirmed: public, healthy, passed, online
+     *   danger     red            failed, rejected, broken, destructive, or live publishing
+     *   neutral    grey           idle, empty, simulated, not configured
+     * Solid (dots, bars), -text (words), -bg (rare tints) and -line.
+     */
+    --attention: #ff7a3d;
+    --attention-text: #ffa274;
+    --attention-bg: rgb(255 122 61 / 0.11);
+    --attention-line: rgb(255 122 61 / 0.36);
+
+    --working: #a49ad8;
+    --working-text: #c0b9e6;
+    --working-bg: rgb(164 154 216 / 0.12);
+    --working-line: rgb(164 154 216 / 0.32);
+
+    --pending: #d3ad5a;
+    --pending-text: #e0c587;
+    --pending-bg: rgb(211 173 90 / 0.12);
+    --pending-line: rgb(211 173 90 / 0.32);
+
+    --booked: #7ea6c6;
+    --booked-text: #a7c3da;
+    --booked-bg: rgb(126 166 198 / 0.12);
+    --booked-line: rgb(126 166 198 / 0.32);
+
+    --done: #72b68a;
+    --done-text: #9dcdab;
+    --done-bg: rgb(114 182 138 / 0.12);
+    --done-line: rgb(114 182 138 / 0.32);
+
+    --danger: #e5574e;
+    --danger-text: #f08f87;
+    --danger-bg: rgb(229 87 78 / 0.12);
+    --danger-line: rgb(229 87 78 / 0.36);
+
+    --neutral: #8f8e86;
+    --neutral-text: #c9c8c0;
+    --neutral-bg: rgb(240 236 225 / 0.06);
+    --neutral-line: rgb(240 236 225 / 0.14);
+
+    /* Solid fills. One primary style everywhere: warm white. Labels on fills use --text-inverse. */
+    --fill-primary: #efece4;
+    --fill-primary-hover: #fbf9f3;
+    --fill-primary-pressed: #dcd8cd;
+    --fill-danger: #e5574e;
+    --fill-danger-hover: #ee6a61;
+
+    /* Type: IBM Plex Sans for the interface, IBM Plex Mono for figures. */
+    --font-sans:
+      "Studio Sans", "IBM Plex Sans", "IBM Plex Sans Devanagari", ui-sans-serif, sans-serif;
+    --font-mono: "Studio Mono", "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    --text-2xs: 11px;
+    --text-xs: 12px;
+    --text-sm: 12.5px;
+    --text-base: 13px;
+    --text-md: 14px;
+    --text-lg: 16px;
+    --text-xl: 20px;
+    --text-2xl: 26px;
+    --text-3xl: 34px;
+    --text-4xl: 44px;
+
+    --leading-tight: 1.15;
+    --leading-snug: 1.35;
+    --leading: 1.5;
+
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+
+    --tracking-tight: -0.012em;
+    --tracking-display: -0.025em;
+    --tracking-caps: 0.07em;
+
+    /* Space: a 4 px grid. */
+    --space-0: 2px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-7: 32px;
+    --space-8: 40px;
+    --space-9: 56px;
+
+    /* Radius: crisp, small. */
+    --radius-xs: 3px;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --radius-xl: 10px;
+    --radius-pill: 999px;
+
+    /* Elevation: only things that float over content cast a shadow. */
+    --shadow-1: 0 1px 0 rgb(0 0 0 / 0.25);
+    --shadow-2: 0 4px 14px -4px rgb(0 0 0 / 0.55);
+    --shadow-3: 0 16px 40px -10px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.5);
+
+    /* Motion. Short, no bounce, and all of it off under prefers-reduced-motion. */
+    --duration-fast: 150ms;
+    --duration-base: 200ms;
+    --duration-slow: 250ms;
+    --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --ease-in-out: cubic-bezier(0.45, 0, 0.25, 1);
+    --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+
+    /* Layout */
+    --rail-width: 212px;
+    --page-gutter: 28px;
+    --panel-width: 440px;
+    --z-sticky: 10;
+    --z-rail: 20;
+    --z-panel: 30;
+    --z-overlay: 40;
+    --z-toast: 50;
+  }
+
+  @media (max-width: 760px) {
+    :root {
+      --page-gutter: 16px;
+      --text-3xl: 28px;
+      --text-4xl: 32px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-fast: 0ms;
+      --duration-base: 0ms;
+      --duration-slow: 0ms;
+    }
+  }
+}

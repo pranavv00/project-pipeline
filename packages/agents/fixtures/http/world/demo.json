@@ -1,0 +1,52 @@
+{
+  "subjects": [
+    "SDK previews",
+    "Browser tabs",
+    "Cloud builds",
+    "Linux kernels",
+    "Android backups",
+    "Chip factories",
+    "Rust releases",
+    "Database patches",
+    "App permissions",
+    "Search indexes",
+    "Python packaging",
+    "Mobile browsers",
+    "Edge servers",
+    "Code completion",
+    "Open hardware",
+    "Developer tools",
+    "Laptop cooling",
+    "Satellite links",
+    "Serverless jobs",
+    "Editor plugins",
+    "Offline maps",
+    "Video codecs",
+    "Fiber upgrades",
+    "Git hosting"
+  ],
+  "desks": [
+    "Delhi",
+    "Chennai",
+    "Pune",
+    "Mumbai",
+    "Kochi",
+    "Jaipur"
+  ],
+  "angles": [
+    "take the speed test",
+    "reach smaller teams",
+    "face a rollout delay",
+    "change the default",
+    "enter public trials",
+    "move offline"
+  ],
+  "counts": {
+    "youtube_channel": 22,
+    "youtube_chart": 38,
+    "rss": 36,
+    "reddit": 38,
+    "hackernews": 30,
+    "instagram": 16
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "colors": {
+    "background": "#E7E3D8",
+    "surface": "#F8F5EE",
+    "text": "#1A1A1A",
+    "muted": "#5C574D",
+    "accent": "#B4361E",
+    "accentAlt": "#1F4E79",
+    "positive": "#2F6B3A",
+    "negative": "#B4361E",
+    "captionText": "#F8F5EE",
+    "captionHighlight": "#FDE047",
+    "captionBackground": "#1A1A1A"
+  },
+  "fonts": {
+    "display": "Newsreader",
+    "body": "Inter",
+    "mono": "IBM Plex Mono",
+    "devanagari": "IBM Plex Sans Devanagari",
+    "serif": "Newsreader",
+    "devanagariDisplay": "Tiro Devanagari Hindi"
+  },
+  "radius": 4,
+  "motion": {
+    "easing": [0.25, 1, 0.5, 1],
+    "enterMs": 450,
+    "staggerMs": 80,
+    "exitMs": 260,
+    "transitionMs": 480
+  },
+  "captions": {
+    "position": "bottom",
+    "maxWordsPerLine": 4,
+    "uppercase": false,
+    "treatment": "pill",
+    "activeWord": "underline"
+  },
+  "look": {
+    "background": "paper",
+    "grain": 0.05,
+    "card": "paper",
+    "emphasis": "marker",
+    "uppercaseHeadlines": false,
+    "progress": false,
+    "anchor": "center"
+  }
+}

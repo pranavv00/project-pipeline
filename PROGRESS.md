@@ -4,7 +4,7 @@ Studio is an agent-run video studio. For each brand (one YouTube channel paired 
 
 The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.pdf` (the system design).
 
-**Status (2026-12-21, 05:40 IST):** every milestone's parts are merged and each "done when" command runs offline. Nothing has touched a live service. Two code reviews and a third verification pass found defects on the publish path that must be closed before publishing is switched to live; three workers are fixing them now. The dashboard redesign is being finished. `README.md` is the owner's manual.
+**Status (2026-12-21, 06:09 IST):** every milestone's parts are merged and each "done when" command runs offline. Nothing has touched a live service. The defects that two code reviews and a third verification pass found on the publish path are fixed and merged (PRs #50 to #52); what is left from those reviews is listed under "Review findings". The dashboard redesign and the four jobs the OpenCode session left unfinished are being completed. `README.md` is the owner's manual, and parts of it are now behind the code.
 
 ## Milestones
 
@@ -20,7 +20,8 @@ The "done when" results below were run by the worker that wrote the owner's manu
 - [ ] **End to end on a real topic.** `pnpm studio run-day` chains every stage, but a real research topic stops at `needs_human / stage_failed` in packaging, because the packager has no recorded answer for it and the reviewer can read only one recorded source. In progress (`z1-demo-end-to-end`).
 - [x] **Known problems 4, 6, 7, 8 and 9** from the manual: a second process on the embedded database is refused, dry runs stay out of the git tree, `pnpm studio brand` adds and edits brands, `.env.example` matches the code, alerts are delivered, and the worker starts each brand's day on a schedule (PRs #46 and #47). The data behind a Results screen is merged (PR #48).
 - [ ] **Known problem 3**, render failures under load. Waits for the video-styles work, which edits the same package.
-- [ ] **Defects found by review**, listed under "Review findings" below. In progress.
+- [x] **Defects found by review** on the send path, the review gate, agent prompts and notes (PRs #50 to #52). On the merged tree: 975 tests pass with 3 expected failures, the Temporal suite passes, and the 14-day simulation shows zero missed and zero doubled posts with and without faults.
+- [ ] **Review findings not yet fixed**: dashboard authentication, the vault built outside the publisher package, and the code-quality items. See "Review findings".
 
 ## How to run
 
@@ -52,20 +53,17 @@ What you should see:
 
 `scripts/status.sh` prints every worker, whether it is merged, how much it has changed and where its folder is. Each worker has its own git worktree in `../piepline-wt/<name>` on branch `wt/<name>`, a brief in `docs/briefs/<name>.md`, and, once finished, a report in `docs/reports/<name>.md`. Workers never commit; their work sits uncommitted until the lead has checked it. A worktree is removed once its work is merged.
 
-As of 05:40 IST on 2026-12-21:
+As of 06:09 IST on 2026-12-21:
 
 | Worker | Model | Builds | State |
 | --- | --- | --- | --- |
-| `u1-console-design` | Opus 5.5 | The dashboard redesign: all six screens, measured for speed and weight (`docs/briefs/u2-console-finish.md`) | Running. The first author stopped at 05:07 without finishing; a second agent took it over. Its build is served at http://localhost:3210 |
-| `f3-publish-timing` | Astra 6.3 | The send path: a last check before anything goes public, late posts, health check, re-sends, long uploads, the cover's digest | Running |
-| `f4-gate-binding` | Astra 6.3 | The review gate: dry-run reviews and live posts, append-only reviews, approval by stored verdict, title and cover tests limited to what was reviewed | Running |
-| `f5-agents-notes` | Astra 6.3 | Untrusted text in prompts, redaction of notes, packager checks on tags | Running |
-| `z1-demo-end-to-end` | Opus 5.5, OpenCode session | The four demo topics from research to a measured dry-run post | Uncommitted, last edited 05:20, nothing running in it |
-| `d1-demo-world` | Opus 5.5, OpenCode session | Six simulated brands with months of history | Uncommitted, last edited 05:29, nothing running in it |
-| `s1-video-styles` | Opus 5.5, OpenCode session | Five video styles in English and Hindi | Uncommitted, last edited 05:06, nothing running in it |
-| `g3-collectors` | Opus 5.5, OpenCode session | Live verification of the open-source collectors and the watching step | Uncommitted, nothing running in it |
+| `u1-console-design` | Opus 5.5 | The dashboard redesign: all six screens, simpler and bolder on the operator's direction, measured for speed and weight (`docs/briefs/u2-console-finish.md`) | Running. Its latest good build is served at http://127.0.0.1:3210 |
+| `z1-demo-end-to-end` | Astra 6.3 | The demo topics from research to a measured dry-run post | Running, continuing the OpenCode session's unfinished work |
+| `d1-demo-world` | Astra 6.3 | Six simulated brands with months of history | Running, continuing the OpenCode session's unfinished work |
+| `s1-video-styles` | Astra 6.3 | Five video styles in English and Hindi, and the fix for renders failing under load (known problem 3) | Running, continuing the OpenCode session's unfinished work |
+| `g3-collectors` | Astra 6.3 | The open-source research collectors and the watching step | Finished and committed on its branch. Not merged: an independent security review of the diff is running first |
 
-The four OpenCode worktrees have not been checked or merged by anyone. Before one is landed: confirm with the operator that the OpenCode session is finished with it, then follow the steps below.
+The OpenCode session stopped before finishing its four jobs. Each was saved as a checkpoint commit on its own branch, today's `main` was merged in, and a worker was started with a note saying what was found (`.studio/runs/notes/<name>.md`).
 
 To run a worker: `scripts/worker.sh <name>` (Astra 6.3 medium through Codex) or `scripts/worker.sh <name> helium` (Gemini Helium high through agy). It creates the worktree, continues unfinished work if it finds any, and saves the report to `.studio/runs/<name>.report.md`.
 
@@ -83,29 +81,29 @@ Three independent passes read or tested everything on `main` on 2026-12-21: a th
 
 | Finding | Source | Where it is fixed |
 | --- | --- | --- |
-| A YouTube post sent after its slot is lost for good | Bug review 1 | `f3-publish-timing` |
-| The kill switch, a rejection or a pause cannot stop a YouTube post uploaded in the 30 minutes before its slot | Bug review 2 | `f3-publish-timing` |
-| A review made in dry run clears a live post after the mode is switched | Bug review 3 | `f4-gate-binding` |
+| A YouTube post sent after its slot is lost for good | Bug review 1 | Fixed, PR #52. The reviewer was wrong that YouTube rejects a past time; the stuck states were real |
+| The kill switch, a rejection or a pause cannot stop a YouTube post uploaded in the 30 minutes before its slot | Bug review 2 | Fixed, PR #52 |
+| A review made in dry run clears a live post after the mode is switched | Bug review 3 | Fixed, PR #51 |
 | The dashboard has no authentication beyond listening on 127.0.0.1 | Bug review 4 | Not started. Waits for the redesign, which owns the same files |
-| One transient error in the health check disconnects a live account | Bug review 5 | `f3-publish-timing` |
-| A quota or authorization error after a send began can send twice | Bug review 6 | `f3-publish-timing` |
-| The vault is built outside the publisher package in two places | Bug review 7, quality 2 | Not started. Waits for `f3` and `f4` |
-| Web-derived text reaches the editor's prompt outside the data block | Bug review 8 | `f5-agents-notes`; the watching agent's prompt waits for `g3-collectors` |
-| `reviews` can be rewritten by a plain `UPDATE` | Bug review 9 | `f4-gate-binding` |
-| A long YouTube upload can never finish | Bug review 10 | `f3-publish-timing` |
-| A cover swapped in storage after review is uploaded unchecked | Verification 1 | `f3-publish-timing` |
-| The operator can approve over a stored `needs_human` verdict | Verification 2 | `f4-gate-binding` |
-| Token-shaped text in a topic is written unredacted to the notes | Verification 3 | `f5-agents-notes` |
-| Another brand's media digest can be attached to a publication by SQL | Verification 4 | `f4-gate-binding` |
-| The packager does not validate tags and hashtags | Verification 5 | `f5-agents-notes` |
-| A title or cover test can show text the reviewer never saw | Lead, reading PR #48 | `f4-gate-binding` |
-| Tests that stay green when the code they cover is broken | Verification, section 2 | Each fix worker, for its own files |
-| When a held publication may resume is decided in five places that have drifted | Quality 1 | Not started. Waits for `f3` |
+| One transient error in the health check disconnects a live account | Bug review 5 | Fixed, PR #52 |
+| A quota or authorization error after a send began can send twice | Bug review 6 | Fixed, PR #52 |
+| The vault is built outside the publisher package in two places | Bug review 7, quality 2 | Not started |
+| Web-derived text reaches the editor's prompt outside the data block | Bug review 8 | Fixed, PR #50; the watching agent's prompt is fixed on the `g3-collectors` branch |
+| `reviews` can be rewritten by a plain `UPDATE` | Bug review 9 | Fixed, PR #51 |
+| A long YouTube upload can never finish | Bug review 10 | Fixed, PR #52 |
+| A cover swapped in storage after review is uploaded unchecked | Verification 1 | Fixed, PR #52 |
+| The operator can approve over a stored `needs_human` verdict | Verification 2 | Fixed, PR #51 |
+| Token-shaped text in a topic is written unredacted to the notes | Verification 3 | Fixed, PR #50 |
+| Another brand's media digest can be attached to a publication by SQL | Verification 4 | Fixed, PR #51 |
+| The packager does not validate tags and hashtags | Verification 5 | Fixed, PR #50 |
+| A title or cover test can show text the reviewer never saw | Lead, reading PR #48 | Fixed, PR #51. Title tests are refused for now, because the reviewer is shown only the winning title |
+| Tests that stay green when the code they cover is broken | Verification, section 2 | Tightened in PRs #50 to #52 for the publisher, the gate and the agents |
+| When a held publication may resume is decided in five places that have drifted | Quality 1 | Not started |
 | 33 imports reach into another package's `src/` | Quality 3 | Not started |
 | The cross-brand topic lock key is computed by two copies of one function | Quality 4 | Not started |
 | OAuth client settings are parsed in two places | Quality 5 | Not started |
 
-Five of these are pinned in the suite as expected failures (`it.fails`) until their fix lands.
+The five that were pinned in the suite as expected failures now pass and are un-pinned. Three older known gaps remain pinned.
 
 ## The plan
 
@@ -246,6 +244,8 @@ Each of these has an offline implementation so the pipeline runs with no paid ke
 | 2026-12-21 | A YouTube post is uploaded private and made public in a second step at its slot, after a last check | Bug review 2. Scheduling the publish time on YouTube let a post go out after the kill switch was turned on. Fail closed matters more than exact-time publishing when the worker is down. It needs the wider YouTube grant, so a connected account must reconnect |
 | 2026-12-21 | A title or cover test may use only titles and covers in the reviewed package | Otherwise text the independent reviewer never saw could be shown in public |
 | 2026-12-21 | A worktree is removed as soon as its work is merged | Asked for by the operator. 26 finished worktrees held 37 GB |
+| 2026-12-21 | Title tests are refused until the reviewer is shown every title a test could use | The reviewer sees only the winning title and the three covers, so only cover tests are allowed |
+| 2026-12-21 | A tag or hashtag equal to the channel's own name is a label, not a claim | "Tech in 24" holds a number that is in no video. The packager is given the brand's name and lets that one label through, in every mode |
 
 ## Needs Pranav
 
@@ -259,7 +259,7 @@ Nothing blocks the build. These are needed before real publishing, or are decisi
 - [ ] Voice provider and key, if not the offline voice
 - [ ] `VAULT_KEY` (`openssl rand -base64 32`) before connecting any account
 - [ ] Decide: should an unsure reviewer be approvable by you? Now: no. The code refuses it, and you release the video back through review instead. Say if you want to be able to sign off an unsure review yourself.
-- [ ] Say whether the OpenCode session is finished with `z1-demo-end-to-end`, `d1-demo-world`, `s1-video-styles` and `g3-collectors`, so they can be checked and merged from here.
-- [ ] Look at the redesigned dashboard at http://localhost:3210 and say what is wrong with it. The one on port 3000 is the old one.
+- [ ] Look at the redesigned dashboard at http://127.0.0.1:3210 and say what is wrong with it. The one on port 3000 is the old one.
+- [ ] Look at one contact sheet per video style once `s1-video-styles` lands, and say which styles to keep.
 - [ ] Decide: keep the `Co-Authored-By` trailer on commits? It is on every commit so far.
 

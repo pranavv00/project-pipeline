@@ -1,0 +1,52 @@
+{
+  "subjects": [
+    "Moon shadows",
+    "Solar flares",
+    "Launch windows",
+    "Polar orbits",
+    "Radio telescopes",
+    "Cloud bands",
+    "Rocket stages",
+    "Lunar rocks",
+    "Ocean currents",
+    "Star clusters",
+    "Spectral lines",
+    "Night skies",
+    "Meteor trails",
+    "Satellite clocks",
+    "Gravity maps",
+    "Comet tails",
+    "Solar arrays",
+    "Dust rings",
+    "Planet transits",
+    "Orbit shifts",
+    "Tracking dishes",
+    "Telescope mirrors",
+    "Space debris",
+    "Weather probes"
+  ],
+  "desks": [
+    "Hanle",
+    "Ladakh",
+    "Sriharikota",
+    "Ahmedabad",
+    "Thumba",
+    "Ooty"
+  ],
+  "angles": [
+    "through a telescope",
+    "in the monsoon",
+    "before sunrise",
+    "seen from India",
+    "on a clear night",
+    "in time lapse"
+  ],
+  "counts": {
+    "youtube_channel": 27,
+    "youtube_chart": 38,
+    "rss": 46,
+    "reddit": 43,
+    "hackernews": 25,
+    "instagram": 21
+  }
+}

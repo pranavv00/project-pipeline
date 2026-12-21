@@ -1,11 +1,11 @@
 import { Platform } from "@studio/core";
 import type { Brand, Lesson, LessonClaim } from "@studio/db";
 import { z } from "zod";
-import { renderNotes, type BrainNote } from "../brain/brain";
+import type { BrainNote } from "../brain/brain";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { dataBlock, systemPrompt } from "../runner/prompt";
 import { AgentUnavailableError, type AgentRunner } from "../runner/types";
-import { describeBrand } from "./shared";
+import { describeBrand, roleNotes } from "./shared";
 
 // https://code.claude.com/docs/en/agent-sdk/structured-outputs
 // https://zod.dev/api
@@ -59,7 +59,7 @@ export async function analyzePerformance(
       scope: { brandId: brand.id },
       system: systemPrompt(
         describeBrand(brand),
-        renderNotes(notes),
+        roleNotes(notes),
         "Select up to three useful new lessons for tomorrow's editor. Each numbered trend compares median seven-day counts for the first five and last five videos. Give the trend's number and copy its platform, metric and direction exactly. Skip redundant observations. Never infer causality.",
       ),
       prompt: dataBlock("measured trends", JSON.stringify(evidence)),

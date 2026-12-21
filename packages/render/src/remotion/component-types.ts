@@ -8,14 +8,20 @@ export interface SceneContext {
   tokens: DesignTokens;
   stage: Stage;
   fps: number;
+  /** The scene's own length, not counting any overlap with the next scene's transition. */
   durationInFrames: number;
   /** For the few labels a component writes itself, such as "Source". */
   language: Language;
   /**
-   * The lines spoken over this scene, timed from the scene's start. Only
-   * kinetic_captions draws them: it is the one component whose text is the narration.
+   * The lines spoken over this scene, timed from the scene's start. Components
+   * use them to time a reveal or a number to the voice; only kinetic_captions
+   * draws them.
    */
   lines: VoicedLine[];
+  /** The first scene of the video: its first frame must already show the hook. */
+  opening: boolean;
+  /** The next scene arrives on a hard cut (or this is the last scene), so this one exits itself. */
+  endsOnCut: boolean;
 }
 
 /** Every text box a component draws, placed and fitted. Tests check these against the safe area. */

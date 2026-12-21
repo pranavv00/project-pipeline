@@ -6,13 +6,14 @@ import {
   VideoState,
   transition,
   type BrandId,
+  type PublishMode,
   type CandidateId,
   type StyleId,
   type VideoEvent,
   type VideoPosition,
 } from "@studio/core";
 import { toVector, type Db, type Queryable } from "./client";
-import { hasReviewOfCurrentPackage, latestPackageId } from "./reviews";
+import { hasReviewOfCurrentPackage, latestPackageId, publishingMode } from "./reviews";
 
 /**
  * The only code that writes a video's state.
@@ -41,6 +42,8 @@ export class VideoNotFoundError extends Error {
 }
 
 export interface ApplyOptions {
+  /** Explicit live requests require live evidence, even outside a live worker. */
+  mode?: PublishMode;
   /** Who caused the change: a stage name, "operator" or "system". */
   actor: string;
   /** Why, in words the operator can read. Shown while the video is held or after it ends. */
@@ -102,6 +105,7 @@ async function storedEvidenceProblem(
   tx: Queryable,
   videoId: VideoId,
   event: VideoEvent,
+  mode: PublishMode,
   clearedPackageId: string | null,
 ): Promise<string | undefined> {
   if (
@@ -111,7 +115,19 @@ async function storedEvidenceProblem(
   ) {
     if (!clearedPackageId || clearedPackageId !== (await latestPackageId(tx, videoId)))
       return "the package was replaced after it was cleared, so it needs a new review";
-    if (!(await hasReviewOfCurrentPackage(tx, videoId, { passing: true })))
+    const live =
+      mode === "live" ||
+      (
+        await tx.query("SELECT 1 FROM publications WHERE video_id=$1 AND mode='live' LIMIT 1", [
+          videoId,
+        ])
+      ).rowCount > 0;
+    if (
+      !(await hasReviewOfCurrentPackage(tx, videoId, {
+        passing: true,
+        mode: live ? "live" : "dry_run",
+      }))
+    )
       return "the latest review must pass for the current package and renders";
   }
   switch (event.type) {
@@ -119,16 +135,15 @@ async function storedEvidenceProblem(
       return (await hasReviewOfCurrentPackage(tx, videoId))
         ? undefined
         : "no review is stored for the video's current package";
-    case "review_passed":
-      return (await hasReviewOfCurrentPackage(tx, videoId, { passing: true }))
-        ? undefined
-        : "no passing review is stored for the video's current package";
     case "human_released":
       if (event.to !== "reviewed") return undefined;
-      // The operator may overrule a review, but only one that exists to be read.
-      return (await hasReviewOfCurrentPackage(tx, videoId))
+      return (await hasReviewOfCurrentPackage(tx, videoId, { passing: true, mode }))
         ? undefined
-        : "no review is stored for the video's current package";
+        : "no review qualifies for approval. A passing independent review of the current package is required";
+    case "review_passed":
+      return (await hasReviewOfCurrentPackage(tx, videoId, { passing: true, mode }))
+        ? undefined
+        : "no passing review is stored for the video's current package";
     default:
       return undefined;
   }
@@ -206,12 +221,30 @@ export async function applyVideoEvent(
     const result = transition(current, event);
     if (!result.ok) throw new IllegalTransitionError(videoId, result.error);
 
-    const problem = await storedEvidenceProblem(tx, videoId, event, rows[0].cleared_package_id);
+    const mode = publishingMode() === "live" ? "live" : (options.mode ?? "dry_run");
+    const problem = await storedEvidenceProblem(
+      tx,
+      videoId,
+      event,
+      mode,
+      rows[0].cleared_package_id,
+    );
     if (problem) {
       throw new IllegalTransitionError(videoId, `cannot apply ${event.type}: ${problem}`);
     }
 
     const next = result.next;
+    let detailText = options.detail;
+    if (
+      current.state === "reviewed" &&
+      event.type === "escalated" &&
+      options.actor === "publisher" &&
+      mode === "live" &&
+      !(await hasReviewOfCurrentPackage(tx, videoId, { passing: true, mode }))
+    ) {
+      detailText =
+        "Live publishing requires a passing live review. Release to packaged and run review again.";
+    }
     const cleared = await clearedPackageAfter(
       tx,
       videoId,
@@ -221,7 +254,7 @@ export async function applyVideoEvent(
     );
     const held = next.state === "needs_human" ? next : undefined;
     // The detail is kept on the row only while it explains where the video sits.
-    const detail = held || next.state === "failed" ? (redact(options.detail) ?? null) : null;
+    const detail = held || next.state === "failed" ? (redact(detailText) ?? null) : null;
 
     await allowStateWrite(tx);
     await tx.query(
@@ -251,7 +284,7 @@ export async function applyVideoEvent(
         current.state,
         next.state,
         options.actor,
-        redact(options.detail) ?? null,
+        redact(detailText) ?? null,
         options.idempotencyKey ?? null,
         options.at ?? null,
       ],

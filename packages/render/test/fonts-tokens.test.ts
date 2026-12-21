@@ -5,11 +5,49 @@ import { describe, expect, it } from "vitest";
 import { DesignTokens } from "@studio/core";
 import { FONT_MANIFEST as MANIFEST } from "../src/fonts/manifest";
 import { FAMILIES } from "../src/fonts/families";
-import { isBundledFamily } from "../src/layout/text";
+import { coversDevanagari, isBundledFamily } from "../src/layout/text";
 import { contrast } from "../src/remotion/ui";
-import { loadTokens, TOKEN_NAMES } from "../src/tokens";
+import { LOOK_NAMES, loadTokens, lookTokens, TOKEN_NAMES } from "../src/tokens";
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
+
+/** Brand token files and style looks, each worn by the demo brand. */
+const ALL_TOKENS: Array<[string, DesignTokens]> = [
+  ...TOKEN_NAMES.map((n): [string, DesignTokens] => [n, loadTokens(n)]),
+  ...LOOK_NAMES.map((n): [string, DesignTokens] => [
+    `look ${n}`,
+    lookTokens(n, loadTokens("demo")),
+  ]),
+];
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+/**
+ * What Hindi text uses: candrabindu, anusvara and visarga; the vowels; the
+ * consonants; the nukta; the vowel signs; the virama; the dandas; and the
+ * Devanagari digits. Rarer signs for Sanskrit, Marathi and Sindhi are left out:
+ * no Hindi script line needs them, and several good faces omit them.
+ */
+const HINDI = [
+  ...range(0x901, 0x903),
+  ...range(0x905, 0x90c),
+  0x90f,
+  0x910,
+  0x913,
+  0x914,
+  // The consonants, less ऩ, ऱ and ऴ (Tamil and Marathi letters Hindi does not write).
+  ...range(0x915, 0x939).filter((cp) => cp !== 0x929 && cp !== 0x931 && cp !== 0x934),
+  0x93c,
+  ...range(0x93e, 0x944),
+  0x947,
+  0x948,
+  0x94b,
+  0x94c,
+  0x94d,
+  0x964,
+  0x965,
+  ...range(0x966, 0x96f),
+];
 
 /** Every code point a family's bundled files map, read from the files' own character maps. */
 function characterSet(family: string): Set<number> {
@@ -33,17 +71,27 @@ describe("bundled fonts", () => {
     }
   });
 
-  for (const name of TOKEN_NAMES) {
-    const tokens = loadTokens(name);
-    it(`${name}: the Devanagari face covers the whole Devanagari block, U+0900 to U+097F`, () => {
-      const set = characterSet(tokens.fonts.devanagari);
-      const missing: string[] = [];
-      for (let cp = 0x900; cp <= 0x97f; cp++) if (!set.has(cp)) missing.push(cp.toString(16));
-      expect(missing).toEqual([]);
+  for (const [name, tokens] of ALL_TOKENS) {
+    it(`${name}: every face that sets Hindi has every letter, sign and digit Hindi uses`, () => {
+      const faces = new Set([
+        tokens.fonts.devanagari,
+        tokens.fonts.devanagariDisplay ?? tokens.fonts.devanagari,
+      ]);
+      for (const family of [
+        tokens.fonts.display,
+        tokens.fonts.body,
+        tokens.fonts.serif ?? tokens.fonts.display,
+      ])
+        if (coversDevanagari(family)) faces.add(family);
+      for (const family of faces) {
+        const set = characterSet(family);
+        const missing = HINDI.filter((cp) => !set.has(cp)).map((cp) => cp.toString(16));
+        expect(missing, family).toEqual([]);
+      }
     });
 
-    it(`${name}: the display and body faces cover Latin, digits and the rupee sign`, () => {
-      for (const family of [tokens.fonts.display, tokens.fonts.body]) {
+    it(`${name}: the display, body and mono faces cover Latin, digits and the rupee sign`, () => {
+      for (const family of [tokens.fonts.display, tokens.fonts.body, tokens.fonts.mono]) {
         const set = characterSet(family);
         const wanted = [
           ..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789₹%.,",
@@ -59,15 +107,16 @@ describe("bundled fonts", () => {
 
 describe("design tokens", () => {
   it("parse with DesignTokens and name only bundled fonts", () => {
-    for (const name of TOKEN_NAMES) {
-      const tokens = DesignTokens.parse(loadTokens(name));
+    for (const [name, raw] of ALL_TOKENS) {
+      const tokens = DesignTokens.parse(raw);
       for (const family of Object.values(tokens.fonts))
         expect(isBundledFamily(family), `${name} ${family}`).toBe(true);
     }
   });
 
-  it("refuses a name with no token file", () => {
+  it("refuses a name with no token file or look", () => {
     expect(() => loadTokens("nope")).toThrow(/no design tokens named "nope"/);
+    expect(() => lookTokens("nope", loadTokens("demo"))).toThrow(/no style look named "nope"/);
   });
 
   it("gives the two brands different palettes and type", () => {
@@ -79,8 +128,8 @@ describe("design tokens", () => {
   });
 
   it("keeps text readable on a phone: body text 7:1, accent and captions 4.5:1 on their backgrounds", () => {
-    for (const name of TOKEN_NAMES) {
-      const c = loadTokens(name).colors;
+    for (const [name, tokens] of ALL_TOKENS) {
+      const c = tokens.colors;
       expect(contrast(c.text, c.background), `${name} text`).toBeGreaterThanOrEqual(7);
       expect(contrast(c.text, c.surface), `${name} text on surface`).toBeGreaterThanOrEqual(7);
       expect(contrast(c.muted, c.background), `${name} muted`).toBeGreaterThanOrEqual(4.5);

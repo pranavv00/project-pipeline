@@ -1,0 +1,21 @@
+{
+  "slug": "raasta",
+  "name": "Raasta Radio",
+  "language": "hi",
+  "mode": "approve_flagged",
+  "niche": "Urban transit and last mile connections",
+  "audience": "Hindi-speaking students and shift workers changing buses and trains",
+  "tone": "Give directions in plain Hindi. Read station names slowly, like a platform announcer.",
+  "style": "Route map",
+  "component": "map_callout",
+  "background": "#28143E",
+  "accent": "#F79BFF",
+  "accentAlt": "#FFC784",
+  "display": "Anek Devanagari",
+  "slots": [
+    "07:15",
+    "18:15",
+    "12:15",
+    "20:15"
+  ]
+}

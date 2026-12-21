@@ -13,6 +13,7 @@ import {
   publication,
   getAccount,
   publishingPaused,
+  publishingMode,
   getVideoPosition,
   hasReviewOfCurrentPackage,
   listReviews,
@@ -32,9 +33,7 @@ export async function operatorActions(db: Queryable, id: VideoId) {
     pos.reviewOnFile &&
     pos.holdReason !== "reviewer_unavailable" &&
     pos.holdReason !== "reviewer_unsure" &&
-    (await hasReviewOfCurrentPackage(db, id, {
-      passing: pos.heldFrom === "scheduled",
-    }));
+    (await hasReviewOfCurrentPackage(db, id, { passing: true }));
   const approve: ActiveState | null =
     pos.heldFrom === "candidate"
       ? "approved"
@@ -84,6 +83,8 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
         packageArtifactId: evidence.packageArtifactId,
         scores: evidence.scores,
         reviewer: "operator",
+        reviewerKind: "operator",
+        mode: publishingMode(),
         summary: "Operator approved review " + evidence.attempt,
         verdict: "pass",
         at,
@@ -99,10 +100,17 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
         [id, at],
       );
     }
+    // A failed lookup permits another read only. A negative result needs its own release.
+    if (to === "scheduled")
+      await tx.query(
+        `UPDATE publications SET status_reason='unknown', updated_at=$2
+         WHERE video_id=$1 AND status='held' AND status_reason='lookup_failed'`,
+        [id, at],
+      );
     // Rework may free unsent reservations. Never recycle an ambiguous or accepted key.
     await tx.query(
       `UPDATE publications SET status=$2, status_reason=NULL,container_id=NULL,check_at=NULL,updated_at=$3
-      WHERE video_id=$1 AND status='held' AND platform_post_id IS NULL AND status_reason <> 'unknown'`,
+      WHERE video_id=$1 AND status='held' AND platform_post_id IS NULL AND status_reason NOT IN ('unknown','lookup_failed')`,
       [id, to === "scheduled" ? "scheduled" : "cancelled", at],
     );
     return applyVideoEvent(tx, id, { type: "human_released", to }, options);
@@ -114,9 +122,19 @@ export async function canReleasePublication(db: Queryable, p: Publication, mode:
   if (
     p.mode !== mode ||
     p.status !== "held" ||
-    !["account", "auth", "preflight", "brand", "processing", "unconfirmed", "quota"].includes(
-      p.status_reason ?? "",
-    ) ||
+    ![
+      "account",
+      "auth",
+      "preflight",
+      "brand",
+      "processing",
+      "unconfirmed",
+      "quota",
+      "refused",
+      "absent",
+      "lookup_failed",
+      "unpublished",
+    ].includes(p.status_reason ?? "") ||
     Boolean(p.platform_post_id) !== (p.status_reason === "unconfirmed")
   )
     return false;
@@ -147,17 +165,19 @@ export function releasePublication(
         "Publication is not eligible for release. Check the account, switch and current review.",
       );
     const accepted = !!p.platform_post_id;
+    const lookupOnly = p.status_reason === "lookup_failed";
     const result = await tx.query(
-      `UPDATE publications SET status=$2,status_reason=NULL,
+      `UPDATE publications SET status=$2,status_reason=$7,
        updated_at=$3, check_at=$4,container_id=NULL
        WHERE id=$1 AND status='held' AND status_reason=$5 AND attempts=$6`,
       [
         p.id,
-        accepted ? "published" : "scheduled",
+        lookupOnly ? "held" : accepted ? "published" : "scheduled",
         at,
         accepted ? at : null,
         p.status_reason,
         p.attempts,
+        lookupOnly ? "unknown" : null,
       ],
     );
     if (!result.rowCount) throw new Error("Publication changed during release");

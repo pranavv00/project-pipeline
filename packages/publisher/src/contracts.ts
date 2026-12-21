@@ -14,6 +14,7 @@ import {
   getVideoPosition,
   hasReviewOfCurrentPackage,
   listReviews,
+  publishingMode,
   type Db,
   type Account,
   type Publication,
@@ -53,18 +54,24 @@ export function prepareDelivery(id: VideoId, input: DeliveryPackage) {
 }
 
 /** A review covers the exact package and every referenced render version. */
-export async function approved(db: Queryable, id: VideoId) {
+export async function approved(db: Queryable, id: VideoId, mode: PublishMode = publishingMode()) {
   if (!(await getVideoPosition(db, id)).reviewOnFile) return;
   const pkg = await getLatestArtifact(db, id, "package");
   const data = DeliveryPackage.safeParse(pkg?.content);
   if (!pkg || !data.success || !(await hasReviewOfCurrentPackage(db, id))) return;
-  const review = (await listReviews(db, id)).filter((r) => r.packageArtifactId === pkg.id).at(-1);
-  if (
-    !review ||
-    review.verdict !== "pass" ||
-    (review.minScore < PASS_SCORE && review.reviewer !== "operator")
-  )
-    return;
+  const reviews = await listReviews(db, id);
+  const latest = reviews.at(-1);
+  const independent = reviews.findLast((r) => r.reviewerKind !== "operator");
+  if (!latest || !independent || (mode === "live" && independent.reviewerKind !== "live")) return;
+  for (const review of new Set([latest, independent])) {
+    if (
+      review.packageArtifactId !== pkg.id ||
+      review.verdict !== "pass" ||
+      review.minScore < PASS_SCORE ||
+      (mode === "live" && review.mode !== "live")
+    )
+      return;
+  }
   const media = {} as Record<Account["platform"], RenderedVideo>;
   for (const platform of ["youtube", "instagram"] as const) {
     const ref = data.data.renders[platform];
@@ -99,6 +106,7 @@ export interface Job {
   data: DeliveryPackage;
   media: RenderedVideo;
   file: string;
+  cover: Buffer;
   guard: () => Promise<void>;
 }
 export interface Health {
@@ -123,6 +131,7 @@ export interface YouTube extends Channel {
     guard: () => Promise<void>,
   ): Promise<void>;
   upload(job: Job): Promise<string>;
+  makePublic(job: Job, id: string): Promise<void>;
   thumbnail(job: Job, id: string): Promise<void>;
 }
 export interface Instagram extends Channel {
@@ -139,6 +148,7 @@ export type Failure =
   | "auth"
   | "quota"
   | "unknown"
+  | "refused"
   | "processing"
   | "paused"
   | "preflight"
@@ -148,7 +158,10 @@ export type Failure =
   | "brand"
   | "state";
 export class Fault extends Error {
-  constructor(readonly kind: Failure) {
+  constructor(
+    readonly kind: Failure,
+    readonly detail?: string,
+  ) {
     super(kind);
   }
 }

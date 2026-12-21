@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { openAsBlob } from "node:fs";
 import { DAY, SourceItem } from "@studio/core";
@@ -26,7 +27,13 @@ const videos = z.object({
   items: z.array(
     z.object({
       id: remoteId,
-      status: z.object({ privacyStatus: z.string(), uploadStatus: z.string() }),
+      status: z.object({
+        privacyStatus: z.string(),
+        uploadStatus: z.string(),
+        license: z.string().optional(),
+        embeddable: z.boolean().optional(),
+        publicStatsViewable: z.boolean().optional(),
+      }),
       snippet: z.object({
         publishedAt: z.string(),
         channelId: remoteId,
@@ -83,7 +90,7 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
       }),
     );
     const own = result.items.find((item) => item.id === a.external_id);
-    if (!own) throw new Fault("auth");
+    if (!own) throw new Fault("auth", "Channel access lost");
     return own.contentDetails.relatedPlaylists.uploads;
   }
   // https://developers.google.com/youtube/v3/docs/videos/list
@@ -98,8 +105,7 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
     );
   }
   // https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set
-  async function setCover(a: Account, id: string, key: string, guard: () => Promise<void>) {
-    const bytes = await c.store.get(key);
+  async function setCover(a: Account, id: string, bytes: Buffer, guard: () => Promise<void>) {
     const type = bytes[0] === 137 ? "image/png" : "image/jpeg";
     await guard();
     await yt(
@@ -112,7 +118,6 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
   const youtube: YouTube = {
     async upload(j) {
       // https://developers.google.com/youtube/v3/docs/videos/insert
-      // https://developers.google.com/youtube/v3/docs/videos#status.publishAt
       // https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
       const body = await openAsBlob(j.file, { type: "video/mp4" });
       const response = await yt(
@@ -128,52 +133,78 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
           },
           body: JSON.stringify({
             snippet: { title: j.data.title, description: j.data.description, tags: j.data.tags },
-            status: { privacyStatus: "private", publishAt: j.publication.slot_at.toISOString() },
+            status: { privacyStatus: "private" },
           }),
         },
       );
       const location = response.headers.get("location");
       // Never forward OAuth headers to a server selected by an arbitrary redirect.
       if (!location || !location.startsWith(upload + "videos?")) throw new Fault("unknown");
-      await j.guard();
-      try {
-        return (await read(await authorized(j.account, location, { method: "PUT", body }), idBody))
-          .id;
-      } catch (error) {
-        if (!(error instanceof Fault) || error.kind !== "unknown") throw error;
-      }
-
-      // https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
-      // A failed read after an ambiguous write cannot turn it into a retryable quota failure.
-      let offset: number;
-      try {
-        const existing = await youtube.find(j.account, j.publication.idempotency_key);
-        if (existing) return existing;
-        const status = await authorized(j.account, location, {
-          method: "PUT",
-          headers: { "Content-Range": "bytes */" + body.size, "Content-Length": "0" },
-        });
+      // Continue only this session. Acknowledged progress can take many requests,
+      // but a stalled server cannot keep a worker or its lease forever.
+      let offset = 0;
+      let stalls = 0;
+      while (offset < body.size) {
+        await j.guard();
+        let status: Response;
+        try {
+          status = await authorized(j.account, location, {
+            method: "PUT",
+            headers: offset
+              ? { "Content-Range": "bytes " + offset + "-" + (body.size - 1) + "/" + body.size }
+              : {},
+            body: body.slice(offset, body.size, "video/mp4"),
+          });
+        } catch (error) {
+          if (!(error instanceof Fault) || error.kind !== "unknown") throw error;
+          const existing = await youtube.find(j.account, j.publication.idempotency_key);
+          if (existing) return existing;
+          status = await authorized(j.account, location, {
+            method: "PUT",
+            headers: { "Content-Range": "bytes */" + body.size, "Content-Length": "0" },
+          });
+        }
         if (status.status !== 308) return (await read(status, idBody)).id;
         const range = status.headers.get("range");
         const match = range?.match(/^bytes=0-(\d+)$/);
-        if (range && !match) throw new Fault("unknown");
-        offset = match ? Number(match[1]) + 1 : 0;
-        if (offset >= body.size) throw new Fault("unknown");
-      } catch {
-        throw new Fault("unknown");
+        if (range !== null && !match) throw new Fault("unknown");
+        const next = match ? Number(match[1]) + 1 : 0;
+        if (next < offset || next >= body.size) throw new Fault("unknown");
+        stalls = next === offset ? stalls + 1 : 0;
+        if (stalls > 2) throw new Fault("unknown");
+        offset = next;
+        const retry = status.headers.get("retry-after");
+        if (retry) {
+          const ms = /^\d+$/.test(retry)
+            ? Number(retry) * 1000
+            : Date.parse(retry) - +c.clock.now();
+          if (!Number.isFinite(ms) || ms > 600_000) throw new Fault("unknown");
+          if (ms > 0) await delay(ms);
+        }
       }
-      // At most one continuation on the same session, never another videos.insert.
+      throw new Fault("unknown");
+    },
+    // https://developers.google.com/youtube/data/reference/rest/v3/videos/update
+    // Omitted embedding and statistics flags reset to false on a status PUT.
+    async makePublic(j, id) {
+      const current = await video(j.account, id);
+      if (!current) throw new Fault("unknown");
+      if (current.status.privacyStatus === "public") return;
+      const { license, embeddable, publicStatsViewable } = current.status;
       await j.guard();
-      const rest = await authorized(j.account, location, {
+      const response = await yt(j.account, "videos.update", api + "videos?part=status", {
         method: "PUT",
-        headers: { "Content-Range": "bytes " + offset + "-" + (body.size - 1) + "/" + body.size },
-        body: body.slice(offset, body.size, "video/mp4"),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          status: { privacyStatus: "public", license, embeddable, publicStatsViewable },
+        }),
       });
-      return (await read(rest, idBody)).id;
+      if ((await read(response, idBody)).id !== id) throw new Fault("unknown");
     },
     async thumbnail(j, id) {
       // https://developers.google.com/youtube/v3/docs/thumbnails/set
-      return setCover(j.account, id, j.data.thumbnailKey, j.guard);
+      return setCover(j.account, id, j.cover, j.guard);
     },
     // https://developers.google.com/youtube/data/reference/rest/v3/videos/update
     // Read-modify-write only snippet. Omitted fields can be cleared by PUT.
@@ -182,7 +213,7 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
       const v = await video(a, id);
       if (v?.status.privacyStatus !== "public" || v.status.uploadStatus !== "processed")
         throw new Fault("state");
-      if (kind === "cover") return setCover(a, id, value, guard);
+      if (kind === "cover") return setCover(a, id, await c.store.get(value), guard);
       const { categoryId, description, tags, defaultLanguage, defaultAudioLanguage } = v.snippet;
       if (!categoryId) throw new Fault("unknown");
       await guard();
@@ -206,26 +237,36 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
     async find(a, key) {
       // https://developers.google.com/youtube/v3/docs/playlistItems/list
       const playlist = await channel(a);
-      const response = await yt(
-        a,
-        "playlistItems.list",
-        api + "playlistItems?part=snippet&maxResults=50&playlistId=" + playlist,
-      );
-      const items = await read(
-        response,
-        z.object({
-          items: z.array(
-            z.object({
-              snippet: z.object({
-                description: z.string(),
-                resourceId: z.object({ videoId: remoteId }),
+      let token = "";
+      for (let page = 0; page < 100; page++) {
+        const response = await yt(
+          a,
+          "playlistItems.list",
+          api +
+            "playlistItems?part=snippet&maxResults=50&playlistId=" +
+            playlist +
+            (token ? "&pageToken=" + encodeURIComponent(token) : ""),
+        );
+        const items = await read(
+          response,
+          z.object({
+            nextPageToken: z.string().min(1).optional(),
+            items: z.array(
+              z.object({
+                snippet: z.object({
+                  description: z.string(),
+                  resourceId: z.object({ videoId: remoteId }),
+                }),
               }),
-            }),
-          ),
-        }),
-      );
-      return items.items.find((item) => item.snippet.description.endsWith(marker(key)))?.snippet
-        .resourceId.videoId;
+            ),
+          }),
+        );
+        const found = items.items.find((item) => item.snippet.description.endsWith(marker(key)))
+          ?.snippet.resourceId.videoId;
+        if (found || !items.nextPageToken) return found;
+        token = items.nextPageToken;
+      }
+      throw new Fault("unknown");
     },
     async confirm(a, id) {
       const v = await video(a, id);
@@ -320,12 +361,35 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
     },
     async find(a, key) {
       // https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/get-started/
-      const response = await authorized(a, graph + a.external_id + "/media?fields=id,caption");
-      const items = await read(
-        response,
-        z.object({ data: z.array(idBody.extend({ caption: z.string().optional() })) }),
-      );
-      return items.data.find((item) => item.caption?.endsWith(marker(key)))?.id;
+      // https://developers.facebook.com/docs/graph-api/results/
+      // Rebuild the URL from the cursor, never forward authorization to paging.next.
+      let after = "";
+      for (let page = 0; page < 100; page++) {
+        const response = await authorized(
+          a,
+          graph +
+            a.external_id +
+            "/media?fields=id,caption" +
+            (after ? "&after=" + encodeURIComponent(after) : ""),
+        );
+        const items = await read(
+          response,
+          z.object({
+            paging: z
+              .object({
+                next: z.string().optional(),
+                cursors: z.object({ after: z.string().optional() }).optional(),
+              })
+              .optional(),
+            data: z.array(idBody.extend({ caption: z.string().optional() })),
+          }),
+        );
+        const found = items.data.find((item) => item.caption?.endsWith(marker(key)))?.id;
+        if (found || !items.paging?.next) return found;
+        if (!items.paging.cursors?.after) throw new Fault("unknown");
+        after = items.paging.cursors.after;
+      }
+      throw new Fault("unknown");
     },
     async confirm(a, id) {
       // https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/

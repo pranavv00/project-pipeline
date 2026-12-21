@@ -16,7 +16,9 @@ import {
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { consent, createPublisher } from "../src";
-import { arrival, fixture } from "../src/simulation";
+import { reviewedVideo } from "./reviewed";
+import { live } from "../src/live";
+import { fixture } from "../src/simulation";
 
 let db: Db, dir: string, size: number, yt: Account, ig: Account;
 const clock = new ManualClock("2026-12-01T00:00:00Z");
@@ -30,7 +32,7 @@ const refresh = "1//" + randomBytes(36).toString("hex");
 const meta = "IGQ" + randomBytes(36).toString("hex");
 const master = randomBytes(32).toString("base64");
 const scope =
-  "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly";
+  "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl";
 const permissions = "instagram_business_basic,instagram_business_content_publish";
 const channels = {
   items: [{ id: "channel", contentDetails: { relatedPlaylists: { uploads: "playlist" } } }],
@@ -116,7 +118,7 @@ it("uses least consent scopes, checks state, exchanges codes, encrypts and rotat
   await studio([master]).rotate!(yt.id);
   reply(channels);
   expect((await studio().checkHealth(yt.id)).reason).toBeNull();
-  expect((await studio().checkHealth(ig.id)).reason).toBe("expired");
+  expect((await studio().checkHealth(ig.id)).reason).toBe("transient");
 });
 it("refreshes Google and Instagram, reads permissions and live quota without leaking credentials", async () => {
   const s = await connect();
@@ -134,7 +136,7 @@ it("refreshes Google and Instagram, reads permissions and live quota without lea
 });
 it("resumable private upload and thumbnail, signed Reels container, limit, publish and public confirmation", async () => {
   const s = await connect();
-  const id = await arrival(db, clock, size);
+  const id = await reviewedVideo(db, clock, size, "live");
   const [youtube, instagram] = await s.schedule(id);
   vi.spyOn(DiskStore.prototype, "signedUrl").mockResolvedValue(
     "https://storage.example/video?sig=stub",
@@ -143,14 +145,41 @@ it("resumable private upload and thumbnail, signed Reels container, limit, publi
     const session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=abc";
     reply(new Response(null, { headers: { Location: session } }), { id: "post" }, {});
     clock.advance(30 * MINUTE);
-    expect(await s.publish(youtube!.idempotency_key)).toBe("sent");
+    expect(await s.publish(youtube!.idempotency_key)).toBe("processing");
     const init = http.mock.calls.at(-3)!;
     expect(init[0]).toContain("uploadType=resumable");
     expect(JSON.parse(init[1]!.body as string)).toMatchObject({
-      status: { privacyStatus: "private", publishAt: youtube!.slot_at.toISOString() },
+      status: { privacyStatus: "private" },
     });
+    expect(init[1]!.body).not.toContain("publishAt");
     expect(http.mock.calls.at(-2)?.[1]?.method).toBe("PUT");
     expect(http.mock.calls.at(-1)?.[0]).toContain("thumbnails/set");
+    clock.set(youtube!.slot_at);
+    reply(
+      { access_token: access, expires_in: 3600 },
+      {
+        items: [
+          {
+            id: "post",
+            status: {
+              privacyStatus: "private",
+              uploadStatus: "processed",
+              embeddable: true,
+              publicStatsViewable: true,
+            },
+            snippet: { channelId: "channel", publishedAt: clock.now().toISOString() },
+          },
+        ],
+      },
+      { id: "post" },
+    );
+    expect(await s.publish(youtube!.idempotency_key)).toBe("sent");
+    expect(http.mock.calls.at(-1)?.[0]).toContain("videos?part=status");
+    expect(http.mock.calls.at(-1)?.[1]?.method).toBe("PUT");
+    expect(JSON.parse(http.mock.calls.at(-1)![1]!.body as string)).toEqual({
+      id: "post",
+      status: { privacyStatus: "public", embeddable: true, publicStatsViewable: true },
+    });
     clock.set(new Date(+instagram!.slot_at - 5 * MINUTE));
     reply(
       { access_token: access, expires_in: 3600 },
@@ -250,7 +279,7 @@ it("no token in logs, error messages, nested fields or records on transport, API
 
 it("checks the channel and resumable session before sending only missing bytes", async () => {
   const s = await connect();
-  const [p] = await s.schedule(await arrival(db, clock, size));
+  const [p] = await s.schedule(await reviewedVideo(db, clock, size, "live"));
   clock.advance(30 * MINUTE);
   const session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=stub";
   reply(
@@ -259,15 +288,23 @@ it("checks the channel and resumable session before sending only missing bytes",
     channels,
     { items: [] },
     new Response(null, { status: 308, headers: { Range: "bytes=0-99" } }),
+    new Response(null, { status: 503 }),
+    channels,
+    { items: [] },
+    new Response(null, { status: 308, headers: { Range: "bytes=0-199" } }),
     { id: "resumed" },
     {},
   );
-  expect(await s.publish(p!.idempotency_key)).toBe("sent");
+  expect(await s.publish(p!.idempotency_key)).toBe("processing");
   expect(http.mock.calls.at(-4)?.[0]).toContain("playlistItems");
   expect(new Headers(http.mock.calls.at(-3)?.[1]?.headers).get("content-range")).toBe(
     "bytes */" + size,
   );
-  expect((http.mock.calls.at(-2)?.[1]?.body as Blob).size).toBe(size - 100);
+  expect((http.mock.calls.at(-6)?.[1]?.body as Blob).size).toBe(size - 100);
+  expect((http.mock.calls.at(-2)?.[1]?.body as Blob).size).toBe(size - 200);
+  expect(new Headers(http.mock.calls.at(-2)?.[1]?.headers).get("content-range")).toBe(
+    "bytes 200-" + (size - 1) + "/" + size,
+  );
   expect(
     http.mock.calls.filter(
       ([url]) => typeof url === "string" && url.includes("uploadType=resumable"),
@@ -285,7 +322,7 @@ it("a live worker cannot send even a read after switching back to dry_run", asyn
 
 it("checks the current Instagram window and moves a full one without media_publish", async () => {
   const s = await connect();
-  const rows = await s.schedule(await arrival(db, clock, size));
+  const rows = await s.schedule(await reviewedVideo(db, clock, size, "live"));
   const p = rows.find((row) => row.platform === "instagram")!;
   clock.set(p.slot_at);
   const url = vi
@@ -305,4 +342,68 @@ it("checks the current Instagram window and moves a full one without media_publi
   } finally {
     url.mockRestore();
   }
+});
+
+it("refuses direct live construction with a dry context on a live host", () => {
+  expect(() =>
+    live(
+      {
+        db,
+        clock,
+        mode: "dry_run",
+        store: new DiskStore(dir),
+        project: "test",
+        posts: 50,
+        uploads: 100,
+        units: 10000,
+      },
+      http,
+      {},
+    ),
+  ).toThrow("Live publishing disabled");
+});
+
+it("requires reconnect for an existing grant without the visibility scope", async () => {
+  const s = await connect();
+  await db.query("UPDATE accounts SET scopes=$2 WHERE id=$1", [
+    yt.id,
+    scope.split(" ").slice(0, 2),
+  ]);
+  expect((await s.checkHealth(yt.id)).reason).toBe("permissions");
+  const account = await getAccount(db, yt.id);
+  expect(account.status).toBe("paused");
+  expect(account.status_reason).toMatch(/reconnect.*force-ssl/i);
+});
+
+it("keeps the account connected across transport, refresh and malformed health responses", async () => {
+  const s = await connect();
+  expect((await s.checkHealth(yt.id)).reason).toBe("transient");
+  reply({}, new Response(null, { status: 503 }));
+  expect((await s.checkHealth(yt.id)).reason).toBe("transient");
+  clock.advance(DAY);
+  expect((await s.checkHealth(yt.id)).reason).toBe("transient");
+  expect((await getAccount(db, yt.id)).status).toBe("active");
+  reply(Response.json({ error: "invalid_grant" }, { status: 400 }));
+  expect((await s.checkHealth(yt.id)).reason).toBe("expired");
+  expect((await getAccount(db, yt.id)).status).toBe("paused");
+});
+
+it("reports a definite metadata refusal without leaking the response", async () => {
+  const s = await connect();
+  const [p] = await s.schedule(await reviewedVideo(db, clock, size, "live"));
+  clock.advance(30 * MINUTE);
+  reply(
+    Response.json(
+      { error: { errors: [{ reason: "invalidTitle" }], message: access } },
+      { status: 400 },
+    ),
+  );
+  expect(await s.publish(p!.idempotency_key)).toBe("held");
+  expect((await listPublications(db))[0]?.status_reason).toBe("refused");
+  const alert = await db.query<{ message: string }>(
+    "SELECT message FROM alerts WHERE video_id=$1",
+    [p!.video_id],
+  );
+  expect(alert.rows[0]?.message).toContain("HTTP 400 invalidTitle");
+  expect(alert.rows[0]?.message).not.toContain(access);
 });

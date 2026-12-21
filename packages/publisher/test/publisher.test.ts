@@ -4,6 +4,7 @@ import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { beforeAll, beforeEach, afterAll, expect, it, vi } from "vitest";
 import { DAY, ManualClock, MINUTE } from "@studio/core";
 import {
+  applyVideoEvent,
   getAccount,
   getVideo,
   listOpenAlerts,
@@ -120,7 +121,15 @@ it.each([
   "paused brand",
 ] as const)("%s stops upload", async (reason) => {
   const { id, fake, yt, key } = await due(reason === "preflight failure" ? 1 : size);
-  if (reason === "missing review") await db.query("DELETE FROM reviews WHERE video_id = $1", [id]);
+  if (reason === "missing review") {
+    // Simulate damaged storage independently of the append-only trigger.
+    await db.exec("ALTER TABLE reviews DISABLE TRIGGER reviews_append_only");
+    try {
+      await db.query("DELETE FROM reviews WHERE video_id=$1", [id]);
+    } finally {
+      await db.exec("ALTER TABLE reviews ENABLE TRIGGER reviews_append_only");
+    }
+  }
   if (reason === "replaced package")
     await saveArtifact(db, { videoId: id, kind: "package", createdBy: "test", content: {} });
   if (reason === "replaced render")
@@ -143,9 +152,7 @@ it.each([
 });
 it.each([
   ["expired", { valid: false }],
-  ["old", { ageDays: 61 }],
   ["permissions", { permissions: false }],
-  ["quota", { remaining: 0 }],
 ] as const)("health pauses on %s and records a single alert", async (reason, report) => {
   const { yt, fake } = await due();
   Object.assign(fake.youtube.report, report);
@@ -320,4 +327,105 @@ it("refuses changed bytes at the same object key and size after reservation", as
   } finally {
     await writeFile(path, original);
   }
+});
+
+it.each(["paused", "state", "brand", "account"] as const)(
+  "keeps a prepared YouTube video private when the slot guard reports %s",
+  async (reason) => {
+    const { key, id, yt, fake } = await due();
+    clock.set(new Date(+yt.slot_at - 30 * MINUTE));
+    expect(await service.publish(key)).toBe("processing");
+    expect(fake.youtube.posts[0]?.visible).toBe(false);
+    if (reason === "paused") await setPublishingPaused(db, true, clock.now());
+    if (reason === "state")
+      await applyVideoEvent(db, id, { type: "rejected" }, { actor: "operator", at: clock.now() });
+    if (reason === "brand") await db.query("UPDATE brands SET paused=true");
+    if (reason === "account")
+      await db.query("UPDATE accounts SET status='paused' WHERE id=$1", [yt.account_id]);
+    try {
+      clock.set(yt.slot_at);
+      expect(await service.publish(key)).toBe("held");
+      expect(await publication(db, key)).toMatchObject({ status: "held", status_reason: reason });
+      expect(fake.youtube.posts[0]?.visible).toBe(false);
+      expect(fake.youtube.calls).toEqual(["send", "thumbnail"]);
+      if (reason === "paused") {
+        clock.advance(35 * MINUTE);
+        await setPublishingPaused(db, false, clock.now());
+        await service.tick();
+        expect(fake.youtube.posts).toHaveLength(1);
+        expect(fake.youtube.posts[0]).toMatchObject({ visible: true, at: clock.now() });
+        clock.advance(15 * MINUTE);
+        await service.tick();
+        expect((await publication(db, key))?.status).toBe("confirmed");
+      }
+    } finally {
+      await db.query("UPDATE brands SET paused=false");
+    }
+  },
+);
+
+it("skips a replay before any insert or slot allocation", async () => {
+  const { id, yt } = await due();
+  await db.exec(`CREATE FUNCTION reject_replay() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'unexpected duplicate reservation'; END $$;
+ CREATE TRIGGER reject_replay BEFORE INSERT ON publications FOR EACH ROW EXECUTE FUNCTION reject_replay();`);
+  try {
+    expect((await service.schedule(id))[0]).toEqual(yt);
+  } finally {
+    await db.exec("DROP TRIGGER reject_replay ON publications; DROP FUNCTION reject_replay()");
+  }
+});
+
+it("protects an existing video/platform reservation whose legacy key bypasses the key check", async () => {
+  const { id, yt } = await due();
+  await db.query("DELETE FROM publications WHERE id=$1", [yt.id]);
+  await db.query(
+    `INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,status,package_id,render_id)
+ VALUES($1,$2,'youtube','legacy',$3,'held',$4,$5)`,
+    [id, yt.account_id, yt.slot_at, yt.package_id, yt.render_id],
+  );
+  await service.schedule(id);
+  expect(await publication(db, "legacy")).toMatchObject({ status: "held", slot_at: yt.slot_at });
+});
+
+it("refuses the upload when the final send compare-and-set affects no row", async () => {
+  const { key, fake } = await due();
+  await db.exec(`CREATE FUNCTION lose_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RETURN NULL; END $$;
+ CREATE TRIGGER lose_claim BEFORE UPDATE ON publications FOR EACH ROW
+ WHEN (OLD.preparing AND NOT NEW.preparing) EXECUTE FUNCTION lose_claim();`);
+  try {
+    expect(await service.publish(key)).toBe("refused");
+    expect(fake.youtube.calls).toEqual([]);
+  } finally {
+    await db.exec("DROP TRIGGER lose_claim ON publications; DROP FUNCTION lose_claim()");
+  }
+});
+
+it("keeps a valid old grant active when the daily quota is empty", async () => {
+  const { yt, fake } = await due();
+  fake.youtube.report.ageDays = 61;
+  expect((await service.checkHealth(yt.account_id)).reason).toBe("old");
+  fake.youtube.report.remaining = 0;
+  expect((await service.checkHealth(yt.account_id)).reason).toBe("quota");
+  expect((await getAccount(db, yt.account_id)).status).toBe("active");
+});
+
+it("alerts once after a day of consecutive timeouts and resets on success", async () => {
+  const { yt, fake } = await due();
+  const check = vi.spyOn(fake.youtube, "health").mockRejectedValue(new Error("timeout"));
+  const since = +clock.now();
+  for (let n = 0; n <= 5; n++) {
+    await service.checkHealth(yt.account_id);
+    expect(await getAccount(db, yt.account_id)).toMatchObject({
+      status: "active",
+      health: { reason: "transient", failedSince: since },
+      last_health_check_at: clock.now(),
+    });
+    expect(await listOpenAlerts(db)).toHaveLength(n < 4 ? 0 : 1);
+    clock.advance(DAY / 4);
+  }
+  check.mockRestore();
+  await service.checkHealth(yt.account_id);
+  expect((await getAccount(db, yt.account_id)).health.failedSince).toBeUndefined();
 });

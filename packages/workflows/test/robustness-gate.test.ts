@@ -159,7 +159,16 @@ it.each([
 
 async function invalidate(id: VideoId, reason: string) {
   const { db } = rt;
-  if (reason === "deleted") return db.query("DELETE FROM reviews WHERE video_id=$1", [id]);
+  if (reason === "deleted") {
+    // Simulate damaged storage independently of the append-only trigger.
+    await db.exec("ALTER TABLE reviews DISABLE TRIGGER reviews_append_only");
+    try {
+      await db.query("DELETE FROM reviews WHERE video_id=$1", [id]);
+    } finally {
+      await db.exec("ALTER TABLE reviews ENABLE TRIGGER reviews_append_only");
+    }
+    return;
+  }
   if (reason === "superseded") {
     const [review] = await listReviews(db, id);
     return saveReview(db, {

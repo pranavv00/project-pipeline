@@ -3,16 +3,9 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createOfflineRunner, notesForRole } from "@studio/agents";
-import {
-  DAY,
-  HOUR,
-  ManualClock,
-  ReviewAnswer,
-  Script,
-  type VideoId,
-} from "@studio/core";
+import { DAY, HOUR, ManualClock, ReviewAnswer, Script, type VideoId } from "@studio/core";
 import {
   DEMO_BRAND_ID,
   acceptLesson,
@@ -20,6 +13,8 @@ import {
   createVideo,
   ensureAccount,
   getBrand,
+  getVideo,
+  readBoard,
   getLatestArtifact,
   listPublications,
   listReviews,
@@ -31,6 +26,9 @@ import {
 import { createTestDb, createVideoAt, PASSING_SCORES } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import recording from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
+import { approveCommand } from "../../../apps/cli/src/commands/approve";
+import { decide } from "../../../apps/dashboard/src/actions";
+import { approved } from "../../publisher/src/contracts";
 import { arrival, fixture } from "../../publisher/src/simulation";
 import {
   createRuntime,
@@ -43,6 +41,8 @@ import {
 } from "../src/index";
 import { syncLearningNotes } from "../src/learning/brain";
 import { demoOptions, demoRender } from "../src/review/demo";
+
+vi.mock("../../../apps/dashboard/src/runtime", () => ({ runtime: () => ({ db, clock }) }));
 
 let db: Db;
 let dir: string;
@@ -154,10 +154,7 @@ it("actually runs the reviewer and redacts token-shaped prose across all review 
   expect(hits.rows).toEqual([]);
 });
 
-// BUG: decideVideo and applyVideoEvent only block hold_reason='reviewer_unsure', not a stored review
-// whose verdict is 'needs_human'. If a video with a needs_human review is escalated with another
-// hold reason (e.g. sensitive_topic), operator approval writes a passing review over the unsure verdict.
-it.fails("refuses operator approval over a needs_human review even when hold_reason is not reviewer_unsure", async () => {
+it("refuses operator approval over a needs_human review even when hold_reason is not reviewer_unsure", async () => {
   const videoId = await rendered();
   const opts = { actor: "test", at: clock.now() };
   const pkg = await saveArtifact(db, {
@@ -170,7 +167,16 @@ it.fails("refuses operator approval over a needs_human review even when hold_rea
       caption: "Cap",
       thumbnailKey: "cover.png",
       styleVersion: "news-v1",
-      renders: { youtube: { aspect: "9:16", id: (await getLatestArtifact(db, videoId, "render", "9:16"))!.id }, instagram: { aspect: "9:16", id: (await getLatestArtifact(db, videoId, "render", "9:16"))!.id } },
+      renders: {
+        youtube: {
+          aspect: "9:16",
+          id: (await getLatestArtifact(db, videoId, "render", "9:16"))!.id,
+        },
+        instagram: {
+          aspect: "9:16",
+          id: (await getLatestArtifact(db, videoId, "render", "9:16"))!.id,
+        },
+      },
     },
     createdBy: "test",
   });
@@ -189,11 +195,27 @@ it.fails("refuses operator approval over a needs_human review even when hold_rea
   await applyVideoEvent(db, videoId, { type: "escalated", reason: "sensitive_topic" }, opts);
   expect((await operatorActions(db, videoId)).approve).toBeNull();
   await expect(decideVideo(db, videoId, { type: "approve" }, clock.now())).rejects.toThrow();
+  await expect(
+    approveCommand.run({ rt, args: [videoId], values: {}, out: vi.fn(), fail: () => 1 }),
+  ).rejects.toThrow(/Release unavailable/);
+  const card = (await readBoard(db, "dry_run", clock.now())).find((c) => c.id === videoId)!;
+  for (const target of ["approve", "reviewed"]) {
+    const decision = await decide({
+      id: videoId,
+      target,
+      revision: card.revision,
+      packageId: pkg.artifact.id,
+    });
+    expect(decision.ok).toBe(false);
+    expect(!decision.ok && decision.message).toMatch(/Release unavailable/);
+  }
+  await expect(
+    applyVideoEvent(db, videoId, { type: "human_released", to: "reviewed" }, opts),
+  ).rejects.toThrow(/passing independent review/);
+  expect(await listReviews(db, videoId)).toHaveLength(1);
 });
 
-// BUG: publisher checkFile() verifies media_digest only for the MP4 video, not for thumbnailKey.
-// Replacing the thumbnail bytes in storage after review sends an unreviewed cover image.
-it.fails("detects a thumbnail swapped in storage after review before uploading", async () => {
+it("detects a thumbnail swapped in storage after review before uploading", async () => {
   const id = await arrival(db, clock, size);
   const pkg = (await getLatestArtifact(db, id, "package"))!;
   const thumbnailKey = (pkg.content as { thumbnailKey: string }).thumbnailKey;
@@ -202,41 +224,48 @@ it.fails("detects a thumbnail swapped in storage after review before uploading",
   // Attacker or careless job overwrites the thumbnail object after scheduling.
   await rt.store.put(thumbnailKey, Buffer.from("TAMPERED_UNREVIEWED_COVER"));
   const result = await runPublishing(rt, id, wake);
-  expect(result.destinations.every((d) => d.status !== "confirmed")).toBe(true);
+  expect(result.destinations.map((d) => d.reason)).toEqual(["preflight", "preflight"]);
+  expect(rt.publisher.fake!.youtube.calls).toEqual([]);
+  expect(rt.publisher.fake!.instagram.calls).toEqual([]);
 });
+
+async function measuredLesson(mode: "live" | "dry_run", topic: string) {
+  const scope = { brandId: DEMO_BRAND_ID, mode } as const;
+  const ids: VideoId[] = [];
+  const base = Date.parse("2026-12-01T03:00:00Z");
+  const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", mode);
+  for (let n = 0; n < 10; n++) {
+    const id = await createVideoAt(db, "scheduled", { topic: topic + " " + n });
+    ids.push(id);
+    const at = new Date(base + n * DAY);
+    const pub = await db.query<{ id: string }>(
+      `INSERT INTO publications(video_id,account_id,platform,slot_at,published_at,status,platform_post_id,idempotency_key,style_version,mode)
+       VALUES ($1,$2,'youtube',$3,$3,'confirmed',$4,$5,'news-v1',$6) RETURNING id`,
+      [id, account.id, at, "sim-" + n, id + ":youtube", mode],
+    );
+    await db.query(
+      "INSERT INTO metrics(publication_id,checkpoint,captured_at,stats) VALUES ($1,'7d',$2,$3::jsonb)",
+      [pub.rows[0]!.id, new Date(+at + 168 * HOUR), JSON.stringify({ views: 100 + n * 10 })],
+    );
+    await applyVideoEvent(db, id, { type: "publish_confirmed" }, { actor: "test" });
+    await applyVideoEvent(db, id, { type: "metrics_collected" }, { actor: "test" });
+  }
+  const now = new Date(base + 30 * DAY);
+  expect(
+    await acceptLesson(
+      db,
+      scope,
+      { platform: "youtube", metric: "views", direction: "grew", videoIds: ids },
+      now,
+    ),
+  ).toMatchObject({ ok: true });
+  return { ids, now };
+}
 
 it("keeps dry_run lessons and topics-covered completely out of live brand notes and prompts", async () => {
   const brainDir = await mkdtemp(join(tmpdir(), "brain-iso-"));
   try {
-    const scope = { brandId: DEMO_BRAND_ID, mode: "dry_run" } as const;
-    const ids: VideoId[] = [];
-    const base = Date.parse("2026-12-01T03:00:00Z");
-    for (let n = 0; n < 10; n++) {
-      const id = await createVideoAt(db, "scheduled", { topic: "Simulated story " + n });
-      ids.push(id);
-      const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "dry_run");
-      const at = new Date(base + n * DAY);
-      const pub = await db.query<{ id: string }>(
-        `INSERT INTO publications(video_id,account_id,platform,slot_at,published_at,status,platform_post_id,idempotency_key,style_version,mode)
-         VALUES ($1,$2,'youtube',$3,$3,'confirmed',$4,$5,'news-v1','dry_run') RETURNING id`,
-        [id, account.id, at, "sim-" + n, id + ":youtube"],
-      );
-      await db.query(
-        "INSERT INTO metrics(publication_id,checkpoint,captured_at,stats) VALUES ($1,'7d',$2,$3::jsonb)",
-        [pub.rows[0]!.id, new Date(+at + 168 * HOUR), JSON.stringify({ views: 100 + n * 10 })],
-      );
-      await applyVideoEvent(db, id, { type: "publish_confirmed" }, { actor: "test" });
-      await applyVideoEvent(db, id, { type: "metrics_collected" }, { actor: "test" });
-    }
-    const now = new Date(base + 30 * DAY);
-    expect(
-      await acceptLesson(
-        db,
-        scope,
-        { platform: "youtube", metric: "views", direction: "grew", videoIds: ids },
-        now,
-      ),
-    ).toMatchObject({ ok: true });
+    const { ids, now } = await measuredLesson("dry_run", "Simulated story");
     const brand = (await getBrand(db, DEMO_BRAND_ID))!;
     await syncLearningNotes(db, brand, "dry_run", brainDir, now);
     const liveLessons = await notesForRole("editor_in_chief", "demo", brainDir);
@@ -250,27 +279,123 @@ it("keeps dry_run lessons and topics-covered completely out of live brand notes 
   }
 });
 
-// BUG: syncLearningNotes and weeklyReport write video topics without redacting token-shaped strings.
-it.fails("redacts token-shaped strings in video topics before writing brain notes or reports", async () => {
-  const brainDir = await mkdtemp(join(tmpdir(), "brain-secret-"));
+for (const mode of ["live", "dry_run"] as const) {
+  it(`redacts token-shaped strings in video topics before writing brain notes or reports (${mode})`, async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "brain-secret-"));
+    try {
+      const root = join(workspace, "brain");
+      const folder =
+        mode === "live" ? join(root, "demo") : join(workspace, ".studio/brain/demo/dry_run");
+      const token = "ya29.syntheticTopicSecret123456789";
+      const { now } = await measuredLesson(mode, "Leak " + token);
+      // Reports include lesson statements, not individual topics.
+      await db.query("UPDATE lessons SET statement=$1 WHERE mode=$2", ["Lesson " + token, mode]);
+      const brand = (await getBrand(db, DEMO_BRAND_ID))!;
+      await syncLearningNotes(db, brand, mode, root, now);
+      const report = await weeklyReport(
+        { ...rt, config: { ...rt.config, publishMode: mode } },
+        "demo",
+        "2026-W53",
+        root,
+      );
+      const topics = await readFile(join(folder, "topics-covered.md"), "utf8");
+      const lessons = await readFile(join(folder, "lessons.md"), "utf8");
+      const saved = await readFile(join(folder, "reports/2026-W53.md"), "utf8");
+      expect(topics).toContain("Leak [redacted]");
+      expect(lessons).toContain("Lesson [redacted]");
+      expect(report).toContain("Lesson [redacted]");
+      expect(saved).toBe(report + "\n");
+      for (const body of [topics, lessons, saved]) expect(body).not.toContain(token);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+}
+
+it("checks a high-scoring non-pass in approved itself", async () => {
+  const id = await arrival(db, clock, size);
+  expect(await approved(db, id)).toBeDefined();
+  const [pass] = await listReviews(db, id);
+  await saveReview(db, {
+    ...pass!,
+    attempt: 2,
+    reviewer: "fixture",
+    sendBackTo: undefined,
+    verdict: "needs_human",
+  });
+  expect(await approved(db, id)).toBeUndefined();
+});
+
+async function expectLiveRefusal(id: VideoId) {
+  const [pass] = await listReviews(db, id);
+  expect(await approved(db, id, "live")).toBeUndefined();
+  await expect(
+    applyVideoEvent(db, id, { type: "slot_assigned" }, { actor: "scheduler", mode: "live" }),
+  ).rejects.toThrow(/review/);
+  const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "live");
+  await expect(
+    db.query(
+      `INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,mode,package_id)
+     VALUES ($1,$2,'youtube',$3,$4,'live',$5)`,
+      [id, account.id, id + ":youtube", clock.now(), pass!.packageArtifactId],
+    ),
+  ).rejects.toThrow(/independent live review/);
+}
+
+it.each([
+  ["dry_run", "fixture"],
+  ["dry_run", "live"],
+  ["live", "fixture"],
+] as const)(
+  "refuses %s / %s independently in publisher, writer and SQL",
+  async (mode, reviewerKind) => {
+    const id = await arrival(db, clock, size);
+    const [pass] = await listReviews(db, id);
+    await saveReview(db, {
+      ...pass!,
+      attempt: 2,
+      reviewer: "model",
+      sendBackTo: undefined,
+      mode,
+      reviewerKind,
+    });
+    expect(await approved(db, id, "dry_run")).toBeDefined();
+    await expectLiveRefusal(id);
+  },
+);
+
+it("holds a dry-run pass on switching to live and routes release back through review", async () => {
+  const id = await rendered();
+  await runReview(rt, id, reviewOpts);
+  expect(await listReviews(db, id)).toMatchObject([
+    { mode: "dry_run", reviewerKind: "fixture", verdict: "pass" },
+  ]);
+  vi.stubEnv("PUBLISH_MODE", "live");
+  vi.stubEnv("VAULT_KEY", Buffer.alloc(32, 1).toString("base64"));
   try {
-    const token = "ya29.syntheticTopicSecret123456789";
-    const id = await createVideoAt(db, "scheduled", { topic: "Leak " + token });
-    const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "dry_run");
-    const at = new Date("2026-12-01T03:00:00Z");
-    await db.query(
-      `INSERT INTO publications(video_id,account_id,platform,slot_at,published_at,status,platform_post_id,idempotency_key,style_version,mode)
-       VALUES ($1,$2,'youtube',$3,$3,'confirmed','post-1',$4,'news-v1','dry_run')`,
-      [id, account.id, at, id + ":youtube"],
-    );
-    await applyVideoEvent(db, id, { type: "publish_confirmed" }, { actor: "test" });
-    const brand = (await getBrand(db, DEMO_BRAND_ID))!;
-    await syncLearningNotes(db, brand, "dry_run", brainDir, at);
-    const notes = await readFile(join(brainDir, ".studio/brain/demo/dry_run/topics-covered.md"), "utf8");
-    expect(notes).not.toContain(token);
-    const report = await weeklyReport(rt, "demo", "2026-W49", brainDir);
-    expect(report).not.toContain(token);
+    const live = await createRuntime({ PUBLISH_MODE: "live" }, { db, clock, store: rt.store });
+    expect((await runPublishing(live, id, wake)).state).toBe("needs_human");
+    expect((await getVideo(db, id))?.stateDetail).toContain("passing live review");
+    expect(await listPublications(db, id)).toEqual([]);
+    expect((await operatorActions(db, id)).targets).not.toContain("reviewed");
+    const release = await decideVideo(db, id, { type: "release", to: "packaged" }, clock.now());
+    expect(release.position.state).toBe("packaged");
+    expect(await runReview(live, id, reviewOpts)).toMatchObject({ hold: "reviewer_unavailable" });
   } finally {
-    await rm(brainDir, { recursive: true, force: true });
+    vi.unstubAllEnvs();
   }
+});
+
+it("does not let a live operator signature promote an offline assessment", async () => {
+  const id = await arrival(db, clock, size);
+  const [pass] = await listReviews(db, id);
+  await saveReview(db, {
+    ...pass!,
+    attempt: 2,
+    reviewer: "operator",
+    reviewerKind: "operator",
+    sendBackTo: undefined,
+    mode: "live",
+  });
+  await expectLiveRefusal(id);
 });

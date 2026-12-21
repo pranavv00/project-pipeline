@@ -330,11 +330,21 @@ describe("the review gate, checked against what is stored", () => {
 
   it("will not schedule or confirm a video whose package was replaced after it was cleared", async () => {
     const videoId = await createVideoAt(db, "reviewed");
-    await saveArtifact(db, {
+    const replacement = await saveArtifact(db, {
       videoId,
       kind: "package",
       content: { title: "Swapped" },
       createdBy: "x",
+    });
+    // A pass is on file for v2, but only v1 went through the clearance event.
+    await saveReview(db, {
+      videoId,
+      attempt: 2,
+      packageArtifactId: replacement.artifact.id,
+      scores: PASSING_SCORES,
+      verdict: "pass",
+      reviewer: "test",
+      summary: "Passed v2",
     });
     await expect(
       applyVideoEvent(db, videoId, { type: "slot_assigned" }, { actor: "scheduler" }),
@@ -424,39 +434,20 @@ describe("the review gate, checked against what is stored", () => {
     await expect(
       applyVideoEvent(db, videoId, { type: "review_passed" }, { actor: "reviewer" }),
     ).rejects.toThrow(/no passing review/);
-    // The operator can still read that review and overrule it.
     await applyVideoEvent(
       db,
       videoId,
       { type: "escalated", reason: "review_exhausted" },
       { actor: "reviewer" },
     );
-    const approved = await applyVideoEvent(
-      db,
-      videoId,
-      { type: "human_released", to: "reviewed" },
-      { actor: "operator" },
-    );
-    expect(approved.position.state).toBe("reviewed");
     await expect(
-      applyVideoEvent(db, videoId, { type: "slot_assigned" }, { actor: "scheduler" }),
-    ).rejects.toThrow(/review/);
-    await saveReview(db, {
-      videoId,
-      attempt: 2,
-      packageArtifactId: artifact.id,
-      scores: PASSING_SCORES,
-      verdict: "pass",
-      reviewer: "operator",
-      summary: "Reviewed and approved",
-    });
-    const scheduled = await applyVideoEvent(
-      db,
-      videoId,
-      { type: "slot_assigned" },
-      { actor: "scheduler" },
-    );
-    expect(scheduled.position.state).toBe("scheduled");
+      applyVideoEvent(
+        db,
+        videoId,
+        { type: "human_released", to: "reviewed" },
+        { actor: "operator" },
+      ),
+    ).rejects.toThrow(/passing independent review/);
   });
 
   it("forgets the review when the video is sent back", async () => {

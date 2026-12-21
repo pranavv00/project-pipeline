@@ -6,6 +6,7 @@ import {
   minScore,
   PASS_SCORE,
   type ReworkStage,
+  type PublishMode,
 } from "@studio/core";
 import type { Queryable } from "./client";
 
@@ -17,7 +18,12 @@ import type { Queryable } from "./client";
 
 export type ReviewVerdict = "pass" | "send_back" | "needs_human";
 
+export type ReviewerKind = "fixture" | "live" | "operator" | "unknown";
+
 export interface NewReview {
+  /** Offline fixtures are the only default. A live review must opt in to both fields. */
+  mode?: PublishMode;
+  reviewerKind?: ReviewerKind;
   videoId: VideoId;
   /** 1 for the first review of this video, 2 for the next, and so on. */
   attempt: number;
@@ -33,6 +39,8 @@ export interface NewReview {
 }
 
 export interface Review extends Omit<NewReview, "at" | "sendBackTo"> {
+  mode: PublishMode;
+  reviewerKind: ReviewerKind;
   id: string;
   sendBackTo: ReworkStage | null;
   minScore: number;
@@ -50,6 +58,8 @@ interface ReviewRow {
   send_back_to: ReworkStage | null;
   summary: string;
   reviewer: string;
+  mode: PublishMode;
+  reviewer_kind: ReviewerKind;
   created_at: Date;
 }
 
@@ -61,8 +71,8 @@ export async function saveReview(db: Queryable, review: NewReview): Promise<bool
   const scores = ReviewScores.parse(review.scores);
   const { rows } = await db.query(
     `INSERT INTO reviews (video_id, attempt, package_artifact_id, scores, min_score, verdict,
-                          send_back_to, summary, reviewer, created_at)
-     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, coalesce($10::timestamptz, now()))
+                          send_back_to, summary, reviewer, mode, reviewer_kind, created_at)
+     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, coalesce($12::timestamptz, now()))
      ON CONFLICT (video_id, attempt) DO NOTHING
      RETURNING id`,
     [
@@ -75,6 +85,8 @@ export async function saveReview(db: Queryable, review: NewReview): Promise<bool
       review.sendBackTo ?? null,
       redact(review.summary),
       redact(review.reviewer),
+      review.mode ?? "dry_run",
+      review.reviewerKind ?? "fixture",
       review.at ?? null,
     ],
   );
@@ -85,7 +97,7 @@ export async function saveReview(db: Queryable, review: NewReview): Promise<bool
 export async function listReviews(db: Queryable, videoId: VideoId): Promise<Review[]> {
   const { rows } = await db.query<ReviewRow>(
     `SELECT id, video_id, attempt, package_artifact_id, scores, min_score, verdict,
-            send_back_to, summary, reviewer, created_at
+            send_back_to, summary, reviewer, mode, reviewer_kind, created_at
        FROM reviews WHERE video_id = $1 ORDER BY attempt`,
     [videoId],
   );
@@ -100,6 +112,8 @@ export async function listReviews(db: Queryable, videoId: VideoId): Promise<Revi
     sendBackTo: row.send_back_to,
     summary: row.summary,
     reviewer: row.reviewer,
+    mode: row.mode,
+    reviewerKind: row.reviewer_kind,
     createdAt: new Date(row.created_at),
   }));
 }
@@ -120,19 +134,16 @@ export async function latestPackageId(
   return rows[0] ? ArtifactId.parse(rows[0].id) : undefined;
 }
 
-/**
- * True when a review is stored for the newest package of the video. This is
- * the fact behind `videos.review_on_file`: the state writer checks it here,
- * in the database, and does not take a caller's word for it.
- *
- * With `passing`, only a review whose verdict is `pass` counts. The reviewer's
- * own pass needs that. The operator's approval needs only a completed review
- * to read, whatever it concluded.
- */
+/** Default for entry points that do not receive a publisher context. */
+export function publishingMode(): PublishMode {
+  return process.env.PUBLISH_MODE === "live" ? "live" : "dry_run";
+}
+
+/** Check the newest assessment even when a subsequent operator sign-off is present. */
 export async function hasReviewOfCurrentPackage(
   db: Queryable,
   videoId: VideoId,
-  options: { passing?: boolean } = {},
+  options: { passing?: boolean; mode?: PublishMode } = {},
 ): Promise<boolean> {
   const { rows } = await db.query<{ found: boolean }>(
     `SELECT EXISTS (
@@ -141,7 +152,18 @@ export async function hasReviewOfCurrentPackage(
         WHERE r.video_id = $1
           AND NOT pkg.invalidated
           AND r.attempt=(SELECT max(attempt) FROM reviews WHERE video_id=$1)
-          AND ($2::boolean IS NOT TRUE OR (r.verdict = 'pass' AND (r.min_score >= $3 OR r.reviewer='operator')))
+          AND (NOT $2::boolean OR (
+            r.verdict='pass' AND r.min_score >= $3 AND ($4 <> 'live' OR r.mode='live')
+            AND EXISTS (
+              SELECT 1 FROM reviews independent
+              WHERE independent.video_id=r.video_id
+                AND independent.attempt=(SELECT max(attempt) FROM reviews
+                  WHERE video_id=$1 AND reviewer_kind <> 'operator')
+                AND independent.package_artifact_id=pkg.id
+                AND independent.verdict='pass' AND independent.min_score >= $3
+                AND ($4 <> 'live' OR (independent.mode='live' AND independent.reviewer_kind='live'))
+            )
+          ))
           AND NOT EXISTS (
             SELECT 1 FROM jsonb_each(pkg.content->'renders') ref
             WHERE (ref.value->>'id') IS DISTINCT FROM (
@@ -155,7 +177,7 @@ export async function hasReviewOfCurrentPackage(
                  WHERE a.video_id = $1 AND a.kind = 'package' AND a.variant = ''
                  ORDER BY a.version DESC LIMIT 1)
      ) AS found`,
-    [videoId, options.passing ?? false, PASS_SCORE],
+    [videoId, options.passing ?? false, PASS_SCORE, options.mode ?? publishingMode()],
   );
   return rows[0]?.found ?? false;
 }

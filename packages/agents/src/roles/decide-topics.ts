@@ -10,10 +10,10 @@ import {
 } from "@studio/core";
 import type { Brand } from "@studio/db";
 import { z } from "zod";
-import { renderNotes, type BrainNote } from "../brain/brain";
-import { systemPrompt } from "../runner/prompt";
+import type { BrainNote } from "../brain/brain";
+import { dataBlock, systemPrompt } from "../runner/prompt";
 import type { AgentRequest, AgentRunner } from "../runner/types";
-import { describeBrand, describeItem, matchBannedTopic, overlap } from "./shared";
+import { describeBrand, describeItem, matchBannedTopic, overlap, roleNotes } from "./shared";
 
 export interface ShortlistEntry {
   candidateId: CandidateId;
@@ -68,9 +68,16 @@ function describeEntry(entry: ShortlistEntry): string {
   const s = entry.scores;
   const fmt = (n: number | null, digits = 1) => (n === null ? "n/a" : n.toFixed(digits));
   return [
-    `Candidate sourceItemId=${JSON.stringify(entry.item.sourceItemId)}`,
+    dataBlock(
+      "candidate",
+      JSON.stringify({
+        sourceItemId: entry.item.sourceItemId,
+        style: entry.brief.styleSlug,
+        whyItWorks: entry.brief.whyItWorks,
+        gap: entry.brief.gap,
+      }),
+    ),
     `scores: total ${s.total.toFixed(0)}/100, outlier ${fmt(s.outlier)}x, velocity ${fmt(s.velocity, 0)} views/h, fit ${fmt(s.fit)}/10, novelty ${fmt(s.novelty, 2)}`,
-    `analyst's brief: style ${entry.brief.styleSlug}; why it works: ${entry.brief.whyItWorks} Gap: ${entry.brief.gap}`,
     describeItem(entry.item),
   ].join("\n");
 }
@@ -90,7 +97,7 @@ function checkAnswer(
     doubled.length ? `more than one decision for: ${[...new Set(doubled)].join(", ")}` : "",
   ].filter(Boolean);
   return problems.length
-    ? `Give exactly one decision per shortlisted candidate: ${problems.join("; ")}.`
+    ? `Give exactly one decision per shortlisted candidate:\n${dataBlock("decision errors", problems.join("; "))}`
     : undefined;
 }
 
@@ -110,14 +117,14 @@ export async function decideTopics(
 
   const context = [
     `Daily topics: approve at least ${brand.profile.dailyTopics.min} and at most ${max}. ${approvedToday} already approved today.`,
-    `Recent topics:\n${input.recentTopics.map((t) => `- ${t}`).join("\n") || "- none yet"}`,
-    `Lessons:\n${input.lessons.map((l) => `- ${l}`).join("\n") || "- none yet"}`,
+    dataBlock("recent topics", JSON.stringify(input.recentTopics)),
+    dataBlock("lessons", JSON.stringify(input.lessons)),
   ].join("\n\n");
 
   const { output } = await runner.run({
     role: "editor_in_chief",
     schema: EditorAnswer,
-    system: systemPrompt(describeBrand(brand), renderNotes(input.notes ?? []), TASK),
+    system: systemPrompt(describeBrand(brand), roleNotes(input.notes ?? []), TASK),
     prompt: `${context}\n\nToday's shortlist:\n\n${shortlist.map(describeEntry).join("\n\n")}`,
     tools: "none",
     scope: input.scope ?? { brandId: brand.id },

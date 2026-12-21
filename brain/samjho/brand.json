@@ -1,0 +1,21 @@
+{
+  "slug": "samjho",
+  "name": "System Samjho",
+  "language": "hinglish",
+  "mode": "approve_all",
+  "niche": "Digital public services and consent",
+  "audience": "Families sharing a smartphone in smaller Indian cities",
+  "tone": "Use friendly Hindi with English button labels. Pause after each tap.",
+  "style": "Tap by tap",
+  "component": "device_mockup",
+  "background": "#182244",
+  "accent": "#FFAD53",
+  "accentAlt": "#78E3EC",
+  "display": "Mukta",
+  "slots": [
+    "07:05",
+    "18:05",
+    "12:05",
+    "20:05"
+  ]
+}

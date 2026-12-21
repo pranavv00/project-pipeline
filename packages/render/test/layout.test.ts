@@ -1,6 +1,8 @@
+import { checkTexts, checkNoOverlap } from "./text-geometry";
 import { describe, expect, it } from "vitest";
 import {
   COMPONENT_IDS,
+  COMPONENT_PROPS,
   RENDER_SIZES,
   type AspectRatio,
   type ComponentId,
@@ -12,7 +14,7 @@ import { captionLayout } from "../src/remotion/caption-layer";
 import type { SceneContext } from "../src/remotion/component-types";
 import { COMPONENTS } from "../src/remotion/components";
 import { sampleInput, sampleVoicedLine } from "../src/samples";
-import { loadTokens } from "../src/tokens";
+import { LOOK_NAMES, lookTokens, loadTokens } from "../src/tokens";
 import { fill, longestProps, variants, type Script } from "./longest";
 
 const ASPECTS: AspectRatio[] = ["9:16", "16:9"];
@@ -20,10 +22,25 @@ const BRANDS = [
   { tokens: loadTokens("demo"), script: "latin" as Script, language: "en" as const },
   { tokens: loadTokens("sample-hindi"), script: "devanagari" as Script, language: "hi" as const },
 ];
+/** Every style look, in both scripts: each look has its own type, so each needs its own worst case. */
+const LOOKS = LOOK_NAMES.flatMap((look) => [
+  {
+    look,
+    tokens: lookTokens(look, { name: "Tech in 24", handle: "@techin24" }),
+    script: "latin" as Script,
+    language: "en" as const,
+  },
+  {
+    look,
+    tokens: lookTokens(look, { name: "Tech in 24", handle: "@techin24" }),
+    script: "devanagari" as Script,
+    language: "hi" as const,
+  },
+]);
 
 describe("safe area", () => {
   it("keeps 9:16 text clear of the Shorts and Reels UI", () => {
-    expect(SAFE_AREA["9:16"]).toMatchObject({ top: 0.12, bottom: 0.22, right: 0.14 });
+    expect(SAFE_AREA["9:16"]).toMatchObject({ top: 0.12, bottom: 0.24, right: 0.14 });
     const r = safeRect("9:16");
     expect(r.y).toBeGreaterThanOrEqual(1920 * 0.12);
     expect(r.x).toBeGreaterThanOrEqual(0);
@@ -36,7 +53,7 @@ describe("safe area", () => {
       for (const position of ["bottom", "middle"] as const) {
         const stage = makeStage(
           aspect,
-          { position, maxWordsPerLine: 3, uppercase: false },
+          { position, maxWordsPerLine: 3, uppercase: false, treatment: "pill", activeWord: "box" },
           { withCaptions: true },
         );
         expect(inside(stage.caption, stage.safe)).toBe(true);
@@ -96,34 +113,11 @@ describe("text fitting", () => {
       900,
       fonts,
     );
-    expect(fitted.font.family).toBe(fonts.devanagari);
+    // The demo display face has no Devanagari, so the browser takes every Devanagari glyph from the brand's face.
+    expect(fitted.font.fallback).toBe(fonts.devanagari);
     expect(fitted.letterSpacing).toBe(0);
   });
 });
-
-function checkTexts(
-  texts: Record<string, PlacedText>,
-  stage: SceneContext["stage"],
-  where: string,
-) {
-  for (const [key, t] of Object.entries(texts)) {
-    const label = `${where} ${key}`;
-    expect(t.overflow, `${label} overflows`).toBe(false);
-    expect(
-      inside(t.rect, stage.safe),
-      `${label} leaves the safe area: ${JSON.stringify(t.rect)}`,
-    ).toBe(true);
-    expect(t.lines.length * t.leading, `${label} is taller than its box`).toBeLessThanOrEqual(
-      t.rect.h + 0.5,
-    );
-    for (const line of t.lines) {
-      expect(
-        measure(line, t.font, t.fontSize, t.letterSpacing),
-        `${label} line "${line}" is wider than its box`,
-      ).toBeLessThanOrEqual(t.rect.w + 0.5);
-    }
-  }
-}
 
 function contextFor(input: RenderInput, component: ComponentId): SceneContext {
   return {
@@ -135,63 +129,102 @@ function contextFor(input: RenderInput, component: ComponentId): SceneContext {
     durationInFrames: 180,
     language: input.language,
     lines: input.lines,
+    opening: false,
+    endsOnCut: true,
   };
 }
 
-describe("every component at its longest allowed text", () => {
-  for (const brand of BRANDS) {
-    for (const aspect of ASPECTS) {
-      const longest = longestProps(brand.script);
-      const cases = [
-        ...COMPONENT_IDS.map((component) => ({ component, props: longest[component] })),
-        ...variants(brand.script),
-      ];
-      for (const { component, props } of cases) {
-        it(`${brand.tokens.name} ${aspect} ${component}${"device" in props ? ` ${props.device}` : ""}`, () => {
-          // Kinetic captions draws the narration, so give it long words to set.
-          const narration = Array.from({ length: 14 }, (_, i) => fill(14, brand.script, i)).join(
-            " ",
-          );
-          const input = sampleInput({
-            components: [component],
-            aspect,
-            tokens: brand.tokens,
-            language: brand.language,
-            captionStyle: "word_by_word",
-            sceneMs: 6000,
-          });
-          const ctx = contextFor(
-            { ...input, lines: [sampleVoicedLine("L1", narration, 0, 6000)] },
-            component,
-          );
-          const stage = ctx.stage;
-          expect(stage.width).toBe(RENDER_SIZES[aspect].width);
-          const def = COMPONENTS[component] as unknown as {
-            layout: (
-              p: unknown,
-              c: SceneContext,
-              f: number,
-            ) => { texts: Record<string, PlacedText> };
-          };
-          for (const frame of [0, 45, 90, 150]) {
-            const { texts } = def.layout(props, ctx, frame);
-            checkTexts(texts, stage, `${component} frame ${frame}`);
-            if (component !== "kinetic_captions") {
-              for (const t of Object.values(texts))
-                expect(
-                  inside(t.rect, stage.content),
-                  `${component} text runs into the caption band`,
-                ).toBe(true);
-            }
-          }
+function worstCases(
+  tokens: SceneContext["tokens"],
+  script: Script,
+  language: "en" | "hi",
+  name: string,
+  frames: number[],
+) {
+  for (const aspect of ASPECTS) {
+    const longest = longestProps(script);
+    const cases = [
+      ...COMPONENT_IDS.map((component) => ({ component, props: longest[component] })),
+      ...variants(script).map((v) => ({ component: v.component, props: v.props })),
+    ];
+    cases.forEach(({ component, props }, n) => {
+      it(`${name} ${aspect} ${component} #${n}`, () => {
+        // Kinetic captions draws the narration, so give it long words to set.
+        const narration = Array.from({ length: 14 }, (_, i) => fill(14, script, i)).join(" ");
+        const input = sampleInput({
+          components: [component],
+          aspect,
+          tokens,
+          language,
+          captionStyle: "word_by_word",
+          sceneMs: 6000,
         });
-      }
-    }
+        const ctx = contextFor(
+          { ...input, lines: [sampleVoicedLine("L1", narration, 0, 6000)] },
+          component,
+        );
+        const stage = ctx.stage;
+        expect(stage.width).toBe(RENDER_SIZES[aspect].width);
+        const def = COMPONENTS[component] as unknown as {
+          layout: (p: unknown, c: SceneContext, f: number) => { texts: Record<string, PlacedText> };
+        };
+        const parsed = COMPONENT_PROPS[component].parse(props);
+        for (const frame of frames) {
+          const { texts } = def.layout(parsed, ctx, frame);
+          checkTexts(texts, stage, `${component} frame ${frame}`);
+          checkNoOverlap(texts, `${component} frame ${frame}`);
+          if (component !== "kinetic_captions") {
+            for (const [k, t] of Object.entries(texts))
+              expect(
+                inside(t.rect, stage.content),
+                `${component} ${k} runs into the caption band`,
+              ).toBe(true);
+          }
+        }
+      });
+    });
   }
+}
+
+describe("every component at its longest allowed text", () => {
+  for (const brand of BRANDS)
+    worstCases(brand.tokens, brand.script, brand.language, brand.tokens.name, [0, 45, 90, 150]);
+});
+
+describe("every component at its longest allowed text, in every style look", () => {
+  for (const l of LOOKS)
+    worstCases(l.tokens, l.script, l.language, `${l.look} ${l.language}`, [0, 120]);
+});
+
+describe("overlap check", () => {
+  it("catches two blocks that cover each other", () => {
+    const fonts = loadTokens("demo").fonts;
+    const fitted = fitText(
+      {
+        text: "Overlap",
+        role: "body",
+        weight: 700,
+        size: 40,
+        minSize: 40,
+        maxLines: 1,
+        lineHeight: 1.2,
+      },
+      400,
+      fonts,
+    );
+    const a = { ...fitted, rect: { x: 100, y: 100, w: 400, h: fitted.height } };
+    const b = { ...fitted, rect: { x: 120, y: 110, w: 400, h: fitted.height } };
+    expect(() => checkNoOverlap({ a, b }, "test")).toThrow(/overlaps/);
+    const c = { ...fitted, rect: { x: 100, y: 100 + fitted.height + 2, w: 400, h: fitted.height } };
+    expect(() => checkNoOverlap({ a, c }, "test")).not.toThrow();
+  });
 });
 
 describe("caption layer", () => {
-  for (const brand of BRANDS) {
+  for (const brand of [
+    ...BRANDS,
+    ...LOOKS.map((l) => ({ ...l, tokens: { ...l.tokens, name: `${l.look} ${l.language}` } })),
+  ]) {
     for (const aspect of ASPECTS) {
       for (const captionStyle of ["word_by_word", "phrase_block"] as const) {
         it(`${brand.tokens.name} ${aspect} ${captionStyle} stays in its band at the longest words`, () => {

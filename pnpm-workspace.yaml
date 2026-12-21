@@ -5,3 +5,7 @@ allowBuilds:
   '@swc/core': false
   esbuild: true
   protobufjs: false
+
+# https://pnpm.io/settings#patcheddependencies
+patchedDependencies:
+  '@remotion/renderer@4.0.550': packages/render/remotion-renderer.patch

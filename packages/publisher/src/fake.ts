@@ -18,6 +18,7 @@ export class FakeChannel implements YouTube, Instagram {
   readonly script: Script[] = [];
   polls = 0;
   report: Health = { valid: true, permissions: true, ageDays: 0, remaining: 50 };
+  private blocked = new Set<string>();
   private containers = 0;
   private delayed: Post[] = [];
 
@@ -33,19 +34,30 @@ export class FakeChannel implements YouTube, Instagram {
     const result = this.script.shift();
     if (result === "auth" || result === "quota") throw new Fault(result);
     const id = a.platform + "-" + (this.posts.length + this.delayed.length + 1);
+    if (result === "private") this.blocked.add(id);
     if (result !== "timeout_absent")
       (result === "timeout_late" ? this.delayed : this.posts).push({
         account: a.id,
         key: p.idempotency_key,
         id,
         at: new Date(Math.max(+p.slot_at, +this.clock.now())),
-        visible: result !== "private",
+        visible: a.platform === "instagram" && result !== "private",
       });
     if (result?.startsWith("timeout")) throw new Fault("unknown");
     return Promise.resolve(id);
   }
   upload(j: Job) {
     return this.send(j.account, j.publication);
+  }
+  async makePublic(j: Job, id: string) {
+    await j.guard();
+    const post = this.posts.find((p) => p.id === id && p.account === j.account.id);
+    if (!post) throw new Fault("unknown");
+    this.calls.push("public");
+    if (!this.blocked.has(id) && !post.visible) {
+      post.visible = true;
+      post.at = this.clock.now();
+    }
   }
   thumbnail() {
     this.calls.push("thumbnail");

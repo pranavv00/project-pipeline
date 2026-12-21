@@ -2,31 +2,34 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { ComponentProps } from "@studio/core";
 import { stack, type StackItem } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
-import { enter, riseStyle, TextBlock } from "../ui";
+import { enter, holdDrift, sceneFrame } from "../motion";
+import { riseStyle, TextBlock } from "../ui";
+import { driftStyle } from "./kit";
 
 type Props = ComponentProps["quote_card"];
 
 /** Space above the quote for the drawn quotation mark. */
-const MARK = 130;
+const MARK = 140;
 
 function layout(props: Props, { stage, tokens }: SceneContext) {
   const portrait = stage.aspect === "9:16";
   const c = stage.content;
   const w = portrait ? c.w : Math.min(c.w, 1500);
+  const serif = tokens.fonts.serif !== undefined;
   const items: StackItem[] = [
     {
       key: "quote",
       spec: {
         text: props.quote,
-        role: "display",
-        weight: 800,
-        size: portrait ? 74 : 66,
-        minSize: 36,
+        role: serif ? "serif" : "display",
+        weight: serif ? 500 : 800,
+        size: portrait ? 78 : 70,
+        minSize: 40,
         maxLines: portrait ? 8 : 5,
-        lineHeight: 1.12,
-        letterSpacing: -0.01,
+        lineHeight: serif ? 1.16 : 1.1,
+        letterSpacing: serif ? -0.01 : -0.015,
       },
-      gapAfter: 52,
+      gapAfter: 56,
     },
     {
       key: "attribution",
@@ -34,13 +37,13 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: props.attribution,
         role: "body",
         weight: 700,
-        size: portrait ? 42 : 40,
+        size: portrait ? 42 : 38,
         minSize: 28,
         maxLines: 2,
         lineHeight: 1.25,
         align: "right",
       },
-      width: w - 64,
+      width: w - 72,
       gapAfter: 10,
     },
   ];
@@ -50,14 +53,14 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
       spec: {
         text: props.source,
         role: "body",
-        weight: 400,
-        size: 32,
-        minSize: 24,
+        weight: 500,
+        size: portrait ? 34 : 30,
+        minSize: 26,
         maxLines: 1,
         lineHeight: 1.3,
         align: "right",
       },
-      width: w - 64,
+      width: w - 72,
     });
   }
   const { texts } = stack(
@@ -70,25 +73,27 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
 }
 
 function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
-  const frame = useCurrentFrame();
+  const raw = useCurrentFrame();
+  const frame = sceneFrame(raw, ctx);
   const { texts } = layout(props, ctx);
-  const { colors, motion } = ctx.tokens;
-  const p = (i: number) => enter(frame, ctx.fps, motion, i);
+  const { tokens, fps } = ctx;
+  const { colors, motion } = tokens;
+  const p = (i: number, delay = 0) => enter(frame, fps, motion, i, delay);
   const quote = texts.quote!;
   const attribution = texts.attribution!;
+  const lines = quote.lines.length;
   return (
-    <AbsoluteFill>
+    <AbsoluteFill style={driftStyle(holdDrift(raw, fps), quote.rect.x, quote.rect.y)}>
       <svg
         width={150}
         height={110}
         viewBox="0 0 150 110"
         style={{
           position: "absolute",
-          left: quote.rect.x - 6,
-          top: quote.rect.y - MARK + 6,
+          left: quote.rect.x - 4,
+          top: quote.rect.y - MARK + 10,
           opacity: p(0),
-          transform: `scale(${0.7 + 0.3 * p(0)})`,
-          transformOrigin: "left bottom",
+          transform: `translateY(${(1 - p(0)) * 30}px)`,
         }}
       >
         <path
@@ -96,13 +101,13 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
           fill={colors.accent}
         />
       </svg>
-      <TextBlock t={quote} color={colors.text} style={riseStyle(p(1))} />
+      <TextBlock t={quote} color={colors.text} reveal={(i) => p(i + 1)} />
       <div
         style={{
           position: "absolute",
           left: quote.rect.x,
           top: attribution.rect.y + attribution.leading / 2 - 3,
-          width: 44 * p(3),
+          width: 48 * p(lines + 1),
           height: 6,
           borderRadius: 3,
           background: colors.accent,
@@ -111,13 +116,13 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
       <TextBlock
         t={attribution}
         color={colors.text}
-        style={{ textAlign: "left", ...riseStyle(p(3), 16) }}
+        style={{ textAlign: "left", ...riseStyle(p(lines + 1), 16) }}
       />
       {texts.source && (
         <TextBlock
           t={texts.source}
           color={colors.muted}
-          style={{ textAlign: "left", ...riseStyle(p(4), 16) }}
+          style={{ textAlign: "left", ...riseStyle(p(lines + 2), 16) }}
         />
       )}
     </AbsoluteFill>

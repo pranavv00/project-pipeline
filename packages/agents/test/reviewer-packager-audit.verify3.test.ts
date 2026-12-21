@@ -102,18 +102,45 @@ it("forwards both rendered frames and all three thumbnail images to the reviewer
   ]);
 });
 
-// BUG: packageVideo's check() only validates titles, thumbnails and summary; tags and hashtags
-// bypass both the invented-number check and the URL/clickbait check.
-it.fails("rejects invented numbers and URLs inside package tags and hashtags", async () => {
-  const bad = structuredClone(draft);
-  bad.tags = ["99% discount", "https://spam.example"];
-  bad.hashtags = ["#clickhere", "#save99percent"];
-  const runner = createOfflineRunner({
-    db,
-    clock,
-    script: { packager: Array(3).fill({ output: bad }) },
-  });
-  await expect(packageVideo(runner, videoId, makeScript())).rejects.toBeInstanceOf(
-    AgentOutputError,
+it("rejects invented numbers and URLs inside package tags and hashtags", async () => {
+  for (const [field, value, reason] of [
+    ["tags", "99% discount", /only numbers/],
+    ["hashtags", "#save99percent", /only numbers/],
+    ["hashtags", "#TechIn24Discount", /only numbers/],
+    ["tags", "https://spam.example", /links/],
+    ["hashtags", "#https://spam.example", /hashtags/],
+    ["tags", "click here", /clickbait/],
+    ["hashtags", "#clickhere", /clickbait/],
+    ["hashtags", "#Shocking_Truth", /clickbait/],
+  ] as const) {
+    const bad = { ...draft, [field]: [value] };
+    const runner = createOfflineRunner({
+      db,
+      clock,
+      script: { packager: Array(3).fill({ output: bad }) },
+    });
+    const result = packageVideo(runner, videoId, makeScript());
+    await expect(result, value).rejects.toBeInstanceOf(AgentOutputError);
+    await expect(result, value).rejects.toThrow(reason);
+  }
+});
+
+it("accepts the channel's own name as a label, and nothing built on it", async () => {
+  const own = { ...draft, tags: ["tech in 24"], hashtags: ["#TechIn24"] };
+  const packager = (output: typeof draft) =>
+    createOfflineRunner({ db, clock, script: { packager: Array(3).fill({ output }) } });
+  // The brand's name holds a number that is not in the narration. As its own label it is allowed.
+  await expect(
+    packageVideo(packager(own), videoId, makeScript(), "Tech in 24"),
+  ).resolves.toMatchObject({ hashtags: ["#TechIn24"] });
+  // Without the brand, or for another brand, the same labels are an invented figure.
+  await expect(packageVideo(packager(own), videoId, makeScript())).rejects.toThrow(/only numbers/);
+  await expect(packageVideo(packager(own), videoId, makeScript(), "Science in 60")).rejects.toThrow(
+    /only numbers/,
   );
+  // The name does not make its number free to use elsewhere.
+  const stretched = { ...draft, tags: ["tech in 24"], hashtags: ["#TechIn24Discount"] };
+  await expect(
+    packageVideo(packager(stretched), videoId, makeScript(), "Tech in 24"),
+  ).rejects.toThrow(/only numbers/);
 });

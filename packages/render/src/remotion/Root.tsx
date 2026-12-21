@@ -4,7 +4,9 @@ import { COMPOSITION_IDS } from "../ids";
 import { showcaseInput } from "../samples";
 import { loadTokens } from "../tokens";
 import { StillComposition, VideoComposition, type StillProps } from "./compositions";
+import { CoverComposition, type CoverProps } from "./cover";
 import { loadBundledFonts } from "./fonts";
+import { SpecimenComposition } from "./specimen";
 import { sceneFrames, videoFrames } from "./scene";
 
 void loadBundledFonts();
@@ -40,6 +42,18 @@ const stillMetadata: CalculateMetadataFunction<StillProps> = ({ props }) => {
   };
 };
 
+/** The cover is drawn at the video's own size, 1080x1920 or 1920x1080, and rendered at frame 0. */
+const coverMetadata: CalculateMetadataFunction<CoverProps> = ({ props }) => {
+  const input = RenderInput.parse(props.input);
+  // As long as the video: the frozen hero frame inside must fall within the composition.
+  return {
+    ...RENDER_SIZES[input.aspect],
+    fps: input.fps,
+    durationInFrames: videoFrames(input),
+    props: { ...props, input },
+  };
+};
+
 const sample = showcaseInput(loadTokens("demo"), "9:16");
 
 export function RemotionRoot() {
@@ -62,6 +76,25 @@ export function RemotionRoot() {
         calculateMetadata={stillMetadata}
         width={1080}
         height={1920}
+        fps={30}
+        durationInFrames={1}
+      />
+      <Composition
+        id={COMPOSITION_IDS.cover}
+        component={CoverComposition}
+        defaultProps={{ input: sample, headline: "Tech in 24" }}
+        calculateMetadata={coverMetadata}
+        width={1080}
+        height={1920}
+        fps={30}
+        durationInFrames={1}
+      />
+      <Composition
+        id={COMPOSITION_IDS.specimen}
+        component={SpecimenComposition}
+        defaultProps={{ tokens: loadTokens("demo"), look: "demo" }}
+        width={1080}
+        height={2120}
         fps={30}
         durationInFrames={1}
       />

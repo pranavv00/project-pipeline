@@ -136,7 +136,9 @@ describe("the demo slate offline, from recorded script to recorded package", () 
   it.each(DEMO_TOPICS)("$topic", async (topic) => {
     const videoId = await createVideoAt(db, "rendered", { topic: topic.topic });
     const script = await demoScript(topic);
-    const { draft, fallback } = await draftPackage(recordingsOnly(), videoId, script);
+    const runner = recordingsOnly();
+
+    const { draft, fallback } = await draftPackage(runner, videoId, script, "Tech in 24");
     expect(fallback).toBe(false);
     expect(winningTitle(draft)).toBe(topic.title);
     expect(new Set(draft.thumbnails).size).toBe(3);
@@ -175,6 +177,7 @@ describe("the reviewer fails closed", () => {
     // No invented scores: the reviewer offers the runner nothing to fall back to.
     expect(seen).toHaveLength(1);
     expect(seen[0]!.offline).toBeUndefined();
+    expect(seen[0]!.images).toEqual(["frame-1.png", "cover-0.png", "cover-1.png", "cover-2.png"]);
     const { rows } = await db.query("SELECT model, status FROM agent_runs WHERE video_id=$1", [
       videoId,
     ]);
@@ -239,6 +242,7 @@ describe("the packager's offline fallback", () => {
       createOfflineRunner({ db }),
       videoId,
       await demoScript(DEMO_TOPICS[2]),
+      "Tech in 24",
     );
     expect(fallback).toBe(false);
   });
