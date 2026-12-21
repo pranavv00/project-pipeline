@@ -146,3 +146,19 @@ it("accepts a three-second Reel and detects edit lists and a trailing index", ()
     await muxAudio(original, original, ready);
     expect((await preflight(ready, "instagram_reels")).errors).toEqual([]);
   }));
+
+it("turns full-range scenes from an installed Chrome into ordinary video, white still white", () =>
+  temporary(async (dir) => {
+    const scene = join(dir, "scene.mp4");
+    const joined = join(dir, "joined.mp4");
+    const white = "color=white:size=64x64:duration=0.2,scale=out_range=pc,format=yuvj420p";
+    await ffmpeg(["-f", "lavfi", "-i", white, "-c:v", "libx264", scene]);
+    expect((await probe(scene)).pixelFormat).toBe("yuvj420p");
+    await concatVideos([scene, scene], joined);
+    expect((await probe(joined)).pixelFormat).toBe("yuv420p");
+    const { stderr } = await ffmpeg([
+      ...["-i", joined, "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG"],
+      ...["-f", "null", "-"],
+    ]);
+    expect(Number(/YAVG=([\d.]+)/.exec(stderr)![1])).toBeCloseTo(235, -1);
+  }));

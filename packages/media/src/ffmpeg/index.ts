@@ -81,6 +81,8 @@ export async function mixNarration(voice: string, music: string, output: string)
 const mp4 = ["-movflags", "+faststart", "-use_editlist", "0", "-f", "mp4"];
 const h264 = ["-c:v", "libx264", "-pix_fmt", "yuv420p"];
 const aac = ["-c:a", "aac", "-ar", "48000", "-b:a", "128k"];
+// An installed Chrome hands frames over as JPEG, whose full colour range players misread.
+const videoRange = "scale=out_range=tv,format=yuv420p";
 
 /** Replace the picture's soundtrack with AAC, keeping compatible H.264 frames. */
 export async function muxAudio(picture: string, sound: string, output: string) {
@@ -95,7 +97,7 @@ export async function muxAudio(picture: string, sound: string, output: string) {
     "0:v:0",
     "-map",
     "1:a:0",
-    ...(copy ? ["-c:v", "copy"] : h264),
+    ...(copy ? ["-c:v", "copy"] : ["-vf", videoRange, ...h264]),
     ...aac,
     ...mp4,
     resolve(output),
@@ -107,8 +109,9 @@ export async function concatVideos(files: string[], output: string) {
   if (!files.length) throw new Error("Need at least one scene");
   const audio = !!(await probe(files[0]!)).audioCodec;
   const inputs = files.flatMap((file) => ["-i", resolve(file)]);
-  const labels = files.map((_, i) => "[" + i + ":v]" + (audio ? "[" + i + ":a]" : "")).join("");
-  const graph = labels + "concat=n=" + files.length + ":v=1:a=" + Number(audio);
+  const ranged = files.map((_, i) => `[${i}:v]${videoRange}[v${i}];`).join("");
+  const labels = files.map((_, i) => `[v${i}]` + (audio ? `[${i}:a]` : "")).join("");
+  const graph = ranged + labels + "concat=n=" + files.length + ":v=1:a=" + Number(audio);
   await ffmpeg([
     ...inputs,
     "-filter_complex",
