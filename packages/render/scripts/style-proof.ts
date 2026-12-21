@@ -7,11 +7,13 @@
  * Each look also gets a type specimen (specimen.png): ₹, digits and the
  * Devanagari stress lines in the look's faces.
  */
+import { browserOptions } from "../src/browser";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
-import type { AspectRatio, Language, StyleSpec } from "@studio/core";
+import { LOOK_STYLE_SPECS } from "@studio/db";
+import type { AspectRatio, Language } from "@studio/core";
 import { bundleProject, COMPOSITION_IDS, stillProps } from "../src/index";
 import { stylePreview } from "../src/samples";
 import { sceneFrames, videoFrames } from "../src/remotion/scene";
@@ -25,16 +27,8 @@ const videoOnly = args.includes("--video-only");
 const specimenOnly = args.includes("--specimen-only");
 const root = join(import.meta.dirname, "..", "docs", "styles");
 
-const CAPTIONS: Record<string, StyleSpec["captionStyle"]> = {
-  "one-chart-proof": "phrase_block",
-  "policy-to-wallet": "phrase_block",
-  "myth-vs-ledger": "word_by_word",
-  "minute-in-code": "word_by_word",
-  "paper-trail": "phrase_block",
-};
-
 const serveUrl = await bundleProject();
-const browser = await openBrowser("chrome");
+const browser = await openBrowser("chrome", browserOptions);
 const brand = loadTokens("demo");
 try {
   for (const look of looks.length ? looks : LOOK_NAMES) {
@@ -43,21 +37,26 @@ try {
     if (!videoOnly) {
       const inputProps = { tokens: lookTokens(look, brand), look };
       const composition = await selectComposition({
+        ...browserOptions,
         serveUrl,
         id: COMPOSITION_IDS.specimen,
         inputProps,
         puppeteerInstance: browser,
       });
       const file = join(dir, "specimen.png");
-      await renderStill({ composition, serveUrl, inputProps, output: file, puppeteerInstance: browser });
+      await renderStill({
+        ...browserOptions,
+        composition,
+        serveUrl,
+        inputProps,
+        output: file,
+        puppeteerInstance: browser,
+      });
       console.log(file);
     }
     if (specimenOnly) continue;
-    const spec: Pick<StyleSpec, "look" | "components" | "captionStyle"> = {
-      look,
-      components: ["headline_card", "stat_callout", "end_card"],
-      captionStyle: CAPTIONS[look] ?? "phrase_block",
-    };
+    const spec = LOOK_STYLE_SPECS[look as keyof typeof LOOK_STYLE_SPECS];
+    if (!spec) throw new Error("No seeded style for " + look);
     for (const language of ["en", "hi"] as Language[]) {
       for (const aspect of ["9:16", "16:9"] as AspectRatio[]) {
         const input = stylePreview(spec, brand, aspect, language);
@@ -69,6 +68,7 @@ try {
             const exit = Math.ceil((input.tokens.motion.exitMs / 1000) * input.fps);
             const props = stillProps(input, scene.id, Math.max(0, durationInFrames - exit - 3));
             const composition = await selectComposition({
+              ...browserOptions,
               serveUrl,
               id: COMPOSITION_IDS.still,
               inputProps: props,
@@ -77,6 +77,7 @@ try {
             const file = join(dir, "scenes", tag, `${scene.id}-${scene.component}.png`);
             mkdirSync(join(dir, "scenes", tag), { recursive: true });
             await renderStill({
+              ...browserOptions,
               composition,
               serveUrl,
               inputProps: props,
@@ -87,6 +88,7 @@ try {
           }
           const coverProps = { input, ...previewCover(look, language)! };
           const coverComp = await selectComposition({
+            ...browserOptions,
             serveUrl,
             id: COMPOSITION_IDS.cover,
             inputProps: coverProps,
@@ -94,6 +96,7 @@ try {
           });
           const cover = join(dir, `cover-${tag}.png`);
           await renderStill({
+            ...browserOptions,
             composition: coverComp,
             serveUrl,
             inputProps: coverProps,
@@ -104,6 +107,7 @@ try {
         }
         if (noVideo) continue;
         const composition = await selectComposition({
+          ...browserOptions,
           serveUrl,
           id: COMPOSITION_IDS.video,
           inputProps: input,
@@ -111,6 +115,7 @@ try {
         });
         const video = join(dir, `preview-${tag}.mp4`);
         await renderMedia({
+          ...browserOptions,
           composition,
           serveUrl,
           codec: "h264",
@@ -118,6 +123,8 @@ try {
           outputLocation: video,
           puppeteerInstance: browser,
           crf: 23,
+          concurrency: 4,
+          licenseKey: "free-license",
         });
         const total = videoFrames(input);
         const frames = join(dir, "frames", tag);

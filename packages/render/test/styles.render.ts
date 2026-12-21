@@ -1,17 +1,24 @@
+import { sceneFrame } from "../src/remotion/motion";
+import { browserOptions } from "../src/browser";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
-import { RENDER_SIZES, type AspectRatio } from "@studio/core";
+import { COMPONENT_IDS, RENDER_SIZES, type AspectRatio } from "@studio/core";
 import { LOOK_STYLE_SPECS } from "@studio/db";
 import { bundleProject, COMPOSITION_IDS, stillProps } from "../src/index";
 import { makeStage, type Rect } from "../src/layout/safe-area";
-import { sceneFrames } from "../src/remotion/scene";
-import { stylePreview } from "../src/samples";
+import { sceneFrames, sceneContext } from "../src/remotion/scene";
+import { sampleInput, sampleVoicedLine, stylePreview } from "../src/samples";
 import { previewCover } from "../src/style-previews";
-import { loadTokens } from "../src/tokens";
+import { longestProps, fill } from "./longest";
+import { checkTexts, checkNoOverlap } from "./text-geometry";
+import { COMPONENTS } from "../src/remotion/components";
+import { captionLayout } from "../src/remotion/caption-layer";
+import type { ComponentDef } from "../src/remotion/component-types";
+import { tokensForStyle, loadTokens } from "../src/tokens";
 
 const out = mkdtempSync(join(tmpdir(), "studio-styles-"));
 
@@ -40,13 +47,48 @@ describe("style looks, rendered", () => {
 
   beforeAll(async () => {
     serveUrl = await bundleProject();
-    browser = await openBrowser("chrome");
+    browser = await openBrowser("chrome", browserOptions);
   });
   afterAll(async () => {
     await browser?.close({ silent: true });
   });
 
   for (const [slug, spec] of Object.entries(LOOK_STYLE_SPECS)) {
+    const longest = longestProps("devanagari");
+    for (const component of COMPONENT_IDS) {
+      it(`${slug} · ${component} · longest Hindi portrait still`, async () => {
+        const input = sampleInput({
+          aspect: "9:16",
+          language: "hi",
+          tokens: tokensForStyle(brand, spec),
+          captionStyle: spec.captionStyle,
+          components: [component],
+          sceneMs: 6000,
+        });
+        const scene = input.scenes[0]!;
+        scene.props = { ...longest[component] };
+        const narration = Array.from({ length: 14 }, (_, i) => fill(14, "devanagari", i)).join(" ");
+        input.lines = [sampleVoicedLine("L1", narration, 0, 6000)];
+        const frame = 150;
+        const ctx = sceneContext(input, scene);
+        const def = COMPONENTS[component] as ComponentDef<typeof component>;
+        const { texts } = def.layout(longest[component], ctx, sceneFrame(frame, ctx));
+        const caption = captionLayout(input, (frame * 1000) / input.fps);
+        const blocks = caption ? { ...texts, narration: caption.block } : texts;
+        checkTexts(blocks, ctx.stage, component);
+        checkNoOverlap(blocks, component);
+        const options = {
+          ...browserOptions,
+          serveUrl,
+          puppeteerInstance: browser,
+          inputProps: stillProps(input, scene.id, frame),
+        };
+        const composition = await selectComposition({ ...options, id: COMPOSITION_IDS.still });
+        const file = join(out, `${slug}-long-${component}.png`);
+        await renderStill({ ...options, composition, output: file });
+        expect(pictureStats(file, ctx.stage.content).spread).toBeGreaterThan(80);
+      });
+    }
     it(`${slug}: every scene of the Hindi 9:16 preview and both covers render, sized right and not blank`, async () => {
       // Hindi in 9:16 is the narrowest, tallest case each look has.
       const aspect: AspectRatio = "9:16";
@@ -56,6 +98,7 @@ describe("style looks, rendered", () => {
         const { durationInFrames } = sceneFrames(scene, input.fps);
         const inputProps = stillProps(input, scene.id, durationInFrames - 12);
         const composition = await selectComposition({
+          ...browserOptions,
           serveUrl,
           id: COMPOSITION_IDS.still,
           inputProps,
@@ -63,6 +106,7 @@ describe("style looks, rendered", () => {
         });
         const file = join(out, `${slug}-${scene.id}.png`);
         await renderStill({
+          ...browserOptions,
           composition,
           serveUrl,
           inputProps,
@@ -79,6 +123,7 @@ describe("style looks, rendered", () => {
         const coverInput = stylePreview(spec, brand, coverAspect, "en");
         const inputProps = { input: coverInput, ...previewCover(slug, "en")! };
         const composition = await selectComposition({
+          ...browserOptions,
           serveUrl,
           id: COMPOSITION_IDS.cover,
           inputProps,
@@ -89,6 +134,7 @@ describe("style looks, rendered", () => {
         );
         const file = join(out, `${slug}-cover-${coverAspect.replace(":", "x")}.png`);
         await renderStill({
+          ...browserOptions,
           composition,
           serveUrl,
           inputProps,

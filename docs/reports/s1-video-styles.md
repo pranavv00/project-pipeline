@@ -1,3 +1,20 @@
+# s1-video-styles: finished by the lead after the worker ran out of credits (2026-12-21)
+
+The continuation worker (Astra 6.3) stopped at about 06:12 IST when the Codex workspace ran out of credits. It had finished its changes and was on its final check, and it wrote no final message. The lead then ran pnpm check in the worktree: 90 files, 1589 passed, 8 expected failures. What follows are the worker's own progress notes from its log, in order. They are its account, not the lead's.
+
+- I’ll read the common rules and worker instructions first, then compare the checkpoint report with the merged branch and the proof files on disk.
+- The checkpoint has all 20 preview MP4s. I’ll check their frames and build the five sheets from those renders. The first 12 pairs of simultaneous production renders finished without the reported navigation error, though I did see two bundlers collide while writing Webpack’s cache. I’ll test browser navigation separately.
+- I opened the five sheets, the font specimens and six sampled frames from each of the 20 videos. Policy to Wallet opens on “−₹0” while it waits for the spoken amount, and Minute in Code has the same problem with “−0%”. I’ll adjust the counters so they move from the start and still land on the spoken number. Paper Trail’s type specimen also needs more room at the bottom.
+- I ran 92 pairs of production renders without a spontaneous navigation failure. Remotion can report “no response” when Chrome has delivered the document but its extra HTTP metadata arrives late. I’ll test that ordering deliberately with two real renders and check that the fix still preserves HTTP errors.
+- The five sheets are 174–227 KB each. I checked the new Policy to Wallet opening in both shapes and confirmed the counter is already moving on frame zero. The timing tests pass in both languages, and all seven bundled licence files match the pinned Google Fonts originals byte for byte. The preview videos are rendering one at a time.
+- I’ve added 95 browser-rendered stress cases, covering every component in every look with long Hindi text in portrait. I also changed two covers so Minute in Code shows its code diff and Policy to Wallet shows the worked bill. The bill now freezes after the total lands, so a thumbnail can’t capture an intermediate amount.
+- Thirteen of the 20 fresh previews have finished. I’ve reviewed the new frames for Policy to Wallet, Minute in Code and One-Chart Proof. The chart counter now holds its last digit for the spoken beat. I’ll run the concurrency test after the remaining exports so the test pair is the only overlap I create.
+- All 20 exports finished. The two-render test reproduced the owner’s exact error on localhost port 3003 when I delayed Chrome’s extra headers. It also showed that Remotion lost a genuine 404 under the same timing. I’ll apply the fix to the pinned renderer dependency and rerun both cases, leaving the other worker’s driver untouched.
+- The patched renderer passed all three regression tests. Concurrent stills finished with delayed headers, the 404 stayed visible, and two production workers wrote separate MP4s. I also verified all 20 preview files with FFprobe and reviewed their 120 sampled frames. I’ll run the full render suite and the single root check next.
+- The render suite has written all 95 stress stills, 38 style scenes and covers, and 76 component samples. I inspected the dense Hindi bar chart at a larger size and checked the revised bill covers. All four covers show the settled ₹28,475 total. The largest changed file is the 272 KB lockfile.
+
+---
+
 # s1-video-styles: work log
 
 Worker: Studio motion designer, worktree `piepline-wt/s1-video-styles` (branch `wt/s1-video-styles`). Nothing has been committed or pushed.

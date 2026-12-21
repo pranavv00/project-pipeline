@@ -29,14 +29,15 @@ const HERO_ORDER: ComponentId[] = [
   "document_highlight",
   "bar_chart",
   "line_chart",
-  "stat_callout",
   "worked_math",
   "code_block",
+  "stat_callout",
   "flow_chain",
   "comparison",
   "map_callout",
 ];
 
+/** Prefer the evidence behind the headline over repeating the number. */
 export function heroScene(input: RenderInput) {
   for (const id of HERO_ORDER) {
     const scene = input.scenes.find((s) => s.component === id);
@@ -48,6 +49,7 @@ export function heroScene(input: RenderInput) {
 /** The 9:16 box that survives the 3:4 and 4:5 crops. */
 export const COVER_SAFE_9x16 = { x: 60, y: 285, w: 960, h: 1350 } as const;
 
+/** Place the headline and miniature inside the cover crop. */
 export function coverLayout({ input, headline, series }: CoverProps) {
   const portrait = input.aspect === "9:16";
   const tokens = input.tokens;
@@ -103,6 +105,7 @@ export function coverLayout({ input, headline, series }: CoverProps) {
   return { texts, box, mini, portrait };
 }
 
+/** Freeze the hero scene after its last reveal for the style cover. */
 export function CoverComposition(props: CoverProps) {
   const input = RenderInput.parse(props.input);
   const { texts, mini, portrait } = coverLayout({ ...props, input });
@@ -114,9 +117,12 @@ export function CoverComposition(props: CoverProps) {
   const { durationInFrames } = sceneFrames(hero, input.fps);
   // Late in the scene, once everything has built, but before any exit.
   const exitFrames = Math.ceil((tokens.motion.exitMs / 1000) * input.fps);
+  // The receipt total can be the last spoken word. Freezing at 85% catches
+  // a plausible but incorrect subtotal while the counter is still moving.
+  const next = input.scenes[input.scenes.indexOf(hero) + 1];
   const settledFrame = Math.max(
     0,
-    Math.min(Math.round(durationInFrames * 0.85), durationInFrames - exitFrames - 2),
+    durationInFrames - 1 - (next?.transition === "cut" ? exitFrames : 0),
   );
   // Crop the hero frame to the scene's own space (no platform margins, no caption band) and scale it into the box.
   const src = makeStage(input.aspect, tokens.captions, { withCaptions: true }).content;

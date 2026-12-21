@@ -229,6 +229,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@remotion/renderer@4.0.550': f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4
+
 importers:
 
   .:
@@ -399,7 +402,7 @@ importers:
         version: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/renderer':
         specifier: 4.0.550
-        version: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/transitions':
         specifier: 4.0.550
         version: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5362,7 +5365,7 @@ snapshots:
       '@remotion/licensing': 4.0.550
       '@remotion/media-utils': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/player': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@remotion/renderer': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/renderer': 4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/studio': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/studio-protocol': 4.0.550
       '@remotion/studio-server': 4.0.550(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/helpers@0.5.24)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(typescript@6.0.3)
@@ -5497,7 +5500,7 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       remotion: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@remotion/renderer@4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@remotion/renderer@4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@remotion/licensing': 4.0.550
       '@remotion/streaming': 4.0.550
@@ -5546,7 +5549,7 @@ snapshots:
       '@babel/types': 7.24.0
       '@remotion/bundler': 4.0.550(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/helpers@0.5.24)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/codemods': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@remotion/renderer': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/renderer': 4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/studio-protocol': 4.0.550
       '@remotion/studio-shared': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@svgr/core': 8.1.0(supports-color@8.1.1)(typescript@6.0.3)
@@ -5601,7 +5604,7 @@ snapshots:
       '@remotion/openai-whisper': 4.0.550
       '@remotion/paths': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/player': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@remotion/renderer': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/renderer': 4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/sdk': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/studio-protocol': 4.0.550
       '@remotion/studio-shared': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

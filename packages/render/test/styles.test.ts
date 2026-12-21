@@ -1,7 +1,16 @@
+import {
+  countProgress,
+  countUp,
+  sceneFrame,
+  msToFrames,
+  openingHeadMs,
+  spokenAt,
+} from "../src/remotion/motion";
+import { sceneContext } from "../src/remotion/scene";
 import { describe, expect, it } from "vitest";
 import { COMPONENT_PROPS, RenderInput } from "@studio/core";
 import { LOOK_STYLE_SPECS } from "@studio/db";
-import { COVER_SAFE_9x16, coverLayout } from "../src/remotion/cover";
+import { COVER_SAFE_9x16, coverLayout, heroScene } from "../src/remotion/cover";
 import { stylePreview } from "../src/samples";
 import { previewCover, STYLE_PREVIEWS } from "../src/style-previews";
 import { LOOK_NAMES, loadTokens, lookTokens, tokensForStyle } from "../src/tokens";
@@ -70,6 +79,8 @@ describe("style previews", () => {
       it(`${slug} ${language}: the cover keeps its words inside the crop-safe box`, () => {
         for (const aspect of spec.aspects) {
           const input = stylePreview(spec, brand, aspect, language);
+          if (slug === "minute-in-code") expect(heroScene(input).component).toBe("code_block");
+          if (slug === "policy-to-wallet") expect(heroScene(input).component).toBe("worked_math");
           const cover = previewCover(slug, language)!;
           const words = cover.headline.split(/\s+/).length;
           expect(words, cover.headline).toBeGreaterThanOrEqual(3);
@@ -86,4 +97,27 @@ describe("style previews", () => {
       });
     }
   }
+});
+
+describe("stat timing", () => {
+  for (const language of ["en", "hi"] as const) {
+    it(`counts from the opening frame and lands on the spoken saving in ${language}`, () => {
+      const input = stylePreview(LOOK_STYLE_SPECS["policy-to-wallet"], brand, "9:16", language);
+      const ctx = sceneContext(input, input.scenes[0]!);
+      const value = "−₹1,525";
+      const target = ctx.lines[0]!.captions.find((t) => t.text.includes("1,525"))!;
+      const at = (frame: number) =>
+        countUp(value, countProgress(sceneFrame(frame, ctx), ctx, value, 900).progress);
+      const landing = Math.ceil(msToFrames(target.endMs - openingHeadMs(ctx.tokens), ctx.fps));
+      expect(at(0)).toMatch(/^−₹[1-9]/);
+      expect(at(landing - 1)).not.toBe(value);
+      expect(at(landing)).toBe(value);
+      expect(spokenAt(ctx, "₹30")).toBeNull();
+    });
+  }
+  it("never displays a negative zero or rounds up before the beat", () => {
+    expect(countUp("−73%", 0)).toBe("0%");
+    expect(countUp("−73%", 0.999)).toBe("−72%");
+    expect(countUp("−73%", 1)).toBe("−73%");
+  });
 });

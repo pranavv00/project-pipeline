@@ -1,3 +1,4 @@
+import { browserOptions } from "./src/browser.ts";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -7,6 +8,10 @@ import { defineConfig } from "vitest/config";
  */
 export default defineConfig({
   test: {
+    fileParallelism: false,
+    env: browserOptions.browserExecutable
+      ? { REMOTION_BROWSER_EXECUTABLE: browserOptions.browserExecutable }
+      : {},
     include: [
       "packages/render/test/**/*.render.ts",
       "packages/render/test/layout.test.ts",

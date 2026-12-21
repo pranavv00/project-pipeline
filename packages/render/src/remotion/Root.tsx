@@ -94,7 +94,7 @@ export function RemotionRoot() {
         component={SpecimenComposition}
         defaultProps={{ tokens: loadTokens("demo"), look: "demo" }}
         width={1080}
-        height={1920}
+        height={2120}
         fps={30}
         durationInFrames={1}
       />

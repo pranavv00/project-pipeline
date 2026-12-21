@@ -20,9 +20,9 @@ type Motion = DesignTokens["motion"];
 
 /** The fixed steps of the language, in milliseconds, scaled by a look's enterMs where it makes sense. */
 export const BEAT = {
-  /** Shortest time a number may take to count. */
+  /** Minimum counting time after the supporting rows appear. */
   countMinMs: 520,
-  /** Longest a number counts before it lands. */
+  /** Maximum counting time for a chart or receipt. */
   countMaxMs: 1500,
   /** How far ahead of the spoken number a chart starts its hero element. */
   leadMs: 450,
@@ -127,15 +127,13 @@ export function spokenAt(
   if (!wanted) return null;
   const tokens: CaptionToken[] = ctx.lines.flatMap((l) => l.captions);
   const exact = tokens.find((t) => digitsOf(t.text) === wanted);
-  const loose =
-    exact ?? tokens.find((t) => wanted.length >= 2 && digitsOf(t.text).startsWith(wanted));
-  if (!loose) return null;
-  return edge === "end" ? loose.endMs : loose.startMs;
+  if (!exact) return null;
+  return edge === "end" ? exact.endMs : exact.startMs;
 }
 
 /**
- * Count-up progress for a number that should land when it is said: it counts
- * for between countMinMs and countMaxMs and arrives on the spoken word's end.
+ * Standalone counters move immediately. Receipts wait for the preceding rows.
+ * A spoken value lands on its final syllable, even early in a scene.
  * When the number is not spoken it lands `fallbackMs` into the scene.
  */
 export function countProgress(
@@ -146,8 +144,10 @@ export function countProgress(
   startNotBeforeMs = 0,
 ): { progress: number; landMs: number } {
   const said = spokenAt(ctx, value);
-  const landMs = Math.max(startNotBeforeMs + BEAT.countMinMs, said ?? fallbackMs);
-  const startMs = Math.max(startNotBeforeMs, landMs - BEAT.countMaxMs);
+  const standalone = startNotBeforeMs === 0;
+  const earliest = standalone ? 1000 / ctx.fps : startNotBeforeMs + BEAT.countMinMs;
+  const landMs = Math.max(earliest, said ?? fallbackMs);
+  const startMs = standalone ? 0 : Math.max(startNotBeforeMs, landMs - BEAT.countMaxMs);
   const t = interpolate(
     frame,
     [msToFrames(startMs, ctx.fps), msToFrames(landMs, ctx.fps)],
@@ -180,14 +180,17 @@ export function countUp(value: string, progress: number): string {
   const decimals = number.split(".")[1]?.length ?? 0;
   const indian = /\d,\d\d,\d{3}/.test(number);
   const grouped = number.includes(",");
-  const current = target * Math.max(0, progress);
+  // Keep the final digit for the beat, even if easing would round up early.
+  const unit = 10 ** -decimals;
+  const current = Math.max(0, Math.min(target - unit, target * progress));
   const formatted = grouped
     ? new Intl.NumberFormat(indian ? "en-IN" : "en-US", {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
       }).format(current)
     : current.toFixed(decimals);
-  return `${prefix}${formatted}${suffix}`;
+  const sign = Number(formatted.replace(/,/g, "")) === 0 ? prefix.replace(/[−+-]/, "") : prefix;
+  return `${sign}${formatted}${suffix}`;
 }
 
 /**
