@@ -34,6 +34,7 @@ export function prepareSpeech(
   text: string,
   language: Language,
   pronunciation: Record<string, string> = {},
+  supportsPhonemes = false,
 ) {
   const dictionary = new Map(
     Object.entries(pronunciation).map(([key, value]) => [key.toLowerCase(), value.trim()]),
@@ -53,7 +54,13 @@ export function prepareSpeech(
   const digits = text.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966));
   function add(shown: string, spoken: string, highlight: boolean) {
     const voiced = names
-      ? spoken.replace(names, (word) => dictionary.get(word.toLowerCase()) || word)
+      ? spoken.replace(names, (word) => {
+          const value = dictionary.get(word.toLowerCase()) || word;
+          // "LYBE nits /lˈaɪbnɪts/" supplies both forms. Bare IPA falls back to the name.
+          const entry = /^(?:(.*?)\s+)?\/([^/\s]+)\/$/u.exec(value);
+          if (!entry) return value;
+          return supportsPhonemes ? `[${word}](/${entry[2]}/)` : entry[1] || word;
+        })
       : spoken;
     const words = voiced.trim().split(/\s+/);
     tokens.push({ text: shown, words, highlight });
@@ -106,4 +113,9 @@ export function timeCaptions(tokens: SpeechToken[], words: SpokenWord[]): Captio
       endMs: last.endMs,
     };
   });
+}
+
+/** Remove Kokoro pronunciation directives before matching words to a transcript. */
+export function withoutPhones(text: string) {
+  return text.replace(/\[([^\]]+)\]\(\/[^/\s]+\/\)/gu, "$1");
 }
