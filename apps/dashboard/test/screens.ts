@@ -96,6 +96,12 @@ export const SHOTS: Shot[] = [
     steps: [`await __key("k", { metaKey: true })`, `await __wait(900)`],
   },
   { name: "shortcuts", path: "/today", ...desktop, steps: [`await __key("?")`] },
+  ...[desktop, phone].map((size) => ({
+    name: size === desktop ? "results" : "results-phone",
+    path: "/results",
+    ...size,
+    steps: [`document.querySelector(".result-filter input")?.click()`],
+  })),
   ...SCREENS.flatMap((s) => [
     { name: s, path: "/" + s, ...desktop },
     { name: s + "-phone", path: "/" + s, ...phone },
