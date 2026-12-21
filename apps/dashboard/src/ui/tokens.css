@@ -118,12 +118,12 @@
     --font-mono: "Studio Mono", "IBM Plex Mono", ui-monospace, Menlo, monospace;
 
     --text-2xs: 11px;
-    --text-xs: 12px;
-    --text-sm: 12.5px;
-    --text-base: 13px;
-    --text-md: 14px;
-    --text-lg: 16px;
-    --text-xl: 20px;
+    --text-xs: 12.5px;
+    --text-sm: 13.5px;
+    --text-base: 14px;
+    --text-md: 15px;
+    --text-lg: 17px;
+    --text-xl: 21px;
     --text-2xl: 26px;
     --text-3xl: 34px;
     --text-4xl: 44px;

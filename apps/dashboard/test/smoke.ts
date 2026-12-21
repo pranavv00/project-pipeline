@@ -11,6 +11,9 @@ import {
   applyVideoEvent,
   DEMO_BRAND_ID,
   ensureAccount,
+  forWorkspace,
+  LOCAL_OWNER_USER_ID,
+  LOCAL_WORKSPACE_ID,
   migrate,
   openEmbedded,
   recordScoutPoll,
@@ -25,9 +28,10 @@ const png = Buffer.from(
   "base64",
 );
 async function seed(dir: string) {
-  const db = await openEmbedded(dir);
+  const embedded = await openEmbedded(dir);
+  const db = forWorkspace(embedded, LOCAL_WORKSPACE_ID, LOCAL_OWNER_USER_ID);
   try {
-    await migrate(db);
+    await migrate(embedded);
     await seedDemo(db);
     const now = systemClock.now();
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now);
@@ -65,7 +69,7 @@ async function seed(dir: string) {
     });
     return artifact.id;
   } finally {
-    await db.close();
+    await embedded.close();
   }
 }
 
@@ -102,22 +106,21 @@ async function smoke(dir: string) {
     const routes: Record<string, string[]> = {
       "/": ["Check the benchmark source", "Approve video"],
       "/today": ["1 being made", "Review the compiler release", "Rest of today"],
-      "/autopilot": ["87 items today", "31 new", "Reading recorded samples"],
+      "/autopilot": ["31 new ideas today", "From 87 items read", "Reading recorded samples"],
       "/brain?note=demo%2Fniche": [
         "demo/niche.md",
-        "controller",
+        "Every brand",
         "What we learned",
         "simulated platforms",
       ],
-      "/styles": ["News in 24 hours", "Explainer with charts", "bar chart"],
+      "/styles": ["News in 24 hours", "Explainer with charts", "Looks for your own footage"],
       "/controller": [
-        "1 thing waits for you",
-        "18:30",
-        "21:00",
-        "Connected (simulated)",
-        "Approve flagged",
+        "How much runs without you",
+        "0 of 1 posted today",
+        "Not connected",
+        "Ask when unsure",
       ],
-      "/accounts": ["24 h Connect", "Connected (simulated)", "100 uploads", "PUBLISH_MODE=live"],
+      "/accounts": ["1 of 2 channels connected", "YouTube uploads", "PUBLISH_MODE=live"],
       "/accounts?result=expired": ["already used, is older than ten minutes"],
     };
     for (const [path, checks] of Object.entries(routes)) {

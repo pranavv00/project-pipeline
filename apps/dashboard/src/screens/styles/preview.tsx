@@ -1,4 +1,5 @@
 "use client";
+import "./sample-fonts.css";
 import { sampleFrame } from "./frame";
 import type { RenderInput } from "@studio/core";
 import { Player, Thumbnail } from "@remotion/player";
@@ -27,8 +28,8 @@ export function Preview({ input }: { input: RenderInput }) {
 }
 
 // https://www.remotion.dev/docs/player/thumbnail
-/** One still frame of the sample, where its first scene has settled. */
-export function Still({ input }: { input: RenderInput }) {
+/** One still frame of the sample, where the chosen scene has settled. */
+export function Still({ input, scene }: { input: RenderInput; scene: number }) {
   const portrait = input.aspect === "9:16";
   const frames = videoFrames(input);
   return (
@@ -36,7 +37,7 @@ export function Still({ input }: { input: RenderInput }) {
       component={VideoComposition}
       inputProps={input}
       durationInFrames={frames}
-      frameToDisplay={Math.min(frames - 1, sampleFrame(input))}
+      frameToDisplay={Math.min(frames - 1, sampleFrame(input, scene))}
       fps={input.fps}
       compositionWidth={portrait ? 1080 : 1920}
       compositionHeight={portrait ? 1920 : 1080}

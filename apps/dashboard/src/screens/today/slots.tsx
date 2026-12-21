@@ -46,6 +46,24 @@ export function slotState(
   return { tone: "neutral", words: "Open", open: true };
 }
 
+/** One brand's posting day in a few words: what went wrong first, else what is booked and next. */
+export function slotDay(group: SlotGroup, now: Date): { tone: Tone; words: string } {
+  if (!group.slots.length) return { tone: "neutral", words: "No posts planned today" };
+  const states = group.slots.map((s) => ({ s, state: slotState(s, group.paused, now) }));
+  const wrong = states.find((x) => x.state.tone === "attention" || x.state.tone === "danger");
+  if (wrong) return { tone: wrong.state.tone, words: wrong.s.time + " " + wrong.state.words };
+  const posted = states.filter((x) => x.s.status === "confirmed").length;
+  const next = states
+    .filter((x) => x.s.status === "scheduled" && +new Date(x.s.at) > +now)
+    .sort((a, b) => +new Date(a.s.at) - +new Date(b.s.at));
+  const parts = [
+    posted && posted + " posted",
+    next.length && `${next.length} booked, next at ${next[0]!.s.time}`,
+  ].filter(Boolean);
+  if (parts.length) return { tone: "neutral", words: parts.join(", ") };
+  return { tone: "neutral", words: group.paused ? "Publishing is paused" : "Nothing booked yet" };
+}
+
 type Placed = {
   group: SlotGroup;
   slot: SlotGroup["slots"][number];

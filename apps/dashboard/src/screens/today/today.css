@@ -15,69 +15,27 @@
     align-content: start;
     gap: var(--space-7);
     min-width: 0;
-    max-width: 1080px;
-  }
-
-  /* ---------- Header: the date, the brand, and how many things wait ---------- */
-  .today-head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-4);
-  }
-  .today-date {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--text-md);
-  }
-  .today-date > span::after {
-    content: "·";
-    margin-left: var(--space-2);
-    color: var(--text-faint);
-  }
-  .brand-picker {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 6px;
-    margin-left: -6px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-weight: var(--weight-medium);
-  }
-  .brand-picker:hover {
-    background: var(--surface-3);
-    color: var(--text-strong);
-  }
-  .brand-picker svg {
-    width: 14px;
-    height: 14px;
-    color: var(--text-muted);
-  }
-  .today-head h1 {
-    font-size: var(--text-4xl);
-    letter-spacing: var(--tracking-display);
-    line-height: var(--leading-tight);
-  }
-  .today-count {
-    color: var(--attention);
-    font-family: var(--font-sans);
-    font-variant-numeric: tabular-nums;
-  }
-  .spinning {
-    animation: spin 0.8s linear infinite;
+    max-width: 1172px;
   }
 
   /* ---------- The queue: one hero, then rows ---------- */
   .queue {
     display: grid;
     gap: 0;
+  }
+  /* The reason a run of decisions waits, said once for all of them. */
+  .queue-why {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: var(--space-6) 0 var(--space-2);
+    color: var(--attention-text);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+  }
+  .queue-why .figure {
+    color: var(--text-faint);
+    font-size: var(--text-xs);
   }
   .decision {
     position: relative;
@@ -113,9 +71,6 @@
   .decision-why {
     color: var(--attention-text);
     font-weight: var(--weight-semibold);
-  }
-  .decision-pos {
-    margin-left: auto;
   }
   .decision-title {
     color: var(--text-strong);
@@ -153,11 +108,10 @@
   }
 
   .decision.hero {
-    grid-template-columns: 264px minmax(0, 1fr);
-    gap: var(--space-8);
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: var(--space-9);
     align-items: center;
-    padding-bottom: var(--space-8);
-    margin-bottom: var(--space-2);
+    padding-bottom: var(--space-6);
     border-bottom: 1px solid var(--line);
   }
   .decision.hero.bare {
@@ -170,7 +124,7 @@
     max-width: 620px;
   }
   .decision.hero .decision-title {
-    font-size: var(--text-3xl);
+    font-size: var(--text-4xl);
     line-height: var(--leading-tight);
     letter-spacing: var(--tracking-display);
   }
@@ -183,7 +137,7 @@
   }
 
   .decision.row {
-    grid-template-columns: 54px minmax(0, 1fr);
+    grid-template-columns: 96px minmax(0, 1fr);
     gap: var(--space-4);
     align-items: center;
     padding: var(--space-3) var(--space-2);
@@ -205,7 +159,7 @@
   }
   .decision.row .decision-actions {
     grid-column: 2;
-    grid-row: 1 / span 4;
+    grid-row: 1 / span 3;
   }
   .decision.row .decision-body > .reject {
     grid-column: 1 / -1;
@@ -218,8 +172,11 @@
     color: var(--text-muted);
     font-size: var(--text-sm);
   }
-  .decision.row .decision-more {
-    display: none;
+  .decision.row .decision-meta {
+    grid-row: 2;
+  }
+  .decision.row .decision-title {
+    grid-row: 1;
   }
   .clamp-1 {
     overflow: hidden;
@@ -296,10 +253,15 @@
     opacity: 1;
   }
   .cover-hero {
-    width: 264px;
+    width: 300px;
+  }
+  /* Small covers keep the stored frame's own landscape shape, so its headline still reads. */
+  .cover-row,
+  .cover-strip {
+    aspect-ratio: 16 / 9;
   }
   .cover-row {
-    width: 54px;
+    width: 96px;
     border-radius: var(--radius-sm);
   }
   .cover-strip {
@@ -438,7 +400,7 @@
   .strip {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: 128px;
+    grid-auto-columns: 192px;
     gap: var(--space-4);
     overflow-x: auto;
     padding-bottom: var(--space-2);
@@ -725,6 +687,9 @@
   .detail-hold p {
     color: var(--text);
   }
+  .detail-fold[open] > summary {
+    margin-bottom: var(--space-3);
+  }
   .detail-section {
     display: grid;
     gap: 10px;
@@ -985,20 +950,10 @@
     .today-main {
       gap: var(--space-6);
     }
-    .today-head {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: var(--space-2);
-    }
-    .kbd-help {
-      display: none;
-    }
-    .today-date {
-      flex-wrap: wrap;
-    }
     /* The cover sits beside the title, so the actions stay in the first screen. */
     .decision.hero {
       grid-template-columns: 116px minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
       gap: var(--space-3) var(--space-4);
       align-items: start;
       padding-bottom: var(--space-6);
@@ -1041,11 +996,11 @@
       font-size: var(--text-md);
     }
     .decision.row {
-      grid-template-columns: 40px minmax(0, 1fr);
+      grid-template-columns: 72px minmax(0, 1fr);
       align-items: start;
     }
     .cover-row {
-      width: 40px;
+      width: 72px;
     }
     .decision.row .decision-body {
       grid-template-columns: minmax(0, 1fr);
@@ -1063,7 +1018,7 @@
       gap: var(--space-6);
     }
     .strip {
-      grid-auto-columns: 104px;
+      grid-auto-columns: 160px;
     }
   }
 }

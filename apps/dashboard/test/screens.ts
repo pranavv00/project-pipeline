@@ -100,12 +100,23 @@ export const SHOTS: Shot[] = [
     name: size === desktop ? "results" : "results-phone",
     path: "/results",
     ...size,
-    steps: [`document.querySelector(".result-filter input")?.click()`],
   })),
   ...SCREENS.flatMap((s) => [
     { name: s, path: "/" + s, ...desktop },
     { name: s + "-phone", path: "/" + s, ...phone },
   ]),
+  {
+    name: "style-open",
+    path: "/styles",
+    ...desktop,
+    steps: [`await __click('.style-tile')`, `await __wait(2500)`],
+  },
+  {
+    name: "brain-note",
+    path: "/brain?note=demo%2Fniche",
+    ...desktop,
+    steps: [`document.querySelector("#note").scrollIntoView()`, `await __wait(300)`],
+  },
   { name: "design", path: "/design", ...desktop, full: true },
 ];
 
@@ -222,6 +233,9 @@ async function capture(cdp: Cdp, base: string, shot: Shot) {
         { name: "prefers-reduced-motion", value: shot.reduced ? "reduce" : "no-preference" },
       ],
     });
+    // A dead server or an error page must fail the run, not become a screenshot.
+    const page = await fetch(base + shot.path);
+    if (!page.ok) throw new Error(shot.name + ": HTTP " + page.status);
     await s("Page.navigate", { url: base + shot.path });
     // Wait for the document, fonts and a settled frame.
     for (let i = 0; i < 100; i++) {
@@ -241,7 +255,7 @@ async function capture(cdp: Cdp, base: string, shot: Shot) {
       const ready = (await s("Runtime.evaluate", {
         expression: `(async () => {
           for (let i = 0; i < 60; i++) {
-            const posters = document.querySelectorAll(".sample-poster");
+            const posters = document.querySelectorAll(".style-tile");
             if (posters.length && [...posters].every(el => el.querySelector(".sample-still > *"))) return true;
             await __wait(100);
           }
@@ -299,6 +313,7 @@ async function main() {
   const base = arg("base") ?? "http://127.0.0.1:3210";
   const out = resolve(arg("out") ?? "docs/screens");
   const only = arg("only")?.split(",");
+  const full = process.argv.includes("--full");
   const custom = arg("path");
   const shots: Shot[] = custom
     ? [
@@ -307,11 +322,11 @@ async function main() {
           path: custom,
           width: Number(arg("width") ?? 1440),
           height: Number(arg("height") ?? 900),
-          full: process.argv.includes("--full"),
+          full,
           reduced: process.argv.includes("--reduced"),
         },
       ]
-    : SHOTS.filter((s) => !only || only.includes(s.name));
+    : SHOTS.filter((s) => !only || only.includes(s.name)).map((s) => (full ? { ...s, full } : s));
   await mkdir(out, { recursive: true });
   const browser = await launch();
   try {

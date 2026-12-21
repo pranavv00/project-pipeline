@@ -55,6 +55,9 @@ const config = {
     // The player and composition must share a single React context across CJS and ESM.
     config.resolve.alias["remotion$"] = fileURLToPath(import.meta.resolve("remotion"));
     if (isServer) {
+      // The publisher's media checks share a barrel with the local voice, whose native speech
+      // runtime webpack cannot parse. The console never speaks, so leave it out of the server.
+      config.resolve.alias["kokoro-js"] = false;
       // Learning helpers import the agents barrel. Keep the CLI-only collectors out of Next.
       config.module.rules.push({ test: /packages\/agents\/src\/.*\.ts$/, sideEffects: false });
       config.externals.push(

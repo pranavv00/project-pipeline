@@ -7,40 +7,256 @@ import { age, label, stamp } from "../../ui/format";
 import { Platform as PlatformMark, platformName } from "../../ui/icons";
 import { Meter, Status } from "../../ui/parts";
 import type { Tone } from "../../ui/tone";
+import { slotLabel } from "../today/model";
 
 export type Group = { brand: Brand; channels: Awaited<ReturnType<typeof readChannels>> };
 type Channel = Group["channels"][number];
 
+/** How much runs without the operator: the button, and what it means. */
 const AUTONOMY: Record<AutonomyMode, [string, string]> = {
-  approve_all: ["Approve everything", "You sign off every topic and every finished video."],
+  approve_all: ["Ask every time", "You sign off every topic and every finished video."],
   approve_flagged: [
-    "Approve flagged",
-    "You see only videos that scored under four on any attempt.",
+    "Ask when unsure",
+    "You see a video only if a check scored under 4 on any attempt.",
   ],
   automatic: [
-    "Automatic",
-    "Routine approvals are skipped. Sensitive topics and review holds still come to you.",
+    "Run by itself",
+    "Nothing routine comes to you. Sensitive topics and failed reviews still do.",
   ],
 };
 
-/** A channel's connection in a dot and a word. */
-export function connection(c: Channel, dry: boolean): { tone: Tone; words: string; note?: string } {
+const REASONS: Record<string, string> = {
+  permissions: "It lost permission to post. Connect it again.",
+  expired: "Its sign-in expired. Connect it again.",
+  "Paused by operator": "You paused it.",
+};
+
+/**
+ * A channel's connection in a dot and a few words, and whether it is broken: stopped by something
+ * other than the operator's own pause, so only the operator can bring it back.
+ */
+export function connection(
+  c: Channel,
+  dry: boolean,
+): { tone: Tone; words: string; note?: string; broken: boolean } {
   const a = c.account;
   if (!a)
-    return c.otherMode
-      ? { tone: "neutral", words: "Not connected", note: "A live account holds this slot" }
-      : { tone: "neutral", words: "Not connected" };
+    return {
+      tone: "neutral",
+      words: "Not connected",
+      note: c.otherMode ? "A live account holds this place." : undefined,
+      broken: false,
+    };
+  const note = a.status_reason ? (REASONS[a.status_reason] ?? a.status_reason) : undefined;
   if (a.status === "active")
     return {
       tone: "done",
       words: dry ? "Connected (simulated)" : "Connected",
-      note: a.status_reason ?? undefined,
+      note,
+      broken: false,
     };
-  if (a.status === "paused")
-    return { tone: "pending", words: "Paused", note: a.status_reason ?? undefined };
-  if (a.status === "auth_error")
-    return { tone: "attention", words: "Needs reconnecting", note: a.status_reason ?? undefined };
-  return { tone: "neutral", words: label(a.status), note: a.status_reason ?? undefined };
+  const broken = a.status_reason !== "Paused by operator";
+  const words = a.status === "auth_error" ? "Needs reconnecting" : label(a.status);
+  return { tone: broken ? "attention" : "pending", words, note, broken };
+}
+
+/** Each channel that stopped by itself, with what happened and the way to fix it. */
+export function BrokenChannels({ groups, dry }: { groups: Group[]; dry: boolean }) {
+  const broken = groups.flatMap(({ brand, channels }) =>
+    channels.flatMap((c) => {
+      const state = connection(c, dry);
+      return state.broken ? [{ brand, c, state }] : [];
+    }),
+  );
+  if (!broken.length) return null;
+  return (
+    <ul className="broken" role="list">
+      {broken.map(({ brand, c, state }) => (
+        <li key={brand.id + c.platform}>
+          <PlatformMark platform={c.platform} label={false} />
+          <div>
+            <h2>
+              {brand.name} on {platformName(c.platform)} is {state.words.toLowerCase()}
+            </h2>
+            <p>{state.note ?? "Nothing posts there until it is back."}</p>
+          </div>
+          <a
+            className="btn btn-primary btn-lg"
+            href={"/accounts?brand=" + brand.slug}
+            aria-label={`Fix ${brand.name} on ${platformName(c.platform)}`}
+          >
+            Fix it
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One row per brand: what each channel has posted and posts next, and how much runs by itself. */
+export function BrandControls({ groups, now, dry }: { groups: Group[]; now: Date; dry: boolean }) {
+  return (
+    <>
+      <ul className="brand-rows" role="list">
+        {groups.map(({ brand, channels }) => (
+          <li key={brand.id}>
+            <h3>
+              {brand.name}
+              {brand.paused && <small className="tone-pending tone-text">Paused</small>}
+            </h3>
+            <div className="brand-next">
+              {channels.map((c) => {
+                const state = connection(c, dry);
+                return (
+                  <p key={c.platform}>
+                    <PlatformMark platform={c.platform} label={false} />
+                    <span className="sr-only">{platformName(c.platform)}: </span>
+                    {state.tone === "done" ? (
+                      <span>
+                        {c.next
+                          ? "Next " + slotLabel(c.next.at, brand.profile.timezone, now)
+                          : "No posting time this week"}
+                        <small>
+                          {c.total} of {c.slots.length} posted today
+                        </small>
+                      </span>
+                    ) : (
+                      <Status tone={state.tone}>
+                        <a className="link" href={"/accounts?brand=" + brand.slug}>
+                          {state.words}
+                        </a>
+                      </Status>
+                    )}
+                  </p>
+                );
+              })}
+            </div>
+            <Autonomy brand={brand} />
+          </li>
+        ))}
+      </ul>
+      <dl className="autonomy-key">
+        {AutonomyMode.options.map((m) => (
+          <div key={m}>
+            <dt>{AUTONOMY[m][0]}</dt>
+            <dd>{AUTONOMY[m][1]}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+/** The brand's approval policy as three buttons; one click saves. Works without JavaScript. */
+function Autonomy({ brand }: { brand: Brand }) {
+  return (
+    <form action={autonomy} aria-label={"What reaches you from " + brand.name}>
+      <input type="hidden" name="brand" value={brand.id} />
+      <span className="segmented" role="group">
+        {AutonomyMode.options.map((m) => (
+          <button
+            key={m}
+            name="mode"
+            value={m}
+            className="segment"
+            aria-pressed={brand.autonomyMode === m}
+            title={AUTONOMY[m][1]}
+          >
+            {AUTONOMY[m][0]}
+          </button>
+        ))}
+      </span>
+    </form>
+  );
+}
+
+// A connection check older than this is worth saying out loud.
+const STALE_CHECK_MS = 6 * 3600_000;
+
+/** Every brand's two channels with the one thing to do for each: connect, pause or bring back. */
+export function BrandAccounts({
+  groups,
+  now,
+  mode,
+}: {
+  groups: Group[];
+  now: Date;
+  mode: PublishMode;
+}) {
+  const dry = mode === "dry_run";
+  return (
+    <ul className="brand-accounts" role="list">
+      {groups.map(({ brand, channels }) => (
+        <li key={brand.id}>
+          <h2>
+            {brand.name}
+            {brand.paused && <small className="tone-pending tone-text">Paused</small>}
+          </h2>
+          {channels.map((c) => {
+            const a = c.account;
+            const state = connection(c, dry);
+            const check = a?.last_health_check_at;
+            return (
+              <div className="channel" key={c.platform}>
+                <PlatformMark platform={c.platform} label={false} />
+                <div>
+                  <b>{platformName(c.platform)}</b>
+                  <Status tone={state.tone}>{state.words}</Status>
+                  {state.note && <small>{state.note}</small>}
+                  {!dry && a?.external_id && <small className="figure">{a.external_id}</small>}
+                  {!dry && a?.token_expires_at && (
+                    <small>
+                      Sign-in lasts until {stamp(a.token_expires_at, brand.profile.timezone)}
+                    </small>
+                  )}
+                  {a && (!check || +now - +check > STALE_CHECK_MS) && (
+                    <small className="tone-pending tone-text">Last checked {age(check, now)}</small>
+                  )}
+                </div>
+                <AccountAction brand={brand} channel={c} dry={dry} />
+              </div>
+            );
+          })}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Pause, connect or bring back one channel's account. */
+function AccountAction({
+  brand: b,
+  channel: c,
+  dry,
+}: {
+  brand: Brand;
+  channel: Channel;
+  dry: boolean;
+}) {
+  const a = c.account;
+  const verb = !a ? "Connect" : connection(c, dry).broken ? "Connect again" : "Resume";
+  const where = b.name + " " + platformName(c.platform);
+  if (a?.status === "active")
+    return (
+      <form action={pause}>
+        <input type="hidden" name="id" value={a.id} />
+        <button className="btn btn-ghost btn-sm" aria-label={"Pause " + where}>
+          Pause
+        </button>
+      </form>
+    );
+  if (dry && c.otherMode) return null;
+  if (dry)
+    return (
+      <form action={connectFake}>
+        <input type="hidden" name="brand" value={b.id} />
+        <input type="hidden" name="platform" value={c.platform} />
+        <button className="btn btn-primary btn-sm" aria-label={verb + " " + where}>
+          {verb}
+        </button>
+      </form>
+    );
+  return <Connect brand={b.id} platform={c.platform} again={!!a} />;
 }
 
 /** In live mode: the OAuth button, or exactly which settings are missing instead of it. */
@@ -48,13 +264,13 @@ function Connect(props: { brand: string; platform: Platform; again: boolean }) {
   const readiness = oauthReadiness(props.platform, process.env, "live");
   if (!readiness.ready)
     return (
-      <p className="cell-note tone-pending tone-text">
+      <p className="channel-note">
         Needs these settings in the server&apos;s environment:{" "}
         <span className="figure">{readiness.missing.join(", ")}</span>
       </p>
     );
   return (
-    <form method="post" action="/oauth/start" className="cell-form">
+    <form method="post" action="/oauth/start" className="channel-connect">
       <input type="hidden" name="brand" value={props.brand} />
       <input type="hidden" name="platform" value={props.platform} />
       <button className="btn btn-primary btn-sm">
@@ -66,193 +282,42 @@ function Connect(props: { brand: string; platform: Platform; again: boolean }) {
   );
 }
 
-function Quota({ c }: { c: Channel }) {
-  const rows: [string, number, number][] =
-    c.platform === "youtube"
-      ? [
-          ["uploads", c.used.uploads, c.account?.cap ?? 100],
-          ["API units", c.used.units, 10000],
-        ]
-      : [["posts in 24 h", c.used.units, c.account?.cap ?? 50]];
-  // A meter only once a limit is getting close; until then a plain count says enough.
+/**
+ * What the platforms still allow today. YouTube counts every channel together, so it is said once;
+ * Instagram counts each account, so the busiest one stands for the rest.
+ */
+export function Allowance({ groups }: { groups: Group[] }) {
+  const all = groups.flatMap((g) => g.channels.map((c) => ({ c, brand: g.brand })));
+  const youtube = all.find(({ c }) => c.platform === "youtube" && c.account)?.c;
+  const instagram = all
+    .filter(({ c }) => c.platform === "instagram" && c.account)
+    .sort((a, b) => b.c.used.units - a.c.used.units)[0];
+  if (!youtube && !instagram) return null;
   return (
-    <div className="quota">
-      {rows.map(([name, used, max]) =>
-        used / max >= 0.7 ? (
-          <Meter key={name} label={label(name)} value={used} max={max} />
-        ) : (
-          <span key={name} className="quota-line">
-            <span className="figure">{used.toLocaleString("en-IN")}</span> of{" "}
-            <span className="figure">{max.toLocaleString("en-IN")}</span> {name}
-          </span>
-        ),
+    <div className="allowance">
+      {youtube && (
+        <>
+          <Meter
+            label="YouTube uploads"
+            value={youtube.used.uploads}
+            max={youtube.account?.cap ?? 100}
+          />
+          <Meter label="YouTube API units" value={youtube.used.units} max={10000} />
+        </>
+      )}
+      {instagram && (
+        <Meter
+          label={
+            groups.length > 1
+              ? "Instagram posts, busiest account: " + instagram.brand.name
+              : "Instagram posts"
+          }
+          value={instagram.c.used.units}
+          max={instagram.c.account?.cap ?? 50}
+        />
       )}
     </div>
   );
-}
-
-/**
- * Every channel of every brand in one table, in the server's publish mode. Controller shows
- * delivery (last confirmed, posts today against slots, next slot); Accounts shows the connection
- * and its controls.
- */
-export function Channels({
-  groups,
-  now,
-  mode,
-  accounts = false,
-}: {
-  groups: Group[];
-  now: Date;
-  mode: PublishMode;
-  accounts?: boolean;
-}) {
-  const dry = mode === "dry_run";
-  return (
-    <div className="table-wrap">
-      <table className="table channels">
-        <thead>
-          <tr>
-            <th>Brand</th>
-            <th>Channel</th>
-            <th>Connection</th>
-            {accounts ? (
-              <>
-                <th className="wide-only">Last check</th>
-                {!dry && <th className="wide-only">Sign-in</th>}
-                <th className="wide-only">Use today</th>
-                <th className="action-col">
-                  <span className="sr-only">Action</span>
-                </th>
-              </>
-            ) : (
-              <>
-                <th className="wide-only">Last post</th>
-                <th className="num wide-only">Posted today</th>
-                <th>Next slot</th>
-              </>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {groups.flatMap(({ brand: b, channels }) =>
-            channels.map((c, i) => {
-              const a = c.account;
-              const zone = b.profile.timezone;
-              const check = a?.last_health_check_at;
-              const conn = connection(c, dry);
-              const stale = !check || +now - +check > 6 * 3600_000;
-              return (
-                <tr
-                  key={b.id + c.platform}
-                  className={i === channels.length - 1 ? "group-end" : undefined}
-                >
-                  <th scope="row" className="channels-brand">
-                    {i === 0 && (
-                      <>
-                        {b.name}
-                        {b.paused && <small>Paused</small>}
-                      </>
-                    )}
-                  </th>
-                  <td>
-                    <span className="channel-name">
-                      <PlatformMark platform={c.platform} label={false} />
-                      {platformName(c.platform)}
-                    </span>
-                    {a?.external_id && <small className="figure">{a.external_id}</small>}
-                  </td>
-                  <td>
-                    <Status tone={conn.tone}>{conn.words}</Status>
-                    {conn.note && <small>{conn.note}</small>}
-                    {!accounts && a?.status !== "active" && (
-                      <a className="link cell-link" href={"/accounts?brand=" + b.slug}>
-                        Fix in Accounts
-                      </a>
-                    )}
-                  </td>
-                  {accounts ? (
-                    <>
-                      <td className="wide-only">
-                        <span className={stale ? "tone-pending tone-text" : undefined}>
-                          {age(check, now)}
-                        </span>
-                      </td>
-                      {!dry && (
-                        <td className="wide-only">
-                          {a?.token_obtained_at
-                            ? "Signed in " + age(a.token_obtained_at, now)
-                            : "—"}
-                          {a?.token_expires_at && (
-                            <small>Expires {stamp(a.token_expires_at, zone)}</small>
-                          )}
-                        </td>
-                      )}
-                      <td className="wide-only">
-                        <Quota c={c} />
-                      </td>
-                      <td className="action-col">
-                        <AccountAction brand={b} channel={c} dry={dry} />
-                      </td>
-                    </>
-                  ) : (
-                    <>
-                      <td className="figure wide-only">{c.last ? age(c.last, now) : "None yet"}</td>
-                      <td className="num wide-only">
-                        {c.total} of {c.slots.length}
-                      </td>
-                      <td>
-                        <span className="figure">{stamp(c.next?.at, zone)}</span>
-                        <small>
-                          {c.next
-                            ? c.next.status
-                              ? label(c.next.status)
-                              : "Open"
-                            : "No slot this week"}
-                        </small>
-                      </td>
-                    </>
-                  )}
-                </tr>
-              );
-            }),
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Pause, connect or reconnect one channel's account. */
-function AccountAction({
-  brand: b,
-  channel: c,
-  dry,
-}: {
-  brand: Brand;
-  channel: Channel;
-  dry: boolean;
-}) {
-  const a = c.account;
-  if (a?.status === "active")
-    return (
-      <form action={pause}>
-        <input type="hidden" name="id" value={a.id} />
-        <button className="btn btn-sm" aria-label={`Pause ${b.name} ${platformName(c.platform)}`}>
-          Pause
-        </button>
-      </form>
-    );
-  if (dry && c.otherMode) return <span className="faint">A live account holds this slot</span>;
-  if (dry)
-    return (
-      <form action={connectFake}>
-        <input type="hidden" name="brand" value={b.id} />
-        <input type="hidden" name="platform" value={c.platform} />
-        <button className="btn btn-primary btn-sm">{a ? "Resume" : "Connect"}</button>
-      </form>
-    );
-  return <Connect brand={b.id} platform={c.platform} again={!!a} />;
 }
 
 /** In dry run: what connecting real accounts will need, said once for the page. */
@@ -282,55 +347,3 @@ export function GoingLive() {
     </details>
   );
 }
-
-/** Each brand's approval policy, one row per brand. */
-export function AutonomyTable({ brands }: { brands: Brand[] }) {
-  return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Brand</th>
-            <th>What reaches you</th>
-          </tr>
-        </thead>
-        <tbody>
-          {brands.map((b) => (
-            <tr key={b.id}>
-              <th scope="row">{b.name}</th>
-              <td>
-                <Autonomy brand={b} />
-                <small>{AUTONOMY[b.autonomyMode][1]}</small>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** The brand's approval policy as three buttons; one click saves. Works without JavaScript. */
-function Autonomy({ brand }: { brand: Brand }) {
-  return (
-    <form action={autonomy} className="autonomy" aria-label={"Autonomy for " + brand.name}>
-      <input type="hidden" name="brand" value={brand.id} />
-      <span className="segmented" role="group">
-        {AutonomyMode.options.map((m) => (
-          <button
-            key={m}
-            name="mode"
-            value={m}
-            className="segment"
-            aria-pressed={brand.autonomyMode === m}
-            title={AUTONOMY[m][1]}
-          >
-            {AUTONOMY[m][0]}
-          </button>
-        ))}
-      </span>
-    </form>
-  );
-}
-
-export { AUTONOMY };

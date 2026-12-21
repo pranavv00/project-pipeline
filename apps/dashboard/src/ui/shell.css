@@ -333,22 +333,8 @@
       margin-top: calc(-1 * var(--space-5));
     }
   }
-  .updated {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-  }
-  .updated .dot {
-    --size: 6px;
-  }
-  .updated[data-tone="danger"] {
-    color: var(--danger-text);
-  }
-  .updated[data-tone="pending"] {
-    color: var(--pending-text);
+  .main > .banner {
+    margin-bottom: var(--space-6);
   }
 
   /* ---------- Command palette (kbar) ---------- */

@@ -5,6 +5,7 @@ import { Dot } from "./parts";
 import {
   CommandProvider,
   KillSwitch,
+  LiveNotice,
   LiveProvider,
   LiveStatus,
   MobileBar,
@@ -85,6 +86,7 @@ export function Shell(props: ShellProps) {
                 <span>Work carries on; nothing uploads until you resume.</span>
               </div>
             )}
+            <LiveNotice />
             {props.children}
           </main>
         </div>

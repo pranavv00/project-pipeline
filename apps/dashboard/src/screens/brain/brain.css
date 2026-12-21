@@ -1,50 +1,38 @@
-/* Brain: learning per brand as disclosures, then the notes graph beside the reader. */
+/* Brain: what each brand learned as sentences, then the notes with a reader beside them. */
 @layer screens {
-  .learning-stack {
-    display: grid;
-    gap: 0;
-  }
   .learning {
-    border-bottom: 1px solid var(--line-subtle);
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
   }
-  .learning > summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px var(--space-3);
-    padding: 12px 0;
-    cursor: pointer;
-    list-style: none;
-  }
-  .learning > summary::-webkit-details-marker {
-    display: none;
-  }
-  .learning > summary::before {
-    content: "";
-    width: 5px;
-    height: 5px;
-    margin-right: 2px;
-    border-right: 1.25px solid var(--text-muted);
-    border-bottom: 1.25px solid var(--text-muted);
-    transform: rotate(-45deg);
-    transition: transform var(--duration-fast) var(--ease-out);
-  }
-  .learning[open] > summary::before {
-    transform: rotate(45deg);
-  }
-  .learning-title {
-    color: var(--text-strong);
+  .learning > h2 {
+    color: var(--text-muted);
+    font-size: var(--text-md);
     font-weight: var(--weight-medium);
   }
-  .learning-counts {
-    color: var(--text-faint);
+  .lessons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-8);
+  }
+  .lessons li {
+    color: var(--text-strong);
+    font-size: var(--text-lg);
+    line-height: var(--leading-snug);
+  }
+  .lessons small {
+    display: block;
+    margin-top: var(--space-1);
+    color: var(--text-muted);
     font-size: var(--text-xs);
   }
   .learning-body {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-5) var(--space-8);
-    padding: 4px 0 var(--space-5) 15px;
+    padding: var(--space-4) 0;
   }
   .learning-col {
     display: grid;
@@ -71,14 +59,38 @@
     color: var(--text-faint);
     font-size: var(--text-xs);
   }
-  .learning-report,
-  .note-body {
-    margin-top: 8px;
-    white-space: pre-wrap;
+  .prose {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 68ch;
     color: var(--text);
+    font-size: var(--text-base);
+    line-height: var(--leading);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  .prose :is(ul, ol) {
+    display: grid;
+    gap: var(--space-1);
+    padding-left: var(--space-5);
+    list-style: disc;
+  }
+  .prose ol {
+    list-style: decimal;
+  }
+  .prose :is(h3, h4) {
+    margin-top: var(--space-3);
+    color: var(--text-strong);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+  }
+  .prose b {
+    color: var(--text-strong);
+    font-weight: var(--weight-medium);
+  }
+  .prose code {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    line-height: 1.6;
   }
 
   .notes {
@@ -94,26 +106,30 @@
   .notes-search .input {
     width: 260px;
   }
-  .notes-count {
-    font-size: var(--text-xs);
+  .notes-view {
+    font-size: var(--text-sm);
   }
-  .segmented a.segment {
-    display: inline-flex;
-    align-items: center;
-    text-decoration: none;
+  .notes-folder > summary {
+    width: 100%;
+    gap: var(--space-2);
+    padding: var(--space-3) 0;
+    color: var(--text);
+    font-size: var(--text-base);
+  }
+  .notes-folder {
+    border-bottom: 1px solid var(--line-subtle);
+  }
+  .notes-folder .notes-list {
+    padding: 0 0 var(--space-3) var(--space-3);
   }
   .notes-split {
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
     gap: var(--space-6);
     align-items: start;
   }
   .notes-map {
     overflow: auto;
-    max-height: 72vh;
-    padding: var(--space-3);
-    border-radius: var(--radius-lg);
-    box-shadow: inset 0 0 0 1px var(--line);
   }
   .notes-list {
     display: grid;
@@ -240,6 +256,7 @@
     font-size: var(--text-xs);
   }
   @media (max-width: 1000px) {
+    .lessons,
     .learning-body,
     .notes-split {
       grid-template-columns: minmax(0, 1fr);

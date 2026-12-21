@@ -176,7 +176,12 @@ export function Actions({
   onReject,
   rejecting,
   size = "sm",
-}: Pick<CardProps, "card" | "onAct" | "onReject" | "rejecting"> & { size?: "sm" | "md" | "lg" }) {
+  quiet = false,
+}: Pick<CardProps, "card" | "onAct" | "onReject" | "rejecting"> & {
+  size?: "sm" | "md" | "lg";
+  /** In a row: only the decision at the top of the screen gets the bright button. */
+  quiet?: boolean;
+}) {
   if (c.state !== "needs_human" || c.syncing) return null;
   const targets = [...c.targets].reverse();
   const primary = c.approve && targets.includes(c.approve) ? c.approve : undefined;
@@ -212,7 +217,7 @@ export function Actions({
       {primary ? (
         <Tooltip content={actionLabel(c, primary)} shortcut="A">
           <Button
-            variant="primary"
+            variant={quiet ? "default" : "primary"}
             size={size}
             icon={Check}
             data-action="approve"
@@ -224,7 +229,7 @@ export function Actions({
       ) : retry ? (
         <Tooltip content="Run the review again" shortcut="V">
           <Button
-            variant="primary"
+            variant={quiet ? "default" : "primary"}
             size={size}
             icon={RotateCcw}
             data-action="retry"

@@ -23,9 +23,9 @@ it("serves cached, display-sized covers from the demo world", async () => {
     readFile(resolve(import.meta.dirname, "../../../packages/workflows/src/demo/media/demo/0.png")),
   );
   for (const [size, width] of [
-    ["hero", 264],
-    ["row", 54],
-    ["strip", 128],
+    ["hero", 600],
+    ["row", 192],
+    ["strip", 384],
   ] as const) {
     const image = await cover("sample", size, load);
     expect(await cover("sample", size, load)).toBe(image);

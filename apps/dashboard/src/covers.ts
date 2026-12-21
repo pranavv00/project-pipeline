@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
 
 const widths = new Map([
-  ["hero", 264],
-  ["row", 54],
-  ["strip", 128],
-  ["detail", 540],
+  // Twice the size each is drawn at, so covers stay sharp on a high-density screen.
+  ["hero", 600],
+  ["row", 192],
+  ["strip", 384],
+  ["detail", 800],
 ]);
 const cache = new Map<string, Promise<Uint8Array>>();
 
@@ -23,7 +24,7 @@ function resize(source: Uint8Array, width: number) {
         "-frames:v",
         "1",
         "-vf",
-        `scale=${width}:-2:flags=lanczos`,
+        `scale='min(iw,${width})':-2:flags=lanczos`,
         "-q:v",
         "4",
         "-f",
@@ -69,7 +70,7 @@ async function resizedCover(load: () => Promise<Uint8Array>, width: number, id: 
 
 /** Cache only the four display sizes, coalescing simultaneous reads of immutable artifacts. */
 export function cover(key: string, size: string | null, load: () => Promise<Uint8Array>) {
-  const width = widths.get(size ?? "") ?? 540;
+  const width = widths.get(size ?? "") ?? 800;
   const id = width + ":" + key;
   let result = cache.get(id);
   if (!result) {
