@@ -15,6 +15,15 @@ export const ARTIFACT_KINDS = [
   "frame_check",
   "package",
   "thumbnail",
+  // Footage mode: schemas in footage.ts.
+  "source_clip",
+  "cut_list",
+  "framing",
+  "transcript",
+  "edit_plan",
+  "subtitles",
+  "sound_mix",
+  "craft_check",
 ] as const;
 export const ArtifactKind = z.enum(ARTIFACT_KINDS);
 export type ArtifactKind = z.infer<typeof ArtifactKind>;

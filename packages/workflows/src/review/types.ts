@@ -1,3 +1,4 @@
+import type { Diagnostics } from "../pipeline/failure";
 import type {
   ArtifactId,
   HoldReason,
@@ -23,10 +24,12 @@ export interface Packaged extends ReviewInput {
 }
 export type Assessment =
   | { answer: ReviewAnswer; sensitive: boolean; reviewer: string; packageHash?: string }
-  | { hold: HoldReason; detail: string };
+  | ({ hold: HoldReason; detail: string } & Diagnostics);
 
 export interface ReviewActivities {
-  buildPackage(input: ReviewInput & { failure?: string }): Promise<Packaged | ReviewResult>;
+  buildPackage(
+    input: ReviewInput & Diagnostics & { failure?: string },
+  ): Promise<Packaged | ReviewResult>;
   assessVideo(input: Packaged): Promise<Assessment>;
   recordAndRoute(input: Packaged, assessment: Assessment): Promise<ReviewResult>;
 }

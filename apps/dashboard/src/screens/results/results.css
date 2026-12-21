@@ -1,0 +1,191 @@
+@layer screens {
+  .results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .result-jumps {
+    display: flex;
+    gap: var(--space-3);
+    margin-right: var(--space-3);
+  }
+  .results .page-meta {
+    flex-wrap: wrap;
+  }
+  .results .section {
+    scroll-margin-top: var(--space-9);
+  }
+  .result-totals .table-wrap {
+    max-height: 24rem;
+  }
+  .result-totals thead {
+    position: sticky;
+    top: 0;
+    background: var(--canvas);
+  }
+  .result-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    margin-bottom: var(--space-4);
+    cursor: pointer;
+  }
+  .result-filter input {
+    margin: 0;
+    accent-color: var(--text-strong);
+  }
+  .result-list:has(.result-filter input:checked) [data-unranked] {
+    display: none;
+  }
+  .result-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 116px 92px 108px 150px;
+    align-items: center;
+    gap: var(--space-4);
+    text-align: right;
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--line-subtle);
+  }
+  .result-grid > :first-child,
+  .result-reading {
+    text-align: left;
+  }
+  .result-grid.result-head {
+    text-align: right;
+    padding-top: 0;
+    border-color: var(--line);
+  }
+  .result-head span:nth-child(2) {
+    text-align: left;
+  }
+  .result-grid small {
+    display: none;
+  }
+  .result-head,
+  .result-reason,
+  .result-reading,
+  .result-info,
+  .result-grid small,
+  .result-comparison span {
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+  .result-post,
+  .result-info,
+  .result-comparison,
+  .result-settings,
+  .result-setting button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .result-post h3 {
+    font-size: var(--text-md);
+    line-height: var(--leading-snug);
+    overflow-wrap: anywhere;
+  }
+  .result-info {
+    display: block;
+    margin-top: var(--space-1);
+  }
+  .result-info .platform {
+    vertical-align: middle;
+    margin-right: var(--space-1);
+  }
+  .result-comparison {
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  .result-comparison strong {
+    font-family: var(--font-mono);
+    font-size: var(--text-lg);
+    color: var(--text-strong);
+    cursor: help;
+  }
+  .result-grid:hover {
+    background: var(--wash);
+  }
+  .result-totals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-7);
+  }
+  .result-totals .section {
+    min-width: 0;
+  }
+  .result-settings {
+    flex-wrap: wrap;
+    margin-top: var(--space-3);
+  }
+  .result-setting button {
+    background: none;
+    border: 0;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+    color: var(--text);
+  }
+  .result-setting button span {
+    width: 30px;
+    padding: var(--space-0);
+    border-radius: var(--radius-pill);
+    background: var(--surface-4);
+    box-shadow: inset 0 0 0 1px var(--line-bold);
+  }
+  .result-setting button span::before {
+    content: "";
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+  .result-setting button[aria-checked="true"] span {
+    background: var(--text-strong);
+  }
+  .result-setting button[aria-checked="true"] span::before {
+    margin-left: auto;
+    background: var(--canvas);
+  }
+  @media (max-width: 1120px) {
+    .result-totals {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .result-grid {
+      grid-template-columns: minmax(0, 1fr) 96px 80px 88px 108px;
+      gap: var(--space-2);
+    }
+    .result-comparison {
+      flex-wrap: wrap;
+      gap: var(--space-1);
+    }
+  }
+  @media (max-width: 760px) {
+    .result-head {
+      display: none;
+    }
+    .result-grid {
+      grid-template-columns: 1fr 1fr 1.4fr;
+      align-items: start;
+      padding: var(--space-4) 0;
+    }
+    .result-post,
+    .result-reading {
+      grid-column: 1/-1;
+    }
+    .result-reading {
+      margin-left: 52px;
+      margin-top: calc(-1 * var(--space-2));
+    }
+    .result-grid small {
+      display: block;
+      margin-bottom: var(--space-1);
+    }
+    .result-grid .figure {
+      text-align: left;
+    }
+    .result-totals :is(td, th) {
+      padding-inline: var(--space-1);
+    }
+  }
+}

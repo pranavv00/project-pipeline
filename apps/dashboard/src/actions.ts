@@ -15,6 +15,7 @@ import {
   resumeDemoAccount,
   setBrandAutonomy,
   setPublishingPaused,
+  setResultSlots,
 } from "@studio/db";
 // The operator entry point keeps the Temporal worker out of Next.
 import { decideVideo } from "@studio/workflows/operator";
@@ -215,4 +216,14 @@ export async function connectFake(data: FormData) {
     await rt.db.transaction((tx) => resumeDemoAccount(tx, account, rt.clock.now()));
   await publisher(rt).checkHealth(account.id);
   revalidatePath("/", "layout");
+}
+
+/** Change slot selection for future bookings only, just as studio results --slots does. */
+export async function resultSlots(data: FormData) {
+  const rt = await runtime("action");
+  const enabled = data.get("slots");
+  if (enabled !== "on" && enabled !== "off") throw new Error("Invalid slot setting");
+  if (!(await setResultSlots(rt.db, BrandId.parse(data.get("brand")), enabled === "on")))
+    throw new Error("Brand unavailable");
+  revalidatePath("/results");
 }

@@ -1,4 +1,12 @@
-import { Brain, CalendarDays, Palette, PlugZap, Radar, ShieldCheck } from "lucide-react";
+import {
+  Brain,
+  CalendarDays,
+  ChartNoAxesColumn,
+  Palette,
+  PlugZap,
+  Radar,
+  ShieldCheck,
+} from "lucide-react";
 
 /** The console's screens, in rail order, with the key that jumps to each after G. */
 export const SCREENS = [
@@ -15,6 +23,13 @@ export const SCREENS = [
     icon: Radar,
     jump: "a",
     about: "Research sources and every idea they found",
+  },
+  {
+    key: "results",
+    title: "Results",
+    icon: ChartNoAxesColumn,
+    jump: "r",
+    about: "Views, views per hour and posting times by brand",
   },
   {
     key: "brain",

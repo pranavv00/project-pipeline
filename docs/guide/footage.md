@@ -1,0 +1,82 @@
+# Footage mode
+
+Footage mode edits a clip you filmed of yourself into a finished reel. It cuts the silences, writes Hinglish captions in Roman letters, finds the hook, picks a look, adds small sounds, and checks the result against the craft rules of your kinoedits project. The finished reel then goes through the same review, schedule and publishing as a video Studio writes itself.
+
+This page is for you and for anyone building it. Most of it is not built yet: the contracts are in `packages/core/src/footage.ts`, and six units of work are briefed in `docs/briefs/k1-*.md` to `k6-*.md`. The section "What is not built" at the end says what you cannot do yet.
+
+## The decisions behind it
+
+- **One renderer.** Studio renders with Remotion. The kinoedits looks are rebuilt as Remotion components, with text measured, fonts bundled and nothing fetched while rendering. The Python engine in kinoedits is the reference for how things should behave; Studio never calls it.
+- **One plan.** Everything decided about an edit is in one versioned, validated `EditPlan`: what is kept, what is said and when, what each sentence means, the hook, the look, the captions, the camera and the sounds. Rendering reads the plan and decides nothing.
+- **The same gates.** A filmed video is a row in the same 12-state machine, changed only through `applyVideoEvent`, packaged, reviewed by the independent reviewer, scheduled and published like any other. No footage path goes around the review.
+- **Your footage only.** A clip comes from a local file that you declare is yours. The declaration is stored with the video. Nothing is fetched from a URL.
+- **Six looks first.** `minimal`, `editorial`, `data`, `explainer`, `yellow` and `collage` need no cutout of you from the background. The other eight wait.
+- **No sound or model without a known source.** Sound effects are synthesised in code, like the music. Fonts are under the Open Font License. The speech model is pinned by its file digest.
+- **Hinglish is first class.** Captions are in Roman letters with the kinoedits spelling rules ("nahi", "hai", "hoon"), and its 2,134 test cases run as tests.
+- **Craft rules are code.** Hook, pacing, captions, sound and quality rules fail a video with a reason. They are not notes for an agent to remember.
+
+## How you will use it
+
+```bash
+pnpm studio edit --brand <slug> --clip ~/Movies/IMG_0412.MOV --own
+```
+
+`--own` is your declaration that you filmed the clip or own every right in it. Without it the command refuses the clip. Optional flags: `--look minimal` to choose the look, `--topic "..."` for the name shown in the inbox, `--language hinglish|hi|en` (default `hinglish`), and `--length <seconds>` to cut a long clip down to its best stretch, opening on its strongest hook. The command runs every stage below and stops where any video stops: at a hold in your inbox, or at `reviewed` ready to schedule.
+
+## The stages, in order
+
+Each stage writes a versioned artifact. A rerun of a stage with the same input writes nothing new.
+
+| Stage | What it does | Writes |
+| --- | --- | --- |
+| Intake | Checks the file is a local video with sound and speech, records your declaration and the file's SHA-256, and makes a normalised copy: constant 30 fps, H.264, SDR, 48 kHz. Phone rotation, variable frame rate and HDR are handled here. | `source_clip` |
+| Cut | Finds silences and removes them, keeping a little air around speech. Every removed stretch says why (`silence`, `short_fragment`, `operator_drop`, `outside_window`). Joins are hard cuts with a short audio fade. The cut file is measured against the list. | `cut_list`, the cut file |
+| Framing | Finds where you are in the picture and sets the crop for 9:16 (and 16:9 when asked), with the face box so captions and graphics can keep clear of your eyes and mouth. | `framing` |
+| Transcript | Transcribes the cut on this machine with whisper.cpp, with a time for every word in both the clip and the edit, a confidence per word, and the stretches it could not hear. Hindi words get their Roman spelling. | `transcript`, `subtitles` (SRT and VTT) |
+| Plan | Groups words into sentences and reads what each does (a question, a number, a list, a verdict), scores hook candidates, chooses the look, groups the captions, places cutaways, camera moves and sounds, and records why for each choice. | `edit_plan` |
+| Plan check | Runs the craft rules over the plan. A failing rule stops the video before it renders. | `craft_check` |
+| Render | Draws the plan with Remotion over the cut file, then mixes your voice with the effects and measures the loudness and peaks of the final mix. | `render`, `sound_mix` |
+| Render check | Checks the file itself: format, constant frame rate, sound and picture the same length, no black or frozen stretches, joins where the plan put them. | `craft_check` |
+| Package, review, schedule, publish | Exactly as for a generated video. | `package`, `thumbnail`, then the usual rows |
+
+## How a filmed video moves through the 12 states
+
+The state machine is unchanged. A filmed video uses the same states and events; what each state means is below.
+
+| State | For a filmed video | Event that moves it on |
+| --- | --- | --- |
+| `candidate` | The row exists and intake has run. | `topic_approved`, applied at once by the operator who brought the clip |
+| `approved` | Waiting for cut, framing and transcript. A sensitive word in the transcript holds it as `sensitive_topic` here. | `script_written`, once a transcript passes its coverage check |
+| `scripted` | The transcript stands in for the script. Waiting for a plan. | `scenes_planned`, once the plan is valid and passes the plan check |
+| `planned` | The plan stands in for the scene plan. Waiting for the render. | `render_completed` after the render check; `visual_check_failed` sends it back to `scripted` for a new plan |
+| `rendered` to `measured` | As for any video. | As for any video |
+
+What the reviewer is shown for a filmed video: one frame per sentence of the finished reel, the captions as shown, the text drawn on screen, the package, and in place of the source pages, the full transcript with a note that the words are your own speech, filmed by you. Its six checks apply like this:
+
+- **Facts**: whether the captions, on-screen text, title and description say what you said and no more, and whether a claim you make needs a source the video does not have. A number on screen or in the package that you did not say fails in code before the reviewer sees it.
+- **Originality**: the edit, its captions and its visuals. Your speech is your own.
+- **Policy, brand fit, quality, sameness**: unchanged.
+
+A send-back works as usual, with one difference. When the reviewer blames the words (the writer's checks), no stage can rewrite what you said, so the video is held for you with the reviewer's reason. You correct the transcript text (never its times) and release it.
+
+## Where the code lives
+
+| Package | Holds for footage mode | Why there |
+| --- | --- | --- |
+| `packages/core` | The contracts (`footage.ts`); the romaniser (`hinglish/`); caption grouping and subtitles (`captions/`); sentence meaning, hook, look choice and the plan builder (`meaning/`); the craft rules (`craft/`) | Pure, synchronous text logic with no I/O, used by the workflows, the renderer and the dashboard |
+| `packages/media` | Intake and normalising, silence detection and cutting, framing (`footage/`); transcription (`transcribe/`); synthesised effects and the mixer (`sfx/`); measurements of a rendered file (`reel-qa/`) | Everything that runs FFmpeg or whisper.cpp |
+| `packages/render` | The footage layer, caption layer, cutaway parts and the looks (`reel/`), using the shared icons (`remotion/icons/`) | Everything that draws |
+| `packages/workflows` | The footage orchestration and its activities (`footage/`), and the routing that sends a filmed video to it | Same pattern as every stage: pure orchestration that takes its activities as an argument, idempotent activities, plain JSON between them, time from the runtime clock |
+| `apps/cli` | `pnpm studio edit` | One file per command |
+
+## What is not built yet
+
+Nothing on this page runs today except the contracts and their tests. When the six units land, these remain:
+
+- Four of the six looks that need no cutout: `data`, `explainer`, `yellow` and `collage`. The first units build `minimal` and `editorial` only; until the others exist, the look chooser picks between those two.
+- The eight looks that need you cut out from the background (`billboard`, `cinematic`, `layercut`, `marquee`, `monitors`, `retro`, `threed`, `wine`). They wait for a cutout step with a checked matte.
+- 16:9 renders of a filmed video: the framing is computed for 16:9, but the six looks are drawn for 9:16 only.
+- Using the looks on videos Studio writes itself.
+- Long-form editing of a 3 to 20 minute recording, with chapters and explanation panels.
+- Proof inserts (article cards, highlighted quotes, real screenshots) and music under your voice.
+- A dashboard screen for footage: filmed videos show in the inbox like any other, and transcript corrections are made from the command line.
