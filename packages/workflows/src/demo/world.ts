@@ -1,16 +1,17 @@
 import { DEFAULT_BRAIN_DIR } from "@studio/agents";
 import { DEMO_BRAND_ID, type Db } from "@studio/db";
 import { readFile, readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { noteFolder, writeNote } from "../learning/brain";
 import type { Runtime } from "../runtime";
-import { installBrands, desks } from "./brands";
+import { extendDemoSlots, installBrands, desks } from "./brands";
 import { buildDesk, type WorldOptions } from "./build";
 import { baseline, additions, removeRows, trackStore, type Inventory } from "./ownership";
 
 const key = "simulated-demo-world-v1";
 type Notes = Record<string, string>;
 interface Manifest {
+  slots?: Awaited<ReturnType<typeof extendDemoSlots>>;
   ids: Inventory;
   objects: string[];
   before: Notes;
@@ -18,19 +19,29 @@ interface Manifest {
   summary: string[];
 }
 
-// Track only files the learning workflow writes. Leave later operator edits untouched.
+// Track starter notes from addBrand and dry-run notes from the learning workflow.
+// Keep keys relative to the same workspace for custom roots and the CLI.
 // https://nodejs.org/api/fs.html#fspromisesreaddirpath-options
+function missingFolder(error: NodeJS.ErrnoException): string[] {
+  if (error.code === "ENOENT") return [];
+  throw error;
+}
+
 async function notes(root: string) {
   const out: Notes = {};
   for (const slug of ["demo", ...desks.map((d) => d.slug)]) {
+    if (slug !== "demo") {
+      const folder = join(root, slug);
+      for (const name of await readdir(folder).catch(missingFolder)) {
+        if (name.endsWith(".md"))
+          out[join(slug, name)] = await readFile(join(folder, name), "utf8");
+      }
+    }
     const folder = noteFolder(root, slug, "dry_run");
-    const files = await readdir(folder, { recursive: true }).catch((err: NodeJS.ErrnoException) => {
-      if (err.code === "ENOENT") return [];
-      throw err;
-    });
+    const files = await readdir(folder, { recursive: true }).catch(missingFolder);
     for (const file of files) {
       if (!/^(lessons|topics-covered|reports\/\d{4}-W\d{2})\.md$/.test(file)) continue;
-      out[join(slug, "dry_run", file)] = await readFile(join(folder, file), "utf8");
+      out[relative(root, join(folder, file))] = await readFile(join(folder, file), "utf8");
     }
   }
   return out;
@@ -94,6 +105,18 @@ export async function demoWorld(host: Runtime, options: WorldOptions = {}) {
       if (options.reset) {
         if (!previous) return ["No simulated world to reset."];
         await removeRows(db, previous.ids);
+        if (previous.slots) {
+          // Keep subsequent operator edits, including changes to other profile fields.
+          await db.query(
+            `UPDATE brands SET profile=jsonb_set(profile,'{postingSlots}',$2::jsonb)
+             WHERE id=$1 AND profile->'postingSlots'=$3::jsonb`,
+            [
+              DEMO_BRAND_ID,
+              JSON.stringify(previous.slots.before),
+              JSON.stringify(previous.slots.after),
+            ],
+          );
+        }
         await db.query("DELETE FROM system_flags WHERE key=$1", [key]);
         reset = previous;
         return ["Removed the simulated dry_run world."];
@@ -119,7 +142,8 @@ export async function demoWorld(host: Runtime, options: WorldOptions = {}) {
       const now = host.clock.now();
       const store = trackStore(host.store, objects);
       let ruled = 0;
-      for (const brand of await installBrands(db)) {
+      const slots = await extendDemoSlots(db);
+      for (const brand of await installBrands(db, root)) {
         ruled += await buildDesk({ log: host.log, db, store }, brand, options, now);
       }
       await db.exec(`INSERT INTO topic_locks SELECT * FROM saved_locks ON CONFLICT DO NOTHING;
@@ -134,11 +158,19 @@ export async function demoWorld(host: Runtime, options: WorldOptions = {}) {
       )
         throw new Error("Simulation would change an operator video");
       const ids = await additions(db);
+      // The manifest needs only files that changed. Keep unrelated notes out of the database.
+      const after = await notes(root);
+      const originals: Notes = {};
+      for (const [file, body] of Object.entries(before)) {
+        if (after[file] === body) delete after[file];
+        else if (after[file] !== undefined) originals[file] = body;
+      }
       const manifest: Manifest = {
+        slots,
         ids,
         objects: [...objects],
-        before,
-        after: await notes(root),
+        before: originals,
+        after,
         summary: await summary(db, ruled, ids),
       };
       await db.query("INSERT INTO system_flags(key,value) VALUES($1,$2::jsonb)", [

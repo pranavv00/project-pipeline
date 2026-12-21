@@ -1,5 +1,5 @@
-import { BrandProfile, DesignTokens, StyleSpec, type BrandId } from "@studio/core";
-import { DEMO_STYLE_SPECS, getBrandBySlug, type Db } from "@studio/db";
+import { BrandProfile, DesignTokens, StyleSpec } from "@studio/core";
+import { addBrand, DEMO_BRAND_ID, DEMO_STYLE_SPECS, getBrandBySlug, type Db } from "@studio/db";
 import { loadTokens } from "../../../render/src/tokens";
 import samjho from "../../../../brain/samjho/brand.json";
 import evalDaily from "../../../../brain/eval/brand.json";
@@ -36,7 +36,7 @@ export function art(slug: string) {
 }
 
 /** Add the simulated brands without claiming an existing slug or style. */
-export async function installBrands(db: Db) {
+export async function installBrands(db: Db, root: string) {
   for (const d of desks) {
     const profile = BrandProfile.parse({
       niche: d.niche,
@@ -75,25 +75,50 @@ export async function installBrands(db: Db) {
       notes: d.tone,
       captionStyle: d.language === "hi" ? "phrase_block" : "word_by_word",
     });
-    const id = (
-      await db.query<{ id: BrandId }>(
-        "INSERT INTO brands(slug,name,language,profile) VALUES($1,$2,$3,$4::jsonb) RETURNING id",
-        [
-          d.slug,
-          d.name,
-          d.language,
-          JSON.stringify({ ...profile, simulated: true, tokens: art(d.slug) }),
-        ],
-      )
-    ).rows[0]!.id;
-    await db.query("UPDATE brands SET autonomy_mode=$2 WHERE id=$1", [id, d.mode]);
-    await db.query(
-      `WITH added AS (INSERT INTO styles(slug,name,description,spec) VALUES($1,$2,$3,$4::jsonb) RETURNING id)
- INSERT INTO brand_styles(brand_id,style_id) SELECT $5,id FROM added`,
-      [d.slug + "-short", d.style, d.tone, JSON.stringify(spec), id],
+    const style = d.slug + "-short";
+    await db.query("INSERT INTO styles(slug,name,description,spec) VALUES($1,$2,$3,$4::jsonb)", [
+      style,
+      d.style,
+      d.tone,
+      JSON.stringify(spec),
+    ]);
+    await addBrand(
+      db,
+      {
+        slug: d.slug,
+        name: d.name,
+        language: d.language,
+        styles: [style],
+        profile,
+      },
+      root,
     );
+    // Like operator-created brands, every desk starts on approve_all.
+    await db.query("UPDATE brands SET autonomy_mode=$2 WHERE slug=$1", [d.slug, d.mode]);
   }
   return Promise.all(
     ["demo", ...desks.map((d) => d.slug)].map(async (slug) => (await getBrandBySlug(db, slug))!),
   );
+}
+
+type Slots = BrandProfile["postingSlots"];
+
+/** Keep both daily slots visible on the seeded desk until reset. */
+export async function extendDemoSlots(db: Db) {
+  const demo = await getBrandBySlug(db, "demo");
+  if (demo?.id !== DEMO_BRAND_ID) throw new Error("Missing Tech in 24 seed");
+  const before = demo.profile.postingSlots;
+  const after: Slots = [...before];
+  for (const platform of ["youtube", "instagram"] as const) {
+    const slots = before.filter((slot) => slot.platform === platform);
+    if (slots.length !== 1) continue;
+    const morning = platform === "youtube" ? "08:00" : "09:00";
+    after.push({ platform, days, time: slots[0]!.time === morning ? "18:00" : morning });
+  }
+  if (after.length === before.length) return;
+  await db.query(
+    "UPDATE brands SET profile=jsonb_set(profile,'{postingSlots}',$2::jsonb) WHERE id=$1",
+    [demo.id, JSON.stringify(after)],
+  );
+  return { before, after };
 }

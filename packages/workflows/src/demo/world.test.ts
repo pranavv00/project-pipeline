@@ -3,11 +3,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { ManualClock, transition, VideoEvent, type VideoPosition } from "@studio/core";
-import { createVideo, DEMO_BRAND_ID, listVideos, type Db } from "@studio/db";
+import {
+  createVideo,
+  DEMO_BRAND_ID,
+  hasReviewOfCurrentPackage,
+  listBrands,
+  listVideos,
+  readBoard,
+  type Db,
+} from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { createRuntime } from "../runtime";
 import { runResearch } from "../local";
+import { noteFolder } from "../learning/brain";
 import { demoWorld } from "./world";
 
 async function replay(db: Db) {
@@ -48,11 +57,43 @@ it("runs a complete offline world, replays every event, and removes only its add
     await expect(
       demoWorld({ ...rt, config: { ...rt.config, publishMode: "live" } }, options),
     ).rejects.toThrow("dry_run");
+    const seed = await listBrands(db);
     const summary = await demoWorld(rt, options);
+    const brands = await listBrands(db);
+    expect(new Set(brands.map((brand) => brand.autonomyMode)).size).toBe(3);
+    for (const brand of brands) {
+      for (const platform of ["youtube", "instagram"])
+        expect(
+          brand.profile.postingSlots.filter((slot) => slot.platform === platform),
+        ).toHaveLength(2);
+    }
     const videos = await replay(db);
+    const board = await readBoard(db, "dry_run", clock.now());
+    for (const brand of brands) {
+      const cards = board.filter((card) => card.brand_id === brand.id);
+      expect(cards.some((card) => card.posts.some((post) => post.today))).toBe(true);
+      expect(cards.every((card) => card.thumbnail !== null)).toBe(true);
+    }
     const count = async (sql: string) =>
       (await db.query<{ n: number }>("SELECT count(*) AS n FROM " + sql)).rows[0]!.n;
     expect(await count("brands")).toBe(6);
+    for (const video of videos) {
+      if (["scheduled", "published", "measured"].includes(video.state))
+        expect(await hasReviewOfCurrentPackage(db, video.id, { passing: true }), video.topic).toBe(
+          true,
+        );
+    }
+    expect(
+      await count(`videos v WHERE state IN ('scheduled','published','measured')
+      AND cleared_package_id IS DISTINCT FROM (
+        SELECT package_artifact_id FROM reviews WHERE video_id=v.id ORDER BY attempt DESC LIMIT 1
+      )`),
+    ).toBe(0);
+    expect(
+      await count(`videos v WHERE hold_reason='review_exhausted' AND EXISTS (
+      SELECT 1 FROM reviews WHERE video_id=v.id AND min_score<4
+    )`),
+    ).toBe(6);
     expect(await count("accounts")).toBe(12);
     expect(await count("accounts WHERE status='paused' AND status_reason IS NOT NULL")).toBe(1);
     for (const table of [
@@ -112,10 +153,13 @@ it("runs a complete offline world, replays every event, and removes only its add
       ),
     ).toBe(6);
     expect(
-      await readFile(join(options.brainRoot, "demo/dry_run/reports/2026-W52.md"), "utf8"),
+      await readFile(
+        join(noteFolder(options.brainRoot, "demo", "dry_run"), "reports/2026-W52.md"),
+        "utf8",
+      ),
     ).toContain("DRY RUN");
     const previous = await readFile(
-      join(options.brainRoot, "demo/dry_run/reports/2026-W51.md"),
+      join(noteFolder(options.brainRoot, "demo", "dry_run"), "reports/2026-W51.md"),
       "utf8",
     );
     expect(previous).toContain("youtube — 14 posts,");
@@ -132,7 +176,13 @@ it("runs a complete offline world, replays every event, and removes only its add
       { actor: "operator", at: clock.now() },
     );
     await demoWorld(rt, { ...options, reset: true });
-    expect(await count("brands")).toBe(1);
+    expect(await listBrands(db)).toEqual(seed);
+    await expect(
+      readFile(join(noteFolder(options.brainRoot, "demo", "dry_run"), "lessons.md")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(options.brainRoot, "eval", "index.md"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
     expect(await count("styles")).toBe(2);
     expect(await count("media_owners")).toBe(0);
     expect((await listVideos(db, {})).map((v) => v.id)).toEqual([original.videoId]);
@@ -158,7 +208,7 @@ it("preserves the operator's earlier research, open ideas, notes and objects", a
       { brandId: DEMO_BRAND_ID, topic: "New operator idea" },
       { actor: "operator", at: clock.now() },
     );
-    const directory = join(options.brainRoot, "demo", "dry_run");
+    const directory = noteFolder(options.brainRoot, "demo", "dry_run");
     await mkdir(directory, { recursive: true });
     const note = join(directory, "topics-covered.md");
     await writeFile(note, "An earlier broadcast.\n");
@@ -168,6 +218,7 @@ it("preserves the operator's earlier research, open ideas, notes and objects", a
       DEMO_BRAND_ID,
     ]);
     const snapshot = async () => ({
+      brands: await listBrands(db),
       owners: (await db.query("SELECT * FROM media_owners ORDER BY digest")).rows,
       videos: await listVideos(db, {}),
       polls: (await db.query("SELECT * FROM scout_polls ORDER BY id")).rows,

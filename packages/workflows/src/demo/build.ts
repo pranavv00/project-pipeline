@@ -1,4 +1,4 @@
-import { DAY, HOUR, ManualClock, MINUTE } from "@studio/core";
+import { DAY, HOUR, ManualClock, MINUTE, type VideoId } from "@studio/core";
 import {
   ensureAccount,
   startResearchRun,
@@ -6,6 +6,7 @@ import {
   getVideo,
   listBrandStyles,
   listVideos,
+  saveArtifact,
   updateVideoEditorial,
   type Brand,
 } from "@studio/db";
@@ -78,6 +79,7 @@ export async function buildDesk(
     (await listVideos(db, { brandId: brand.id, states: ["candidate"] })).map((v) => v.id),
   );
   const acts = createResearchActivities(rt);
+  const todaysIdeas = new Set<VideoId>();
   let ruled = 0;
   for (let ago = options.days ?? 14; ago >= 0; ago--) {
     const today = ago === 0;
@@ -105,6 +107,7 @@ export async function buildDesk(
         async scout(input) {
           const report = await acts.scout(input);
           const shortlist = report.shortlist.filter((i) => !open.has(i.videoId));
+          if (today) for (const idea of shortlist) todaysIdeas.add(idea.videoId);
           // Later operator decisions count against a backdated day's allowance.
           await allowance(count + existing);
           return { ...report, shortlist: today ? shortlist.slice(0, -2) : shortlist };
@@ -137,13 +140,6 @@ export async function buildDesk(
       const at = today && i > 0 ? +now : start;
       clock.set(new Date(at));
       const slots = brand.profile.postingSlots.slice();
-      if (brand.slug === "demo")
-        for (const platform of ["youtube", "instagram"] as const)
-          slots.push({
-            platform,
-            time: platform === "youtube" ? "08:00" : "09:00",
-            days: [0, 1, 2, 3, 4, 5, 6],
-          });
       if (today && i === 0)
         for (const platform of ["youtube", "instagram"] as const)
           slots.push({
@@ -207,6 +203,25 @@ export async function buildDesk(
     JSON.stringify(original),
   ]);
   clock.set(now);
+  // Early board cards use the desk still, separate from the packager's numbered covers.
+  for (const videoId of todaysIdeas) {
+    const video = await getVideo(db, videoId);
+    if (
+      video?.state !== "candidate" &&
+      video?.state !== "scripted" &&
+      video?.holdReason !== "sensitive_topic"
+    )
+      continue;
+    await saveArtifact(db, {
+      videoId,
+      kind: "thumbnail",
+      variant: "preview",
+      storageKey: "simulated/" + brand.slug + "/still.png",
+      meta: { simulated: true },
+      createdBy: "demo-world",
+      idempotencyKey: "simulated-preview",
+    });
+  }
   for (const platform of ["youtube", "instagram"] as const) {
     const account = await ensureAccount(db, brand.id, platform, "dry_run");
     if (existingAccounts.has(account.id)) continue;
