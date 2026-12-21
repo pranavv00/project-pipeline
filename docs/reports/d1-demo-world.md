@@ -1,3 +1,22 @@
+# d1-demo-world: finished by the lead after the worker ran out of credits (2026-12-21)
+
+The continuation worker (Astra 6.3) stopped at about 06:12 IST when the Codex workspace ran out of credits. It had finished its changes and was on its final check, and it wrote no final message. The lead then ran pnpm check in the worktree: 90 files, 938 passed, 8 expected failures. What follows are the worker's own progress notes from its log, in order. They are its account, not the lead's.
+
+- I’ll read the required rules and handoff first, then compare the checkpoint with the merged code before making changes.
+- The checkpoint already builds the history and runs the review workflow. I found two merge issues to fix. Brand creation still uses direct SQL, and reset looks for learning notes in the old directory. The shared CLI already closes its database in `finally` and reports which process holds the lock. I’ll verify both behaviors.
+- The fresh build is rendering Tech in 24. A second CLI process correctly refused to open the busy database and printed the holder’s PID and recovery instructions. I’ve also added tests that check every scheduled or posted video against the current package and render review gate.
+- Tech in 24 now keeps its two daily slots per platform while the simulation is installed. Reset restores the original slots if the operator hasn’t edited them. I’m checking that behavior alongside preservation of earlier research, notes, and media.
+- The board query reads thumbnail artifacts even for ideas and scripts. I’ve added brand-specific preview stills for those early cards, using a separate variant so the packager’s reviewed covers stay independent. The first full render is taking longer than expected under load.
+- The first build rendered both video formats, then Chrome failed to launch for thumbnails because the macOS sandbox blocked a child process. The transaction rolled back. I’ve restarted with the local single-process Chrome launcher from the handoff, keeping full rendering and review enabled.
+- Both focused tests passed, including event replay, the review gate, idempotency, and reset with existing operator data. I added the board thumbnail assertions after that run, so they’ll be covered by the final check.
+- The Chrome retry worked. Tech in 24 cleared packaging and review, and the build has moved on to System Samjho. I’ll let the remaining renders finish before running the full check to limit load on the machine.
+- The first two brands have both video formats and weekly reports on disk. Tech in 24’s prior week shows 14 posts per platform, with 24-hour readings for 12 on each. The current week started today, so its report won’t have 24-hour views yet.
+- Four brands have finished, including Raasta Radio’s Hindi edition. Socket Stories is rendering now, with Orbit Desk last. I’ll verify the board and review records directly in the finished database before collecting the CLI output.
+- The build finished in 668.3 seconds. All 186 scheduled or posted videos passed review for their current package and renders. The board has 48 cards, all with thumbnails, and six posts today. The repeat run reported no changes, and live mode was refused. I’m starting the single full check now.
+- Lint and typechecking passed. The full test suite is running with one worker. I’ve captured the complete output from `demo-world`, `inbox`, `accounts`, and `report --brand demo` for the handoff.
+
+---
+
 Implemented and populated the demo world in the operator’s embedded database. **All six brands are simulated and dry-run only.**
 
 | Result | Count |

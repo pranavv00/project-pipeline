@@ -1,0 +1,21 @@
+{
+  "slug": "orbit",
+  "name": "Orbit Desk",
+  "language": "en",
+  "mode": "approve_flagged",
+  "niche": "Space science and Indian observatories",
+  "audience": "School astronomy clubs and first-year science students",
+  "tone": "Quiet English narration with Indian place names. Leave room to study the sky chart.",
+  "style": "Sky window",
+  "component": "line_chart",
+  "background": "#081D41",
+  "accent": "#71BDFF",
+  "accentAlt": "#F792B0",
+  "display": "Noto Sans Devanagari",
+  "slots": [
+    "07:25",
+    "18:25",
+    "12:25",
+    "20:25"
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "subjects": [
+    "Charging bay",
+    "Battery swap",
+    "Range test",
+    "Plug types",
+    "Hill rides",
+    "Garage wiring",
+    "Motor heat",
+    "Scooter storage",
+    "Public chargers",
+    "Fleet depot",
+    "Apartment parking",
+    "Kilowatt meter",
+    "Monsoon ride",
+    "Wheel size",
+    "Bus battery",
+    "Charging queue",
+    "Fast charging",
+    "Motor noise",
+    "Heat shield",
+    "Highway stops",
+    "Night charging",
+    "Service log",
+    "Power cut",
+    "Regeneration"
+  ],
+  "desks": [
+    "Bengaluru",
+    "Nashik",
+    "Surat",
+    "Mysuru",
+    "Noida",
+    "Indore"
+  ],
+  "angles": [
+    "ka ground test",
+    "kitna time lagega",
+    "ki asli dikkat",
+    "ka simple matlab",
+    "kyun badla",
+    "kaise compare karein"
+  ],
+  "counts": {
+    "youtube_channel": 26,
+    "youtube_chart": 38,
+    "rss": 44,
+    "reddit": 42,
+    "hackernews": 26,
+    "instagram": 20
+  }
+}

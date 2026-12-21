@@ -31,6 +31,7 @@ export * from "./pipeline/activities";
 export * from "./pipeline/orchestration";
 export * from "./pipeline/local";
 export * from "./temporal/pipeline-client";
+export { demoWorld } from "./demo/world";
 export * from "./alerts";
 export * from "./results/orchestration";
 export * from "./results/activities";

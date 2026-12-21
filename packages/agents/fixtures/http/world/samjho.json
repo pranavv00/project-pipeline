@@ -1,0 +1,52 @@
+{
+  "subjects": [
+    "DigiLocker link",
+    "Aadhaar mask",
+    "SIM check",
+    "Consent screen",
+    "Travel pass",
+    "QR receipt",
+    "UPI mandate",
+    "eSign request",
+    "FASTag alert",
+    "Document locker",
+    "OTP warning",
+    "Address update",
+    "Support number",
+    "Permit renewal",
+    "Language switch",
+    "Kiosk login",
+    "Shared device",
+    "Account recovery",
+    "Ticket transfer",
+    "App access",
+    "Session history",
+    "Offline ID",
+    "Photo consent",
+    "SMS receipt"
+  ],
+  "desks": [
+    "Ghar par",
+    "Phone par",
+    "Hindi mein",
+    "Help desk",
+    "Service centre",
+    "Family group"
+  ],
+  "angles": [
+    "kaise check karein",
+    "sahi button pehchano",
+    "kahan milega",
+    "pehle kya dekhein",
+    "step by step",
+    "kaam ka shortcut"
+  ],
+  "counts": {
+    "youtube_channel": 23,
+    "youtube_chart": 38,
+    "rss": 38,
+    "reddit": 39,
+    "hackernews": 29,
+    "instagram": 17
+  }
+}
