@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { EditPlan, type Beat, type TranscriptWord } from "@studio/core";
+import { CaptionTrack, EditPlan, type Beat, type TranscriptWord } from "@studio/core";
 
 /**
  * Generates a synthetic 1080x1920 30 fps H.264 clip (`testsrc2` plus a moving
@@ -293,16 +293,16 @@ export function makeEditorialFixturePlan(): EditPlan {
 }
 
 /** Builds a small `word_by_word` caption track reusing `FIXTURE_TRANSCRIPT` for caption unit tests. */
-export function makeWordByWordCaptionTrack() {
-  return {
-    mode: "word_by_word" as const,
+export function makeWordByWordCaptionTrack(): CaptionTrack {
+  return CaptionTrack.parse({
+    mode: "word_by_word",
     groups: [
       { words: { first: 0, last: 3 }, startMs: 0, endMs: 1300, keyWords: [2] },
       { words: { first: 4, last: 8 }, startMs: 1780, endMs: 3900 },
       { words: { first: 9, last: 13 }, startMs: 4380, endMs: 6200, keyWords: [11] },
       { words: { first: 14, last: 16 }, startMs: 6580, endMs: 7700 },
     ],
-  };
+  });
 }
 
 /** Beat & transcript fixture covering every single graphic in `GRAPHICS`. */

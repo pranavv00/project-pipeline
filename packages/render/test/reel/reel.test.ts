@@ -1,12 +1,20 @@
 import { writeFileSync } from "node:fs";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { readdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createElement, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { GRAPHICS } from "@studio/core";
+import { Cutaway, EditPlan, GRAPHICS } from "@studio/core";
+
+// react-dom is installed without its optional declaration package.
+// https://react.dev/reference/react-dom/server/renderToStaticMarkup
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as {
+  renderToStaticMarkup: (element: ReactElement) => string;
+};
 import { temporary } from "@studio/media/ffmpeg";
 import {
   avoidFaceBox,
+  beatFrameRange,
   beatScenes,
   buildEditorialWindows,
   cameraAtMs,
@@ -16,6 +24,7 @@ import {
   cutawayText,
   CutawayView,
   EDITORIAL_LAYOUTS,
+  EditorialReel,
   faceRectPx,
   framingAtFrame,
   layoutCaption,
@@ -23,9 +32,13 @@ import {
   MIN_BODY_CAPTION_PX,
   MinimalReel,
   rectsOverlap,
+  reelDurationInFrames,
+  ReelIcon,
+  reelMetadata,
   tornPolygon,
   videoCropStyle,
 } from "../../src/reel";
+import { ICONS } from "../../src/remotion/icons";
 import { renderReel, type ReelRenderer } from "../../src/driver/reel";
 import {
   makeEditorialFixturePlan,
@@ -176,6 +189,30 @@ describe("reel caption layer", () => {
     const moved = avoidFaceBox({ x: 64, y: 1396, w: 800, h: 120 }, lowFace, 220, 1760);
     expect(rectsOverlap(moved, lowFace)).toBe(false);
   });
+
+  it("keeps the recipe's caption floor even in a narrow box", () => {
+    expect(MIN_BODY_CAPTION_PX).toBe(56);
+    const plan = makeMinimalFixturePlan();
+    const state = captionStateAtMs(
+      plan.captions,
+      plan.transcript.words,
+      2500,
+      plan.cut.cutDurationMs,
+    )!;
+    const layout = layoutCaption(state, {
+      fontKey: "sans",
+      weight: 400,
+      targetSize: 58,
+      minSize: 20,
+      x: 64,
+      top: 1396,
+      width: 200,
+      minTop: 220,
+      maxBottom: 1760,
+      face: null,
+    });
+    expect(layout.fontSize).toBeGreaterThanOrEqual(56);
+  });
 });
 
 describe("reel cutaways", () => {
@@ -196,14 +233,14 @@ describe("reel cutaways", () => {
 
       const html = renderToStaticMarkup(
         CutawayView({
-          cutaway: {
+          cutaway: Cutaway.parse({
             id: "C1",
             beat: beat.id,
             graphic,
             startMs: 1000,
             endMs: 3000,
             variant: 0,
-          },
+          }),
           beat,
           words,
           cutMs: 2800,
@@ -233,7 +270,7 @@ describe("reel cutaways", () => {
     expect(counterProgressAtMs(startMs, endMs, endMs - 200)).toBe(1);
     const html = renderToStaticMarkup(
       CutawayView({
-        cutaway: { id: "C2", beat: beat.id, graphic: "stat", startMs, endMs, variant: 0 },
+        cutaway: Cutaway.parse({ id: "C2", beat: beat.id, graphic: "stat", startMs, endMs, variant: 0 }),
         beat,
         words,
         cutMs: endMs - 34,
@@ -248,6 +285,24 @@ describe("reel cutaways", () => {
   it("renders deterministic torn polygons and variant styling", () => {
     expect(tornPolygon(0)).toBe(tornPolygon(0));
     expect(tornPolygon(0)).not.toBe(tornPolygon(13));
+  });
+});
+
+describe("reel icons", () => {
+  it("draws the shared kit icon for a known name", () => {
+    const html = renderToStaticMarkup(createElement(ReelIcon, { name: "coin" }));
+    expect(html).toContain(ICONS.coin.paths[0]);
+    expect(html).toContain('data-reel-icon="coin"');
+  });
+
+  it("draws nothing for an unknown name", () => {
+    const html = renderToStaticMarkup(createElement(ReelIcon, { name: "not-an-icon" }));
+    expect(html).toBe("");
+  });
+
+  it("draws partially while drawProgress is below 1", () => {
+    const html = renderToStaticMarkup(createElement(ReelIcon, { name: "coin", drawProgress: 0.5 }));
+    expect(html).toContain('stroke-dashoffset="0.5"');
   });
 });
 
@@ -313,6 +368,84 @@ describe("minimal and editorial looks", () => {
     }
   });
 
+  it("picks the largest fitting editorial layout and never repeats one", () => {
+    const plan = makeEditorialFixturePlan();
+    const windows = buildEditorialWindows(plan);
+    expect(windows).toHaveLength(plan.beats.length);
+    for (let i = 0; i < windows.length; i++) {
+      if (i > 0) expect(windows[i]!.layoutIndex).not.toBe(windows[i - 1]!.layoutIndex);
+      expect(windows[i]!.fontSize).toBeGreaterThanOrEqual(56);
+      expect(windows[i]!.fontSize).toBeLessThanOrEqual(120);
+    }
+  });
+
+  it("editorial applies the plan's camera moves to its footage card", () => {
+    const base = makeEditorialFixturePlan();
+    const plan = EditPlan.parse({
+      ...base,
+      camera: [{ id: "M1", atMs: 1000, kind: "crop_cut", scale: 1.1, durationMs: 1000 }],
+    });
+    const at45 = renderToStaticMarkup(
+      createElement(EditorialReel, {
+        plan,
+        aspect: "9:16",
+        cutSrc: "",
+        frame: 45,
+        fps: 30,
+        width: 1080,
+        height: 1920,
+      }),
+    );
+    expect(at45).toContain('data-camera-scale="1.1000"');
+    const at0 = renderToStaticMarkup(
+      createElement(EditorialReel, {
+        plan,
+        aspect: "9:16",
+        cutSrc: "",
+        frame: 0,
+        fps: 30,
+        width: 1080,
+        height: 1920,
+      }),
+    );
+    expect(at0).toContain('data-camera-scale="1.0000"');
+  });
+
+  it("minimal grades with overlays and never filters the footage", () => {
+    const plan = makeMinimalFixturePlan();
+    const html = renderToStaticMarkup(
+      createElement(MinimalReel, {
+        plan,
+        aspect: "9:16",
+        cutSrc: "",
+        frame: 30,
+        fps: 30,
+        width: 1080,
+        height: 1920,
+      }),
+    );
+    expect(html).toContain("radial-gradient(86% 62% at 50% 42%");
+    const wrapperIdx = html.indexOf("data-reel-footage-wrapper");
+    expect(wrapperIdx).toBeGreaterThanOrEqual(0);
+    const openIdx = html.lastIndexOf("<div", wrapperIdx);
+    const cameraIdx = html.indexOf("data-reel-camera-wrapper", wrapperIdx);
+    expect(cameraIdx).toBeGreaterThan(wrapperIdx);
+    const tagRe = /<\/?div\b/g;
+    tagRe.lastIndex = html.indexOf(">", html.lastIndexOf("<div", cameraIdx)) + 1;
+    let depth = 1;
+    let endIdx = -1;
+    for (let m = tagRe.exec(html); m; m = tagRe.exec(html)) {
+      depth += m[0] === "</div" ? -1 : 1;
+      if (depth === 0) {
+        endIdx = html.indexOf(">", m.index) + 1;
+        break;
+      }
+    }
+    expect(endIdx).toBeGreaterThan(cameraIdx);
+    const slice = html.slice(openIdx, endIdx);
+    expect(slice).not.toContain("filter:");
+  });
+
   it("tiles the full edit with one beatScene entry per beat", () => {
     const plan = makeMinimalFixturePlan();
     const scenes = beatScenes(plan);
@@ -323,13 +456,40 @@ describe("minimal and editorial looks", () => {
       expect(scenes[i]!.startMs).toBe(scenes[i - 1]!.endMs);
     }
   });
+
+  it("sizes the reel from the plan", () => {
+    const plan = makeMinimalFixturePlan();
+    const meta = reelMetadata({ props: { plan, aspect: "9:16", cutSrc: "" } });
+    expect(meta.width).toBe(1080);
+    expect(meta.height).toBe(1920);
+    expect(meta.fps).toBe(30);
+    expect(meta.durationInFrames).toBe(Math.round((plan.cut.cutDurationMs * 30) / 1000));
+  });
+
+  it("refuses an aspect the plan does not lay out", () => {
+    const plan = makeMinimalFixturePlan();
+    expect(() => reelMetadata({ props: { plan, aspect: "16:9", cutSrc: "" } })).toThrow(
+      "edit plan has no layout for aspect 16:9",
+    );
+  });
+
+  it("beat frame ranges tile every frame once", () => {
+    const plan = makeMinimalFixturePlan();
+    const scenes = beatScenes(plan);
+    const total = reelDurationInFrames(plan, 30);
+    const ranges = scenes.map((scene) => beatFrameRange(scene, 30, total));
+    expect(ranges[0]![0]).toBe(0);
+    expect(ranges.at(-1)![1]).toBe(total - 1);
+    for (let i = 1; i < ranges.length; i++) {
+      expect(ranges[i]![0]).toBe(ranges[i - 1]![1] + 1);
+    }
+  });
 });
 
 describe("reel render driver checkpoints", () => {
   it("resumes after a mid-reel crash without redoing finished beat chunks", async () => {
     await temporary(async (dir) => {
       const cutFile = join(dir, "cut.mp4");
-      const outDir = join(dir, "out");
       const cacheDir = join(dir, "cache");
       await writeFile(cutFile, "fake-mp4-bytes");
       const plan = makeMinimalFixturePlan();
@@ -381,17 +541,22 @@ describe("reel render driver checkpoints", () => {
       // First beat was already cached; beats 2, 3 and 4 render.
       expect(renderedRanges).toHaveLength(3);
       expect(await readdir(cacheDir)).toHaveLength(4);
-      // Confirm renderReel rejects unimplemented looks immediately.
+    });
+  });
+
+  it("refuses a valid plan whose look is not drawn yet", async () => {
+    await temporary(async (dir) => {
+      const cutFile = join(dir, "cut.mp4");
+      await writeFile(cutFile, "fake-mp4-bytes");
+      const plan = makeMinimalFixturePlan();
+      const dataPlan = EditPlan.parse({
+        ...plan,
+        look: { ...plan.look, id: "data" },
+        captions: { ...plan.captions, mode: "word_by_word" },
+      });
       await expect(
-        renderReel({
-          plan: { ...plan, look: { ...plan.look, id: "data" } },
-          cutFile,
-          aspect: "9:16",
-          outDir,
-          cacheDir,
-        }),
-      ).rejects.toThrow("not implemented yet");
-      await mkdir(outDir, { recursive: true });
+        renderReel({ plan: dataPlan, cutFile, aspect: "9:16", outDir: join(dir, "out") }),
+      ).rejects.toThrow('reel look "data" is not implemented yet');
     });
   });
 
@@ -417,6 +582,34 @@ describe("reel render driver checkpoints", () => {
       ).rejects.toThrow("timed out");
       expect(kill).toHaveBeenCalledOnce();
       expect(await readdir(dir)).toEqual([]);
+    });
+  });
+
+  it("returns one scene per beat from a fake renderer", async () => {
+    await temporary(async (dir) => {
+      const cutFile = join(dir, "cut.mp4");
+      const outDir = join(dir, "out");
+      const cacheDir = join(dir, "cache");
+      await writeFile(cutFile, "fake");
+      const plan = makeMinimalFixturePlan();
+      const scenes = beatScenes(plan);
+      const total = reelDurationInFrames(plan, 30);
+      const beatRanges: Array<[number, number]> = [];
+      const renderer: ReelRenderer = {
+        kill: vi.fn(),
+        async run(job) {
+          if (job.kind === "beat") {
+            beatRanges.push(job.frameRange);
+            await writeFile(job.output, "chunk");
+          }
+        },
+      };
+      await expect(
+        renderReel({ plan, cutFile, aspect: "9:16", outDir, cacheDir }, renderer),
+      ).rejects.toThrow();
+      expect(beatRanges).toEqual(scenes.map((scene) => beatFrameRange(scene, 30, total)));
+      expect(beatRanges).toHaveLength(4);
+      expect(beatRanges.at(-1)![1]).toBe(239);
     });
   });
 });

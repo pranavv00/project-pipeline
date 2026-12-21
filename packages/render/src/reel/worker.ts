@@ -2,6 +2,7 @@ import { existsSync, globSync } from "node:fs";
 import { copyFile, link, mkdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { subscribe } from "node:diagnostics_channel";
+import { inspect } from "node:util";
 import type { ChildProcess } from "node:child_process";
 import { openBrowser, renderMedia, selectComposition } from "@remotion/renderer";
 import type { AspectRatio, EditPlan } from "@studio/core";
@@ -122,6 +123,7 @@ process.on("message", (job: ReelJob) => {
         if (job.kind === "close") process.exit();
       });
     },
-    (err: unknown) => process.send?.(String(err)),
+    (err: unknown) =>
+      process.send?.(err instanceof Error ? (err.stack ?? err.message) : inspect(err, { depth: 4 })),
   );
 });

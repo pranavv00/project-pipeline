@@ -158,32 +158,29 @@ export function buildEditorialWindows(plan: EditPlan): BeatWindow[] {
     const mainWords = words.slice(leadCount);
     const leadWords = words.slice(0, leadCount);
 
-    let chosen = {
-      layoutIndex: order[i % 4]!,
-      size: 56,
-      lines: [mainWords] as Array<Array<{ index: number; word: TranscriptWord }>>,
-    };
-    let foundLarge = false;
+    let chosen: {
+      layoutIndex: number;
+      size: number;
+      lines: Array<Array<{ index: number; word: TranscriptWord }>>;
+    } | null = null;
     for (let k = 0; k < 4; k++) {
       const li = order[(i + k) % 4]!;
       if (li === prevLayout) continue;
       const box = EDITORIAL_LAYOUTS[li]!.type;
       const fit = fitMeasuredBlock(mainWords, leadWords, box.w, box.h, emphasisIndex);
-      if (!foundLarge || fit.size > chosen.size) {
+      if (!chosen || fit.size > chosen.size) {
         chosen = { layoutIndex: li, size: fit.size, lines: fit.lines };
-        if (fit.size >= 74) {
-          foundLarge = true;
-          break;
-        }
       }
+      if (chosen.size >= 74) break;
     }
+    if (!chosen) throw new Error("no editorial layout differs from the previous one");
     prevLayout = chosen.layoutIndex;
     const layout = EDITORIAL_LAYOUTS[chosen.layoutIndex]!;
     const tiltNudge = (pick("ed-tilt", beat.id, 2) ? 1 : -1) * (layout.card.rot > 0 ? 1 : -1);
     const cardPose = {
       x: layout.card.x,
       y: layout.card.y,
-      rot: layout.card.rot + tiltNudge,
+      rot: Math.max(-4, Math.min(4, layout.card.rot + tiltNudge)),
       scale: layout.card.scale,
     };
     const startMs = beatBounds[i]!;
@@ -268,7 +265,7 @@ function RingSvg({ progress }: { progress: number }) {
  * The `editorial` look (`docs/research/kinoedits-skills-inventory.md` §2.14 and
  * `kit/scripts/styles/editorial.py`):
  * - Cream vignetted page `#f6f1e7`, ink `#1a1613`, coral `#d9694a`/`#c2553a`, yellow marker `#f5cf6b`.
- * - Rounded tilted footage card (`430x560`) moving once per beat (`520 ms`, cubic in-out),
+ * - Rounded tilted footage card (`430x560`) moving once per beat (`500 ms`, cubic in-out),
  *   no camera punches.
  * - Every spoken word set large as it is spoken (replaces separate caption track).
  * - Coral `Newsreader` italic emphasis with clip-wiped SVG ring or underline, yellow marker sweep.
@@ -282,11 +279,11 @@ export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height 
     windows.find((w) => cutMs >= w.startMs && cutMs < w.endMs) ?? windows.at(-1)!;
   const prev = active.index > 0 ? windows[active.index - 1]! : active;
 
-  // Card glides once per beat over 520 ms with cubic in-out easing.
+  // Card glides once per beat over 500 ms with cubic in-out easing.
   const glideT =
     active.index === 0
       ? 1
-      : easeInOutCubic(Math.max(0, Math.min(1, (cutMs - active.startMs) / 520)));
+      : easeInOutCubic(Math.max(0, Math.min(1, (cutMs - active.startMs) / 500)));
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
   const cardX = lerp(prev.cardPose.x, active.cardPose.x, glideT);
   const cardY = lerp(prev.cardPose.y, active.cardPose.y, glideT);
@@ -319,7 +316,7 @@ export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height 
         : easeOutCubic(Math.max(0, Math.min(1, rawAppear)));
     const markProgress = isFinalFrame
       ? 1
-      : easeOutCubic(Math.max(0, Math.min(1, (cutMs - (entry.word.cutStartMs + 60)) / 240)));
+      : easeOutCubic(Math.max(0, Math.min(1, (cutMs - (entry.word.cutStartMs + 60)) / 220)));
     const strokeProgress = isFinalFrame
       ? 1
       : easeOutCubic(Math.max(0, Math.min(1, (cutMs - (entry.word.cutStartMs + 100)) / 300)));
@@ -425,7 +422,7 @@ export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height 
           top: cardY,
           width: CARD_W,
           height: CARD_H,
-          borderRadius: 30,
+          borderRadius: 28,
           overflow: "hidden",
           background: "#1b1a18",
           boxShadow: "0 2px 4px rgba(40,28,16,0.18), 0 28px 60px rgba(40,28,16,0.28)",
@@ -441,7 +438,6 @@ export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height 
           fps={fps}
           width={CARD_W}
           height={CARD_H}
-          applyCamera={false}
         />
       </div>
 
