@@ -1,3 +1,4 @@
+import { failure } from "../pipeline/failure";
 import { redact } from "@studio/core";
 import type {
   ProductionActivities,
@@ -12,32 +13,43 @@ export async function produceVideo(
   acts: ProductionActivities,
   input: ProductionInput,
 ): Promise<ProductionResult> {
-  async function hold(reason: Hold["reason"], detail: string): Promise<ProductionResult> {
-    const request = { ...input, reason, detail: String(redact(detail)).slice(0, 1500) };
+  async function hold({
+    reason,
+    detail,
+    stack,
+    service,
+  }: Omit<Hold, "videoId">): Promise<ProductionResult> {
+    const request = {
+      ...input,
+      reason,
+      stack,
+      service,
+      detail: String(redact(detail)).slice(0, 1500),
+    };
     await acts.hold(request);
     return { ...request, state: "needs_human" };
   }
   let stage = "Writing the script";
   try {
     const script = await acts.write(input);
-    if (!script.ok) return hold(script.reason, script.detail);
+    if (!script.ok) return hold(script);
     let problems: Problem[] = [];
     for (let revision = 0; ; revision++) {
       const attempt = { ...input, revision };
       stage = "Planning scenes";
       const plan = await acts.plan({ ...attempt, problems });
-      if (!plan.ok) return hold(plan.reason, plan.detail);
+      if (!plan.ok) return hold(plan);
       if (revision === 0) {
         stage = "Voicing the script";
         const voice = await acts.voice(input);
-        if (!voice.ok) return hold(voice.reason, voice.detail);
+        if (!voice.ok) return hold(voice);
       }
       stage = "Rendering";
       const render = await acts.render(attempt);
-      if (!render.ok) return hold(render.reason, render.detail);
+      if (!render.ok) return hold(render);
       stage = "Checking frames";
       const check = await acts.check(attempt);
-      if (!check.ok) return hold(check.reason, check.detail);
+      if (!check.ok) return hold(check);
       problems = check.problems;
       if (!problems.length) {
         stage = "Completing production";
@@ -48,14 +60,14 @@ export async function produceVideo(
         .map((p) => p.sceneId + " " + p.issues.map((i) => i.detail).join(", "))
         .join(". ");
       if (revision >= 2)
-        return hold("stage_failed", "Frame check failed after two repairs. " + detail);
+        return hold({
+          reason: "stage_failed",
+          detail: "Frame check failed after two repairs. " + detail,
+        });
       stage = "Returning scenes for repair";
       await acts.replan({ ...attempt, detail });
     }
   } catch (error) {
-    return hold(
-      "stage_failed",
-      stage + " failed after retries. " + (error instanceof Error ? error.message : String(error)),
-    );
+    return hold({ reason: "stage_failed", ...failure(error, stage + " failed after retries.") });
   }
 }
