@@ -8,6 +8,7 @@ import {
   publisherHeartbeat,
   publishingPaused,
   queueTransaction,
+  raiseAlert,
 } from "@studio/db";
 import type { Runtime } from "../runtime";
 import type { PublishingActivities, PublishingResult } from "./types";
@@ -15,6 +16,7 @@ import type { PublishingActivities, PublishingResult } from "./types";
 export type PublishingRuntime = Pick<Runtime, "clock" | "db" | "publisher">;
 
 const permanent = new Set([
+  "Media already reserved by another brand",
   "Current review required",
   "Account mode mismatch",
   "Publication mode mismatch",
@@ -55,7 +57,8 @@ export function createPublishingActivities({
     return {
       videoId: id,
       state: video.state,
-      detail: video.stateDetail,
+      detail: problem ?? video.stateDetail,
+      ...(problem ? { blocked: true } : {}),
       now: +clock.now(),
       paused: await publishingPaused(db),
       destinations: rows.map((p) => ({
@@ -70,15 +73,67 @@ export function createPublishingActivities({
     };
   }
   return {
+    async alertPublishingFailure(id) {
+      await raiseAlert(db, {
+        videoId: id,
+        at: clock.now(),
+        level: "critical",
+        kind: "publishing_failed",
+        message:
+          "Publishing activity exhausted its retries. Check the worker and publication queue.",
+        dedupeKey: "publishing_failed:" + id,
+      });
+    },
     async scheduleVideo(id) {
       await publisherHeartbeat(db, publisher.mode, clock.now());
       const video = await getVideo(db, id);
+      if (!video) throw new Error("Unknown video");
       try {
-        if (video?.state === "reviewed") await publisher.schedule(id);
-        if (video?.state === "scheduled") {
+        if (video.state === "reviewed") await publisher.schedule(id);
+        const heldByPublisher =
+          video.state === "needs_human" &&
+          video.heldFrom === "scheduled" &&
+          video.holdReason === "stage_failed" &&
+          (
+            await db.query(
+              "SELECT actor FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
+              [id],
+            )
+          ).rows[0]?.actor === "publisher";
+        if (heldByPublisher || ["scheduled", "published", "measured"].includes(video.state)) {
           const rows = await listPublications(db, id);
-          if (rows.length !== 2 || rows.some((p) => p.mode !== publisher.mode))
+          if (
+            (video.state === "scheduled" && rows.length !== 2) ||
+            rows.some((p) => p.mode !== publisher.mode)
+          )
             return snapshot(id, "Missing publication or publication mode mismatch");
+          const restored = [];
+          const paused = await publishingPaused(db);
+          for (const p of rows) {
+            if (p.status !== "held") continue;
+            if (heldByPublisher && p.status_reason === "unknown")
+              await publisher.tickOne(p.idempotency_key);
+            if (
+              !paused &&
+              ["auth", "account"].includes(p.status_reason ?? "") &&
+              (await getAccount(db, p.account_id)).status === "active"
+            )
+              restored.push(p.idempotency_key);
+          }
+          // Reopen only a publisher's own all-destinations hold. An editorial
+          // hold must survive reconnects and late platform receipts.
+          if (
+            heldByPublisher &&
+            (restored.length ||
+              (await listPublications(db, id)).some((p) => p.status === "published"))
+          )
+            await applyVideoEvent(
+              db,
+              id,
+              { type: "human_released", to: "scheduled" },
+              { actor: "publisher", at: clock.now() },
+            );
+          for (const key of restored) await publisher.tickOne(key);
         }
       } catch (e) {
         if (e instanceof IllegalTransitionError || (e instanceof Error && permanent.has(e.message)))

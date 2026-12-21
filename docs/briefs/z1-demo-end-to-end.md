@@ -1,0 +1,21 @@
+Read `docs/briefs/common-rules.md` before anything else and follow it.
+
+Goal: one command takes real demo topics from research to a measured dry-run post, and the videos are about their topics. Today `pnpm studio run-day --brand demo --approve-held` stops every video: the offline writer produces the same generic checklist for every topic ("Write down the result you expect before you begin."), the frame check passes a truncated headline and a caption wrapped mid-word, and the review stage has a saved source page only for the planted `review-demo` case, so real topics are held "Missing evidence for <url>". Read `docs/audits/operator-test.md` (defects 2, 3, 9, 14, 20) and the "Known problems" in `README.md` first, then reproduce the stop yourself.
+
+## Yours
+
+`packages/agents/src/roles/` and `packages/agents/fixtures/agents/` (writer, scene planner, frame check, packager, reviewer recordings and roles), `packages/workflows/src/review/` (the offline source reader and the stored fallback marker), `apps/cli/src/commands/run-day.ts`, `produce.ts`, `review.ts`, `report.ts`, and their tests. Not yours: `packages/render` (a designer is rebuilding the components and styles; do not edit them), `packages/agents/src/scout/` and `watch/`, `packages/workflows/src/publishing/`, `temporal/`, `learning/`, `packages/db`, `apps/dashboard`.
+
+## Build
+
+1. **Real scripts for the four demo topics.** Record a writer answer and a scene-planner answer for each of the four topics the demo research approves, following each topic's own brief (angle, hook, beats, format, length). Each script must be specific, accurate to its source, and worth watching: a real hook in the first two seconds, concrete numbers that come from the source page, the brand's voice, and one in Hinglish or Hindi if the brand profile calls for it. The demo sources are synthetic recordings, so write the source page each topic cites as a recorded page too (step 2) and keep script and page consistent: every number in a script appears in its page. No wording copied from the page (rule 1; the copied-wording check must pass).
+2. **Recorded source pages** for the four cited URLs, in the offline source reader, in the same form as the existing planted page.
+3. **Reviewer answers re-recorded honestly** against the new scripts and the frames of the videos actually rendered. If a video deserves to pass, it passes; if something is wrong in the rendered frames, send it back and fix the script or plan, and record the second attempt, so at least one topic shows a real send-back and a fix. Packager answers updated to match.
+4. **The frame check must catch what it missed**: a headline cut off mid-phrase and a caption wrapped mid-word. Add a deterministic check on the scene plan and the rendered text metrics (no agent needed) that fails such a scene and sends it back to the scene planner, with a test using the two real cases from the operator test.
+5. **The offline writer's generic fallback must never be mistaken for a real script.** When no recording exists and no live runner is configured, the video goes to `needs_human` with "No script could be written offline for this topic", instead of rendering filler. `produce --topic` for an unrecorded topic therefore stops there offline; say so in its output.
+6. **Operator-facing fixes**: `run-day` exits non-zero when any video stopped on a failure and says which; `produce` prints a line per scene as it renders and the elapsed time; `review` and `produce` print the underlying error with `--verbose`; `report` prints the path it saved to; a package built by the fallback is stored with that marker and `review` and `inbox` show it.
+7. Run `pnpm studio run-day --brand demo --approve-held` on a fresh embedded database and paste the full output. Done means: all four topics end `measured` (or one ends in an honest, explained hold), with one publication per platform each and three measurement checkpoints, and a second run says nothing changed. Then extract three frames from each finished video with FFmpeg, look at them, and say what you see.
+
+## Tests
+
+The demo slate replays offline from research to `measured` in a test (rendering stubbed there; the real render is your manual run). The truncated-headline and mid-word-wrap cases fail the frame check. An unrecorded topic stops with the offline message. `pnpm check` passes.

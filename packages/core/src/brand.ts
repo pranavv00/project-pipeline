@@ -35,6 +35,19 @@ export type PostingSlot = z.infer<typeof PostingSlot>;
 
 /** What the scout polls for this brand. Every source is an official API or a public feed. */
 export const BrandSources = z.object({
+  queries: z.array(z.string().trim().min(1)).optional(),
+  xAccountIds: z.array(z.string().regex(/^\d+$/)).optional(),
+  xListIds: z.array(z.string().regex(/^\d+$/)).optional(),
+  linkedinFeeds: z.array(z.url({ protocol: /^https$/ })).optional(),
+  googleNewsTopics: z.array(z.string().regex(/^[a-zA-Z0-9_-]+$/)).optional(),
+  googleTrendsRegion: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
+  instagramHashtags: z.array(z.string().regex(/^[\p{L}\p{M}\p{N}_]+$/u)).optional(),
+  /** Only owned media cleared for temporary processing and vision analysis. */
+  watchMediaIds: z.array(z.string().regex(/^\d+$/)).optional(),
+  pagesPerQuery: z.int().min(1).max(100).optional(),
   youtubeChannels: z.array(z.object({ channelId: z.string(), name: z.string() })).default([]),
   youtubeChart: z
     .object({ regionCode: z.string().length(2), videoCategoryId: z.string() })
@@ -61,6 +74,8 @@ export const BrandProfile = z.object({
   audience: z.string().min(1),
   tone: z.string().min(1),
   timezone: z.string().default("Asia/Kolkata"),
+  /** Morning leaves time for review before evening posting slots. */
+  dailyStartTime: PostingSlot.shape.time.default("07:00"),
   voice: VoiceConfig,
   /** Names a token file in `@studio/render`. Each brand has its own look. */
   designTokens: z.string().min(1),
@@ -71,6 +86,8 @@ export const BrandProfile = z.object({
   pronunciation: z.record(z.string(), z.string()).default({}),
   /** How many topics the editor-in-chief should approve per day. */
   dailyTopics: z.object({ min: z.int().min(0), max: z.int().min(1) }).default({ min: 3, max: 5 }),
+  /** Maximum temporary analyses per local day. Defaults to twenty. */
+  dailyWatchBudget: z.int().min(0).optional(),
   /** How many approved topics go into production per day. The rest are spares. */
   dailyVideos: z.int().min(1).default(1),
 });

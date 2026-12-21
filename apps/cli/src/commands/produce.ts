@@ -19,6 +19,10 @@ export const produceCommand: Command = {
       });
       if (result.state === "needs_human")
         return fail(result.videoId + " needs_human — " + result.detail);
+      if (result.state !== "rendered") {
+        out(result.videoId + " " + result.state + " — " + result.detail);
+        return result.state === "failed" ? 1 : 0;
+      }
       for (const file of result.files) {
         const path =
           rt.store.kind === "disk"

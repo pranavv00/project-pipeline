@@ -360,8 +360,7 @@ const DEMO_LANGUAGE: Language = "en";
 
 /**
  * The demo brand: a daily tech news channel in English with two styles.
- * Runs as an upsert, so it is safe on every start. It never touches the
- * autonomy mode of a brand that already exists.
+ * Leave existing brand settings and profile edits intact on startup.
  */
 export async function seedDemo(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
@@ -434,9 +433,7 @@ export async function seedDemo(db: Db): Promise<void> {
     await tx.query(
       `INSERT INTO brands (id, slug, name, language, autonomy_mode, profile)
        VALUES ($1, 'demo', 'Tech in 24', $2, $3, $4::jsonb)
-       ON CONFLICT (id) DO UPDATE
-         SET name = EXCLUDED.name, language = EXCLUDED.language, profile = EXCLUDED.profile,
-             updated_at = now()`,
+       ON CONFLICT (id) DO NOTHING`,
       [DEMO_BRAND_ID, DEMO_LANGUAGE, DEFAULT_AUTONOMY_MODE, JSON.stringify(demoProfile)],
     );
 

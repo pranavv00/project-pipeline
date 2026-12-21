@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { readdir, readFile, mkdir, rename, rm, stat } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import type { RenderInput } from "@studio/core";
 import type { Job, Renderer } from "./renderer";
@@ -24,6 +25,25 @@ export async function timed(renderer: Renderer, job: Job, timeoutMs: number) {
   }
 }
 
+/** Fingerprint scene code and public assets once per render, including bundled fonts. */
+// https://nodejs.org/api/fs.html#fspromisesreaddirpath-options
+export async function pictureHash(root = fileURLToPath(new URL("../../", import.meta.url))) {
+  const hash = createHash("sha256");
+  for (const folder of ["src", "public"]) {
+    const dir = join(root, folder);
+    const files = await readdir(dir, { recursive: true, withFileTypes: true });
+    const paths = files
+      .filter((file) => file.isFile() && !file.name.endsWith(".test.ts"))
+      .map((file) => join(file.parentPath, file.name))
+      .sort();
+    for (const path of paths) {
+      const bytes = await readFile(path);
+      hash.update(JSON.stringify([path.slice(root.length), bytes.length])).update(bytes);
+    }
+  }
+  return hash.digest("hex");
+}
+
 /** Publish only completed files, so even a crash between picture and still is recoverable. */
 export async function checkpoint(
   renderer: Renderer,
@@ -31,6 +51,8 @@ export async function checkpoint(
   index: number,
   dir: string,
   timeoutMs: number,
+  fingerprint?: string,
+  owner?: string,
 ) {
   const scene = input.scenes[index]!;
   // The caption layer can read across a rounded frame boundary. Include all
@@ -39,7 +61,7 @@ export async function checkpoint(
   const key = createHash("sha256")
     .update(
       JSON.stringify([
-        "video-v1",
+        fingerprint ?? (await pictureHash()),
         {
           ...input,
           scenes: input.scenes.map(({ startMs, endMs, component }) => ({
@@ -54,7 +76,7 @@ export async function checkpoint(
     .digest("hex");
   await mkdir(dir, { recursive: true });
   async function ensure(kind: "video" | "still", ext: string) {
-    const target = join(dir, key + ext);
+    const target = join(dir, owner ? owner + "-" + key + ext : key + ext);
     if (
       (
         await stat(target).catch((error: NodeJS.ErrnoException) => {

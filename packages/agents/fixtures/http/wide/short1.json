@@ -1,0 +1,10 @@
+{
+  "items": [
+    {
+      "id": {
+        "kind": "youtube#video",
+        "videoId": "fixture0001"
+      }
+    }
+  ]
+}

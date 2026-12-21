@@ -1,12 +1,46 @@
-import { PackageDraft, type Script, type VideoId } from "@studio/core";
+import { normalizeText, PackageDraft, type Script, type VideoId } from "@studio/core";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { dataBlock, systemPrompt } from "../runner/prompt";
 import type { AgentRunner } from "../runner/types";
 
+const NUMBER = /\d+(?:[.,]\d+)*%?/g;
+// Words too common to be a useful tag.
+const FILLER = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "this",
+  "that",
+  "what",
+  "your",
+  "you",
+]);
+const CLICKBAIT = /https?:\/\/|you won't believe|shocking truth|click here/i;
+
+/** What the packager produced, and whether it came from the deterministic fallback rather than an agent. */
+export interface PackagerResult {
+  draft: PackageDraft;
+  /** True when no agent or recording answered and the package was assembled from the script. */
+  fallback: boolean;
+}
+
 /** Request scored options. Code selects the winner and appends the full bibliography. */
 export async function packageVideo(runner: AgentRunner, videoId: VideoId, script: Script) {
+  return (await draftPackage(runner, videoId, script)).draft;
+}
+
+/** Like `packageVideo`, but also says whether the draft is the offline fallback. */
+export async function draftPackage(
+  runner: AgentRunner,
+  videoId: VideoId,
+  script: Script,
+): Promise<PackagerResult> {
   const { language, workingTitle, lines } = script;
   const narration = lines.map((l) => l.text).join("\n");
+  // The live runner never calls `offline`, so this flag is only ever set offline.
+  let fallback = false;
   const { output } = await runner.run({
     role: "packager",
     tools: "none",
@@ -17,15 +51,86 @@ export async function packageVideo(runner: AgentRunner, videoId: VideoId, script
       `Write native ${language} copy for this finished narration. Give ten distinct titles of at most 59 characters, scoring each 1–100 for clarity, specificity and appeal. No clickbait, unsupported promises, or invented numbers. Give a short summary, tags, hashtags with # and three distinct thumbnail headlines of at most four words each. Do not include URLs.`,
     ),
     prompt: dataBlock("narration", narration),
+    offline: () => {
+      fallback = true;
+      return offlinePackage(script);
+    },
     check: (p) => {
       const copy = [...p.titles.map((t) => t.title), ...p.thumbnails, p.summary].join(" ");
-      const numbers: string[] = narration.match(/\d+(?:[.,]\d+)*%?/g) ?? [];
-      if ((copy.match(/\d+(?:[.,]\d+)*%?/g) ?? []).some((n) => !numbers.includes(n)))
+      const numbers: string[] = narration.match(NUMBER) ?? [];
+      if ((copy.match(NUMBER) ?? []).some((n) => !numbers.includes(n)))
         return "Use only numbers that appear in the video.";
-      if (/https?:\/\/|you won't believe|shocking truth|click here/i.test(copy))
-        return "Remove links and clickbait.";
+      if (CLICKBAIT.test(copy)) return "Remove links and clickbait.";
       return undefined;
     },
   });
-  return output;
+  return { draft: output, fallback };
+}
+
+/** Cut text at a word boundary so it fits `max` characters. */
+function clip(text: string, max: number): string {
+  const clean = normalizeText(text).trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max + 1);
+  const space = cut.lastIndexOf(" ");
+  return (space > 0 ? cut.slice(0, space) : clean.slice(0, max)).replace(/[\s,;:—–-]+$/u, "");
+}
+
+/** Keep the first occurrence of each text, compared without case or spacing differences. */
+function distinct(texts: string[]): string[] {
+  const seen = new Set<string>();
+  return texts.filter((t) => {
+    const key = normalizeText(t).toLowerCase();
+    if (!t || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * A plain, valid package assembled from the script alone, for offline runs
+ * with no recording. Titles come from the working title and the narration,
+ * the summary from the opening lines; the workflow appends the sources to
+ * the description. It invents nothing: every number in it is in the narration.
+ */
+export function offlinePackage(script: Script): PackageDraft {
+  const narration = script.lines.map((l) => l.text);
+  const spoken = new Set(narration.join("\n").match(NUMBER) ?? []);
+  const usable = (text: string) =>
+    !CLICKBAIT.test(text) && (text.match(NUMBER) ?? []).every((n) => spoken.has(n));
+  const [lead = script.workingTitle] = script.workingTitle.split(/\s+[—–|:]\s+/u);
+  const base = [lead, script.workingTitle, ...narration].find(usable) ?? narration[0]!;
+
+  const titleOptions = distinct(
+    [script.workingTitle, lead, ...script.sources.map((s) => s.title), ...narration]
+      .filter(usable)
+      .map((t) => clip(t, 59)),
+  );
+  const letters = "ABCDEFGHIJ";
+  for (let i = 0; titleOptions.length < 10; i++)
+    titleOptions.push(`${clip(base, 55)} (${letters[i]})`);
+  const titles = titleOptions.slice(0, 10).map((title, i) => ({ title, score: 60 - i * 5 }));
+
+  const summary = narration.filter(usable).slice(0, 3).join(" ").trim() || clip(base, 59);
+
+  const terms = distinct(
+    normalizeText(base)
+      .split(/\s+/u)
+      .map((w) => w.replace(/['’]s$/u, "").replace(/[^\p{L}\p{M}\p{N}]/gu, ""))
+      .filter((w) => w.length >= 3 && !FILLER.has(w.toLowerCase())),
+  );
+  const tags = terms.length ? terms.slice(0, 8).map((t) => t.toLowerCase()) : [script.styleSlug];
+  const hashtags = (
+    terms.length ? terms.slice(0, 4) : [script.styleSlug.replace(/[^\p{L}\p{M}\p{N}]+/gu, "_")]
+  ).map((t) => "#" + t);
+
+  const fourWords = (text: string) =>
+    clip(normalizeText(text).split(/\s+/u).slice(0, 4).join(" "), 48).replace(/[?.!,;:]+$/u, "");
+  const covers = distinct(
+    [lead, ...script.sources.map((s) => s.title), ...narration].filter(usable).map(fourWords),
+  );
+  const short = fourWords(base).split(" ").slice(0, 3).join(" ");
+  for (let i = 0; covers.length < 3; i++) covers.push(`${short} ${letters[i]}`.trim());
+
+  return PackageDraft.parse({ titles, summary, tags, hashtags, thumbnails: covers.slice(0, 3) });
 }

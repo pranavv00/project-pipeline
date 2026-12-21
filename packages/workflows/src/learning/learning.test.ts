@@ -1,5 +1,6 @@
 // https://vitest.dev/api/
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -14,6 +15,7 @@ import {
   type Db,
 } from "@studio/db";
 import { createTestDb, createVideoAt } from "@studio/db/testing";
+import { pipelineActivities } from "../pipeline/activities";
 import { createRuntime } from "../runtime";
 import { runLearning } from "./activities";
 import { startExperiment, type ExperimentPlan } from "./experiments";
@@ -76,7 +78,10 @@ it("collects once per age and waits for both actual seven-day checkpoints", asyn
       s.clock.set(new Date(first + age * HOUR));
       await s.tick();
       if (age === 0) {
-        const topics = await readFile(join(s.root, "demo/dry_run/topics-covered.md"), "utf8");
+        const topics = await readFile(
+          join(s.root, ".studio/brain/demo/dry_run/topics-covered.md"),
+          "utf8",
+        );
         expect(topics).toContain("Tech story 0");
         const report = await weeklyReport(s.rt, "demo", undefined, s.root);
         expect(report).toContain("youtube — 1 post, views unavailable");
@@ -91,7 +96,9 @@ it("collects once per age and waits for both actual seven-day checkpoints", asyn
     for (const age of ["24h", "72h", "7d"] as const)
       expect(await observations(s.db, scope, age)).toHaveLength(2);
     expect(
-      (await readFile(join(s.root, "demo/dry_run/topics-covered.md"), "utf8")).split(id),
+      (await readFile(join(s.root, ".studio/brain/demo/dry_run/topics-covered.md"), "utf8")).split(
+        id,
+      ),
     ).toHaveLength(2);
   } finally {
     await s.close();
@@ -139,10 +146,10 @@ it("reports fourteen simulated publication days, compares slots, and isolates li
     expect(report).toContain("views · 103 → 110");
     expect(report).toContain("likes · 17 → 10");
     expect(report).toContain("Keep configured slots");
-    expect(await readFile(join(root, "demo/dry_run/reports/2026-W51.md"), "utf8")).toBe(
-      report + "\n",
-    );
-    expect(await readFile(join(root, "demo/dry_run/lessons.md"), "utf8")).toContain(
+    expect(
+      await readFile(join(root, ".studio/brain/demo/dry_run/reports/2026-W51.md"), "utf8"),
+    ).toBe(report + "\n");
+    expect(await readFile(join(root, ".studio/brain/demo/dry_run/lessons.md"), "utf8")).toContain(
       "from 102 to 107",
     );
     expect((await db.query("SELECT * FROM lessons WHERE status='active'")).rows).toHaveLength(0);
@@ -286,6 +293,29 @@ it("alerts once on a budget stop and resumes the same evidence batch next UTC da
     s.rt.agents = original;
     s.clock.set(new Date(first + 17 * DAY));
     expect((await s.tick()).analysis.accepted).toBe(2);
+  } finally {
+    await s.close();
+  }
+});
+
+it("keeps simulated learning and reports invisible to git status", async () => {
+  const s = await setup();
+  try {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: s.root, encoding: "utf8" });
+    git("init", "-q");
+    await copyFile(new URL("../../../../.gitignore", import.meta.url), join(s.root, ".gitignore"));
+    const brain = join(s.root, "brain");
+    await mkdir(brain);
+    const status = () => git("status", "--porcelain", "--untracked-files=all");
+    const before = status();
+    const id = await publish(s.db, 0);
+    await pipelineActivities(s.rt, { brainRoot: brain }).measureStage(id);
+    await runLearning(s.rt, s.rt.publisher, scope.brandId, brain);
+    await weeklyReport(s.rt, "demo", "2026-W50", brain);
+    const folder = join(s.root, ".studio/brain/demo/dry_run");
+    expect(await readFile(join(folder, "topics-covered.md"), "utf8")).toContain(id);
+    expect(await readFile(join(folder, "reports/2026-W50.md"), "utf8")).toContain("youtube");
+    expect(status()).toBe(before);
   } finally {
     await s.close();
   }

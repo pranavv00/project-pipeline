@@ -27,7 +27,15 @@ const videos = z.object({
     z.object({
       id: remoteId,
       status: z.object({ privacyStatus: z.string(), uploadStatus: z.string() }),
-      snippet: z.object({ publishedAt: z.string(), channelId: remoteId }),
+      snippet: z.object({
+        publishedAt: z.string(),
+        channelId: remoteId,
+        categoryId: z.string().optional(),
+        description: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+        defaultLanguage: z.string().optional(),
+        defaultAudioLanguage: z.string().optional(),
+      }),
       statistics: z
         .object({
           viewCount: z.coerce.number().optional(),
@@ -87,6 +95,18 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
     );
     return (await read(response, videos)).items.find(
       (v) => v.id === id && v.snippet.channelId === a.external_id,
+    );
+  }
+  // https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set
+  async function setCover(a: Account, id: string, key: string, guard: () => Promise<void>) {
+    const bytes = await c.store.get(key);
+    const type = bytes[0] === 137 ? "image/png" : "image/jpeg";
+    await guard();
+    await yt(
+      a,
+      "thumbnails.set",
+      upload + "thumbnails/set?uploadType=media&videoId=" + encodeURIComponent(id),
+      { method: "POST", body: new Blob([new Uint8Array(bytes)], { type }) },
     );
   }
   const youtube: YouTube = {
@@ -153,15 +173,35 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
     },
     async thumbnail(j, id) {
       // https://developers.google.com/youtube/v3/docs/thumbnails/set
-      const bytes = await c.store.get(j.data.thumbnailKey);
-      const type = bytes[0] === 137 ? "image/png" : "image/jpeg";
-      await j.guard();
-      await yt(
-        j.account,
-        "thumbnails.set",
-        upload + "thumbnails/set?uploadType=media&videoId=" + encodeURIComponent(id),
-        { method: "POST", body: new Blob([new Uint8Array(bytes)], { type }) },
-      );
+      return setCover(j.account, id, j.data.thumbnailKey, j.guard);
+    },
+    // https://developers.google.com/youtube/data/reference/rest/v3/videos/update
+    // Read-modify-write only snippet. Omitted fields can be cleared by PUT.
+    // YouTube blocks title edits during its own Title Test & Compare.
+    async change(a, id, kind, value, guard) {
+      const v = await video(a, id);
+      if (v?.status.privacyStatus !== "public" || v.status.uploadStatus !== "processed")
+        throw new Fault("state");
+      if (kind === "cover") return setCover(a, id, value, guard);
+      const { categoryId, description, tags, defaultLanguage, defaultAudioLanguage } = v.snippet;
+      if (!categoryId) throw new Fault("unknown");
+      await guard();
+      const response = await yt(a, "videos.update", api + "videos?part=snippet", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          snippet: {
+            title: value,
+            categoryId,
+            description,
+            tags,
+            defaultLanguage,
+            defaultAudioLanguage,
+          },
+        }),
+      });
+      if ((await read(response, idBody)).id !== id) throw new Fault("unknown");
     },
     async find(a, key) {
       // https://developers.google.com/youtube/v3/docs/playlistItems/list

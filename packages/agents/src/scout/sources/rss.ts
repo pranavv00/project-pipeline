@@ -39,7 +39,7 @@ const feed = z.union([
 ]);
 
 /** Combine RSS and Atom entries, retaining healthy feeds when another fails. */
-export function rss(http: HttpClient): ResearchSource {
+export function rss(http: HttpClient, pages = 1): ResearchSource {
   return {
     kind: "rss",
     isConfigured: (b) => b.profile.sources.rssFeeds.length > 0,
@@ -48,34 +48,64 @@ export function rss(http: HttpClient): ResearchSource {
         b.profile.sources.rssFeeds.map(async (f) => {
           // https://www.rssboard.org/rss-specification
           // https://www.rfc-editor.org/rfc/rfc4287
-          const body = checked(await http.get(f.url));
-          if (/<!DOCTYPE/i.test(body)) throw new SyntaxError("Unsupported feed doctype");
-          let parsed: unknown;
-          try {
-            parsed = parser.parse(body, true);
-          } catch {
-            throw new SyntaxError("Invalid feed");
+          const entries: SourceItem[] = [];
+          let current = f.url;
+          const seen = new Set<string>();
+          for (let n = 0; n < pages && !seen.has(current); n++) {
+            seen.add(current);
+            const body = checked(await http.get(current));
+            if (/<!DOCTYPE/i.test(body)) throw new SyntaxError("Unsupported feed doctype");
+            let parsed: unknown;
+            try {
+              parsed = parser.parse(body, true);
+            } catch {
+              throw new SyntaxError("Invalid feed");
+            }
+            entries.push(
+              ...feed.parse(parsed).flatMap((raw) => {
+                const row = entry.safeParse(raw);
+                if (!row.success) return [];
+                const e = row.data;
+                const href = e.link?.find((l) => l.rel === "alternate")?.href ?? e.guid;
+                if (!href || !URL.canParse(href, f.url)) return [];
+                const url = new URL(href, f.url);
+                if (!["https:", "http:"].includes(url.protocol)) return [];
+                const time = Date.parse(e.published ?? e.pubDate ?? e.updated ?? "");
+                const item = SourceItem.safeParse({
+                  source: "rss",
+                  sourceItemId: e.id || e.guid || url.href,
+                  url: url.href,
+                  title: e.title || e.description,
+                  summary: e.summary ?? e.description,
+                  author: e.author ?? e["dc:creator"] ?? f.name,
+                  publishedAt: Number.isFinite(time) ? new Date(time).toISOString() : undefined,
+                });
+                return item.success ? [item.data] : [];
+              }),
+            );
+            if (n + 1 >= pages) break;
+            const root = z
+              .object({
+                feed: z.unknown().optional(),
+                rss: z.object({ channel: z.unknown() }).optional(),
+              })
+              .parse(parsed);
+            const links = z
+              .object({
+                link: z.array(link).optional(),
+                "atom:link": z.union([link, z.array(link)]).optional(),
+              })
+              .parse(root.feed ?? root.rss?.channel);
+            const next = [links.link, links["atom:link"]]
+              .flat()
+              .find((l) => l?.rel === "next")?.href;
+            if (!next) break;
+            const target = new URL(next, current);
+            if (target.origin !== new URL(f.url).origin || target.username || target.password)
+              break;
+            current = target.href;
           }
-          return feed.parse(parsed).flatMap((raw) => {
-            const row = entry.safeParse(raw);
-            if (!row.success) return [];
-            const e = row.data;
-            const href = e.link?.find((l) => l.rel === "alternate")?.href ?? e.guid;
-            if (!href || !URL.canParse(href, f.url)) return [];
-            const url = new URL(href, f.url);
-            if (!["https:", "http:"].includes(url.protocol)) return [];
-            const time = Date.parse(e.published ?? e.pubDate ?? e.updated ?? "");
-            const item = SourceItem.safeParse({
-              source: "rss",
-              sourceItemId: e.id || e.guid || url.href,
-              url: url.href,
-              title: e.title || e.description,
-              summary: e.summary ?? e.description,
-              author: e.author ?? e["dc:creator"] ?? f.name,
-              publishedAt: Number.isFinite(time) ? new Date(time).toISOString() : undefined,
-            });
-            return item.success ? [item.data] : [];
-          });
+          return entries;
         }),
       );
       if (results.length && results.every((r) => r.status === "rejected")) throw results[0]!.reason;
