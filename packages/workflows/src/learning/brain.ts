@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { Slug, type PublishMode } from "@studio/core";
+import { redact, Slug, type PublishMode } from "@studio/core";
 import { dataBlock } from "@studio/agents";
 import { learnedLessons, confirmedPosts, type Brand, type Db } from "@studio/db";
 import { brandDay } from "../research/activities";
@@ -18,8 +18,10 @@ export function noteFolder(root: string, slug: string, mode: PublishMode) {
 /** Replace a note atomically so readers never see a partial report or a truncated lesson. */
 export async function writeNote(path: string, body: string) {
   const temp = path + "." + randomUUID() + ".tmp";
-  await writeFile(temp, body);
+  const safe = String(redact(body));
+  await writeFile(temp, safe);
   await rename(temp, path);
+  return safe;
 }
 
 async function appendMissing(

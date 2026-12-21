@@ -204,6 +204,6 @@ export async function weeklyReport(
   ].join("\n");
   const folder = join(noteFolder(root, slug, scope.mode), "reports");
   await mkdir(folder, { recursive: true });
-  await writeNote(join(folder, week + ".md"), markdown + "\n");
-  return markdown;
+  const saved = await writeNote(join(folder, week + ".md"), markdown + "\n");
+  return saved.trimEnd();
 }
