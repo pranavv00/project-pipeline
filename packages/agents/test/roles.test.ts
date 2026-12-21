@@ -586,6 +586,20 @@ describe("unsupportedClaims", () => {
     expect((await judge({ verdict: "no_fact" }, { evidence: ["in 1840"] })).problem).toMatch(
       /line 1 word for word/,
     );
+    for (const evidence of ["described in 1837", "The engine was … described in 1837"])
+      expect(
+        (await judge({ verdict: "no_fact" }, { evidence: [evidence] })).problem,
+      ).toBeUndefined();
+    for (const evidence of [
+      "described in 1837 … e",
+      "e",
+      "in 1837",
+      "engine was describe",
+      "The engine was described",
+    ])
+      expect((await judge({ verdict: "no_fact" }, { evidence: [evidence] })).problem).toMatch(
+        /line 1 word for word/,
+      );
     expect((await judge({ verdict: "no_fact" }, { verdict: "no_fact" })).problem).toMatch(
       /Line 1 has claims/,
     );

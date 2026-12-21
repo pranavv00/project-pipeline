@@ -1,4 +1,4 @@
-import { normalizeText } from "@studio/core";
+import { numbersIn, words } from "@studio/core";
 import { z } from "zod";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { dataBlock, systemPrompt } from "../runner/prompt";
@@ -20,12 +20,25 @@ const Verdicts = z.strictObject({
 });
 
 const TASK = `Your task: judge every spoken line of a documentary against the passages its claims cite. Use the passages alone, never what you know.
-supported: each claim is borne out by its own passage, and the line says nothing factual beyond its claims. That covers every name, number, date, cause and superlative, in the line and in the claim. Copy the deciding words of each claim's passage exactly into evidence, one entry per claim in order.
+supported: each claim is borne out by its own passage, and the line says nothing factual beyond its claims. That covers every name, number, date, cause and superlative, in the line and in the claim. Copy the deciding words of each claim's passage exactly into evidence, one entry per claim in order: at least three whole words, with every number the claim gives. Put … between parts copied from separate places.
 unsupported: a claim or the line is missing from its passages or stronger than them, or the line states a fact and has no claims. Say what is wrong in problem.
 no_fact: the line has no claims and states nothing that could be true or false, such as a turn of phrase or a pointer to what comes next.
 Return one verdict per line, by number. Leave evidence empty and problem blank where they do not apply.`;
 
-const plain = (text: string) => normalizeText(text).replace(/\s+/g, " ").trim();
+/** Whether words copied from a passage are enough to decide a claim: whole, in order, with its numbers. */
+function decides(evidence: string, claim: { text: string; passage: string }): boolean {
+  const passage = words(claim.passage);
+  const least = Math.max(1, Math.min(3, passage.length));
+  const copied = (part: string) => {
+    const said = words(part);
+    return said.length >= least && ` ${passage.join(" ")} `.includes(` ${said.join(" ")} `);
+  };
+  const given = new Set(numbersIn(evidence).map(Math.abs));
+  return (
+    (copied(evidence) || evidence.split(/…|\.{3}/).every(copied)) &&
+    numbersIn(claim.text).every((n) => given.has(Math.abs(n)))
+  );
+}
 
 /** The lines a chapter's own passages do not bear out, as sentences its writer can act on. */
 export async function unsupportedClaims(
@@ -63,12 +76,9 @@ export async function unsupportedClaims(
         if (
           verdict === "supported" &&
           (evidence.length !== claims.length ||
-            claims.some(({ passage }, i) => {
-              const words = plain(evidence[i]!);
-              return !words || !plain(passage).includes(words);
-            }))
+            claims.some((claim, i) => !decides(evidence[i]!, claim)))
         )
-          return `Copy the evidence for each claim of line ${line} word for word from its passage.`;
+          return `Copy the evidence for each claim of line ${line} word for word from its passage, at least three words and with every number in the claim. If the passage lacks a number, the line is unsupported.`;
       }
       return undefined;
     },

@@ -48,6 +48,14 @@ export function validateQuotes(
   return problems;
 }
 
+/** Text without the parts that quotation marks show to be one of the script's quotes. */
+export function withoutQuotes(text: string, quotes: Script["quotes"] = []): string {
+  const known = quotes.map((q) => bare(q.text));
+  return plain(text).replace(/"([^"]+)"/g, (all, inside: string) =>
+    known.some((q) => q.includes(bare(inside))) ? " … " : all,
+  );
+}
+
 /** Parts whose numbers are the workings of a drawn machine, a game or a program, not facts. */
 const WORKINGS: ReadonlySet<PartKind> = new Set(["system", "network", "game", "language", "code"]);
 /** Props that place something rather than state it. */

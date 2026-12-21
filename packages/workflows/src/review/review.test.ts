@@ -371,3 +371,55 @@ it("holds with the store address and cause when packaging exhausts thumbnail upl
   );
   expect((await getVideo(rt.db, id))?.stateDetail).toBe(result.detail);
 });
+
+it("believes a saved passage or quote only when the page itself has it", async () => {
+  const data = (await production(rt.db, await rendered()))!;
+  const { url } = data.script.sources[0]!;
+  const page = (await offlineSources(url))!;
+  const judge = (passage: string, quote?: string, shown = page) => {
+    const script = structuredClone(data.script);
+    script.sources[0]!.passages = [{ id: "C1-p1", text: passage }];
+    const line = script.lines.find((l) => l.claims.some((c) => c.sourceUrl === url))!;
+    for (const claim of line.claims) claim.passageId = "C1-p1";
+    if (quote) script.quotes = [{ text: quote, passageId: "C1-p1", who: "Kestrel" }];
+    return checkEvidence(ReviewAnswer.parse(recording), {
+      ...data,
+      script,
+      pages: new Map(data.script.sources.map((s) => [s.url, shown])),
+      quality: [],
+      history: [],
+    }).scores.facts;
+  };
+  const real = "We released the weights for users to run it themselves";
+  expect(judge(real).score).toBeGreaterThan(3);
+  expect(judge(real, "released the weights").score).toBeGreaterThan(3);
+  const marked = page.replace("the weights for", "the weights[1] [note 2] for");
+  expect(judge(real, undefined, marked).score).toBeGreaterThan(3);
+  expect(judge("मशीन 1964 में बनी", undefined, page + " मशीन १९६४ में बनी।").score).toBeGreaterThan(3);
+  expect(judge("Kestrel gave every user free servers").reason).toContain(
+    "the passage C1-p1 is not on the page",
+  );
+  expect(judge(real, "we gave it all away").reason).toContain("is not on the page it cites");
+});
+
+it("excuses copied wording only inside quotation marks", async () => {
+  const data = (await production(rt.db, await rendered()))!;
+  const { url } = data.script.sources[0]!;
+  const copied = "We released the weights for users to run it themselves";
+  const judge = (text: string) => {
+    const script = structuredClone(data.script);
+    script.sources[0]!.passages = [{ id: "C1-p1", text: copied }];
+    script.quotes = [{ text: copied, passageId: "C1-p1", who: "Kestrel" }];
+    script.lines[0]!.text = text;
+    return checkEvidence(ReviewAnswer.parse(recording), {
+      ...data,
+      script,
+      captions: script.lines.map((l) => l.text),
+      pages: new Map([[url, copied + "."]]),
+      quality: [],
+      history: [],
+    }).scores.originality.score;
+  };
+  expect(judge(`They said "${copied}"`)).toBeGreaterThan(3);
+  expect(judge(copied)).toBe(3);
+});

@@ -1,6 +1,8 @@
 import {
   copiesWording,
   normalizeText,
+  validateQuotes,
+  withoutQuotes,
   words,
   type ReviewAnswer,
   type ReviewCheck,
@@ -49,6 +51,14 @@ function numbers(text: string): string[] {
   );
 }
 
+/** A text's words alone, without footnote markers such as [1] and with one kind of digit. */
+function wording(text: string): string {
+  const read = normalizeText(text)
+    .replace(/\[(?:\d{1,3}|[a-z]|note \d{1,3}|citation needed)\]/gi, " ")
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966));
+  return ` ${words(read).join(" ")} `;
+}
+
 export interface Evidence {
   package?: Pick<
     VideoPackage,
@@ -75,7 +85,26 @@ export function checkEvidence(
       reason: [previous.score < 4 ? previous.reason : "", reason].filter(Boolean).join(" "),
     };
   }
+  // The writer's own copy of a source proves nothing until the page itself says the same.
+  const saved = new Map(
+    script.sources.flatMap((s) =>
+      (s.passages ?? []).map((p) => [p.id, { url: s.url, text: p.text }] as const),
+    ),
+  );
+  const read = new Map([...pages].map(([url, page]) => [url, wording(page)]));
+  const onPage = (url: string, text: string) => read.get(url)?.includes(wording(text)) ?? false;
+  for (const quote of script.quotes ?? []) {
+    const source = saved.get(quote.passageId);
+    if (!source || !onPage(source.url, quote.text))
+      lower("facts", `The quote "${quote.text}" is not on the page it cites.`);
+  }
+  if (script.quotes?.length) for (const problem of validateQuotes(script)) lower("facts", problem);
   for (const line of script.lines) {
+    for (const id of new Set(line.claims.flatMap((c) => c.passageId ?? []))) {
+      const source = saved.get(id);
+      if (!source || !onPage(source.url, source.text))
+        lower("facts", `${line.id}: the passage ${id} is not on the page it cites.`);
+    }
     const cited = new Set<string>();
     for (const claim of line.claims) {
       const page = pages.get(claim.sourceUrl) ?? "";
@@ -102,9 +131,8 @@ export function checkEvidence(
     const unexpected = numbers(line.text).find((n) => !cited.has(n));
     if (unexpected) lower("facts", `${line.id}: uncited figure ${unexpected}.`);
   }
-  // A checked quotation is meant to match its source.
-  const unquoted = (text: string) =>
-    (script.quotes ?? []).reduce((rest, q) => rest.replaceAll(q.text, " … "), text);
+  // A checked quotation is meant to match its source, but only where its marks show it is one.
+  const unquoted = (text: string) => withoutQuotes(text, script.quotes);
   const shown = captions.join(" ");
   const written = script.lines.map((l) => l.text).join(" ");
   if (numbers(written).join("|") !== numbers(shown).join("|"))

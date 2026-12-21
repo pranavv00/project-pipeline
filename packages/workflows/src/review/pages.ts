@@ -98,7 +98,9 @@ function get(url: URL, signal: AbortSignal): Promise<Page | URL> {
         const { statusCode: status = 0, headers } = response;
         if (status >= 300 && status < 400 && headers.location) {
           response.destroy();
-          return done(new URL(headers.location, url));
+          return URL.canParse(headers.location, url.href)
+            ? done(new URL(headers.location, url))
+            : fail(new Refused("Unreadable redirect"));
         }
         const type = headers["content-type"]?.toLowerCase() ?? "";
         if (status !== 200 || !/^(text\/(html|plain)|application\/xhtml\+xml)/.test(type)) {
@@ -119,8 +121,10 @@ function get(url: URL, signal: AbortSignal): Promise<Page | URL> {
           size += chunk.length;
           // Count unpacked bytes, so a small compressed page cannot fill memory.
           if (size > MAX_BYTES) {
+            // Refuse first: a destroyed response reports nothing more.
+            fail(new Refused("Page is too large"));
             response.destroy();
-            body.destroy(new Refused("Page is too large"));
+            body.destroy();
           } else chunks.push(chunk);
         });
         body.on("end", () => done({ type, body: Buffer.concat(chunks) }));
@@ -147,6 +151,44 @@ const ENTITIES: Record<string, string> = {
   pound: "£",
   euro: "€",
   minus: "−",
+  shy: "\u00ad",
+  zwj: "\u200d",
+  zwnj: "\u200c",
+  ensp: " ",
+  emsp: " ",
+  thinsp: " ",
+  deg: "°",
+  times: "×",
+  divide: "÷",
+  plusmn: "±",
+  frac12: "½",
+  middot: "·",
+  bull: "•",
+  laquo: "«",
+  raquo: "»",
+  sbquo: "‚",
+  bdquo: "„",
+  prime: "′",
+  yen: "¥",
+  cent: "¢",
+  sect: "§",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  szlig: "ß",
+};
+/** Named letters whose case matters and that no accent mark can build. */
+const LETTERS: Record<string, string> = {
+  oslash: "ø",
+  Oslash: "Ø",
+  aelig: "æ",
+  AElig: "Æ",
+  oelig: "œ",
+  OElig: "Œ",
+  eth: "ð",
+  ETH: "Ð",
+  thorn: "þ",
+  THORN: "Þ",
 };
 
 const ACCENTS: Record<string, string> = {
@@ -156,26 +198,74 @@ const ACCENTS: Record<string, string> = {
   tilde: "\u0303",
   uml: "\u0308",
   cedil: "\u0327",
+  ring: "\u030a",
+  caron: "\u030c",
 };
+
+/** Elements whose contents are never read, each with the tag that ends it. */
+const HIDDEN = new Map(
+  ["script", "style", "noscript", "template", "svg", "head"].map((name) => [
+    name,
+    new RegExp(`</${name}\\b`, "gi"),
+  ]),
+);
+const BLOCK = /^(?:p|div|br|li|ul|ol|tr|h[1-6]|section|article|table|blockquote|pre)$/;
+
+/**
+ * A page's text with its tags taken out, read once from start to end. Each kind of missing
+ * end is looked for only once, so a hostile page costs no more than its length.
+ */
+function withoutTags(html: string): string {
+  const out: string[] = [];
+  const unended = new Set<string>();
+  const tag = /<(?:!--|[!?]|\/?([a-z][a-z0-9]*))/gi;
+  let at = 0;
+  for (let found = tag.exec(html); found; found = tag.exec(html)) {
+    out.push(html.slice(at, found.index));
+    if (found[0] === "<!--" && !unended.has("<!--")) {
+      const end = html.indexOf("-->", tag.lastIndex);
+      if (end >= 0) {
+        out.push(" ");
+        at = tag.lastIndex = end + 3;
+        continue;
+      }
+      unended.add("<!--");
+    }
+    const end = html.indexOf(">", tag.lastIndex);
+    if (end < 0) return out.join("");
+    at = tag.lastIndex = end + 1;
+    const name = found[1]?.toLowerCase() ?? "";
+    const closing = html[found.index + 1] === "/";
+    const last = HIDDEN.get(name);
+    if (last && !closing && !unended.has(name)) {
+      last.lastIndex = at;
+      const close = last.exec(html);
+      const past = close ? html.indexOf(">", last.lastIndex) : -1;
+      if (past >= 0) {
+        out.push(" ");
+        at = tag.lastIndex = past + 1;
+        continue;
+      }
+      unended.add(name);
+    }
+    if (BLOCK.test(name)) out.push("\n");
+    else if (name === "td" || name === "th") out.push(" ");
+  }
+  out.push(html.slice(at));
+  return out.join("");
+}
 
 /** The readable text of an HTML page, one line per block. */
 export function pageText(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg|head)\b[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(
-      /<\/?(?:p|div|br|li|ul|ol|tr|h[1-6]|section|article|table|blockquote|pre)\b[^>]*>/gi,
-      "\n",
-    )
-    .replace(/<\/?(?:td|th)\b[^>]*>/gi, " ")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (all, dec, hex, name) => {
-      if (name) return ENTITIES[(name as string).toLowerCase()] ?? all;
+  return withoutTags(html)
+    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+\d*));/gi, (all, dec, hex, name) => {
+      if (name) return LETTERS[name as string] ?? ENTITIES[(name as string).toLowerCase()] ?? all;
       const code = dec ? Number(dec) : parseInt(hex as string, 16);
       return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
     })
-    .replace(/&([a-z])(grave|acute|circ|tilde|uml|cedil);/gi, (_, letter: string, mark: string) =>
-      (letter + ACCENTS[mark.toLowerCase()]).normalize("NFC"),
+    .replace(
+      /&([a-z])(grave|acute|circ|tilde|uml|cedil|ring|caron);/gi,
+      (_, letter: string, mark: string) => (letter + ACCENTS[mark.toLowerCase()]).normalize("NFC"),
     )
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())
