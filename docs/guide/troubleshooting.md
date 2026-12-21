@@ -1,145 +1,247 @@
 # Troubleshooting
 
-Failures we hit while using the product, then failures the code handles that we have not hit. Each with symptom, cause and fix.
-First moves for anything unknown: `pnpm studio kill-switch on` if publishing might be involved, `pnpm studio inbox`, then the queries in [data.md](data.md#inspecting).
+## Measured but no confirmed posts
 
-## Failures we hit
+The day rehearsal runs each topic on its own `ManualClock`. It jumps past the slot and the last measurement. The results command opens a new runtime with the computer’s clock. In `packages/db/src/results.ts`, `postResults` selects the same brand and mode, `status='confirmed'` and `published_at <= $3`. The third parameter is the time of the query. Later metric captures are also excluded.
 
-### Unable to build a valid package
+A confirmation in the simulated future can therefore be absent from the current report. Compare the timestamps below. Check the day table and inbox before considering another send. Do not republish to fill the report.
 
-Symptom:
-
-```text
-$ pnpm studio review --video 7878d429-2059-4766-992d-e3c520ebc296
-HELD — stage_failed (needs_human) — Unable to build a valid package.
-```
-
-and in `run-day`: `packaging — stage_failed — Unable to build a valid package.` (with exit code 0). The inbox shows `rendered / stage_failed`. Runs in about one second.
-
-Cause: offline, the packager answers only from recordings in `packages/agents/fixtures/agents/packager/`, and there are recordings only for the `review-demo` Kestrel case. It has no offline fallback. `agent_runs` shows:
-
-```text
-role: packager  mode: fixture  status: error
-error: no recording at …/packages/agents/fixtures/agents/packager/en_India_s_satellite_internet_launch_Would_this_change_how_y-4dff7ae24d.json and no offline answer
-```
-
-Fix: none from the CLI. Releasing to `rendered` and reviewing again fails the same way. It needs either recorded packager answers for the demo topics plus an offline packager, or `AGENT_MODE=live` (never run). `docs/briefs/y2-demo-answers.md` describes the fix; it is not on this revision. Even then, the reviewer has the same gap and also cannot read real sources (next item).
-
-### Missing evidence for <url>
-
-Not hit (packaging stops first), but certain from the code: the reviewer reads every cited source page through `offlineSources` (`packages/workflows/src/review/checks.ts`), which knows only `https://kestrel.example/release`. Any other URL holds the video `packaged / reviewer_unsure` with "Missing evidence for <url>", before the reviewer agent is called, in both agent modes. It cannot be approved because no review was stored. Needs code: a real page reader passed to the review activities.
-
-### Render failed after retries
-
-Symptom, after 6 min 40 s:
-
-```text
-$ pnpm studio produce --brand demo --video 7878d429-2059-4766-992d-e3c520ebc296
-Video 7878d429-2059-4766-992d-e3c520ebc296
-Script written
-Scenes planned
-Voice and captions ready
-7878d429-2059-4766-992d-e3c520ebc296 needs_human — Rendering failed after retries. Error: Visited "http://localhost:3005/index.html" but got no response.
-```
-
-Inbox: `planned / stage_failed`.
-
-Cause: Remotion's local bundle server did not answer the browser in time. At that moment several other Remotion renders and headless Chromes from other worktrees were running on the machine. 34 of the scenes had finished and were cached.
-
-Fix:
+I ran this diagnostic in a scratch copy with an empty `sample` directory. Eight confirmed timestamps ranged from 21 December at 13:00 UTC to 24 December at 15:30 UTC. At 01:00 UTC on the 21st none qualified. On 1 January all eight did. This is the query’s time filter. No post was lost.
 
 ```bash
-pnpm studio release <id> --to planned
-pnpm studio produce --brand demo --video <id>
+node --import tsx --input-type=module -e '
+import {setup} from "./packages/workflows/src/pipeline/fixture.ts";
+import {runDay} from "./apps/cli/src/commands/run-day.ts";
+import {resultsCommand} from "./apps/cli/src/commands/results.ts";
+const {rt,clock,options}=await setup("sample",[],false,true);
+const ctx={rt,args:[],values:{brand:"demo","approve-held":true},out:console.log,fail:console.error};
+try {
+  console.log("Day exit",await runDay(ctx,options));
+  console.table((await rt.db.query("SELECT status, count(*), min(published_at), max(published_at) FROM publications GROUP BY status")).rows);
+  for(const t of ["2026-12-21T01:00:00Z","2027-01-01T00:00:00Z"]){
+    clock.set(t);
+    console.log(t);
+    await resultsCommand.run(ctx);
+  }
+} finally {await rt.db.close()}
+'
 ```
 
-The second run reused the cached scenes and finished in 2 min 25 s. If it keeps failing: check what else is rendering (`ps aux | grep -i chrome-headless`), make sure Google Chrome is installed or set `REMOTION_BROWSER_EXECUTABLE`, and run with `--verbose`. Each render step has a 180 s limit; a hung renderer is killed and the failure is recorded the same way.
-
-### CLI and dashboard disagree
-
-Symptom: a change made in the CLI does not show on the dashboard (or the reverse), with no error anywhere.
+Exit 0. This diagnostic used the test fixture’s encoded clips in place of browser renders. The two calls read the same database.
 
 ```text
-$ pnpm studio kill-switch on          # with the dashboard running
-Kill switch on. Publishing paused.
+video                                 title                                                  final state  youtube    instagram  stopped
+c698a2f2-5c2c-4413-93ee-ca6be056dc74  India's app store rule: does your Friday build count?  measured     confirmed  confirmed  —
+5b03b3b2-ab7b-4896-bb19-9337ca604a12  Hindi dictation and the PIN code that lost a digit     measured     confirmed  confirmed  —
+525febcc-baf6-43b2-b6b6-f1a2939113e4  Satellite internet at PIN 341001: book it or wait?     measured     confirmed  confirmed  —
+49d1a522-ff3a-4f1c-afe4-ebecd18b491d  TypeScript's Content Mapper: the underline goes home   measured     confirmed  confirmed  —
+Day exit 0
+┌─────────┬─────────────┬───────┬──────────────────────────┬──────────────────────────┐
+│ (index) │ status      │ count │ min                      │ max                      │
+├─────────┼─────────────┼───────┼──────────────────────────┼──────────────────────────┤
+│ 0       │ 'confirmed' │ 8     │ 2026-12-21T13:00:00.000Z │ 2026-12-24T15:30:00.000Z │
+└─────────┴─────────────┴───────┴──────────────────────────┴──────────────────────────┘
+2026-12-21T01:00:00Z
+Tech in 24 · dry_run
+Title	Platform	Age	Views	Views per hour	Multiple
+No confirmed posts.
+2027-01-01T00:00:00Z
+Tech in 24 · dry_run
+Title	Platform	Age	Views	Views per hour	Multiple
+TypeScript's Content Mapper: the underline goes home	instagram	176.5h	2016	12.00	—
+TypeScript's Content Mapper: the underline goes home	youtube	179.0h	2016	12.00	—
+Satellite internet at PIN 341001: book it or wait?	instagram	200.5h	2016	12.00	—
+Satellite internet at PIN 341001: book it or wait?	youtube	203.0h	2016	12.00	—
+Hindi dictation and the PIN code that lost a digit	instagram	224.5h	2016	12.00	—
+Hindi dictation and the PIN code that lost a digit	youtube	227.0h	2016	12.00	—
+India's app store rule: does your Friday build count?	instagram	248.5h	2016	12.00	—
+India's app store rule: does your Friday build count?	youtube	251.0h	2016	12.00	—
 ```
 
-The dashboard header still offered **Pause all publishing** after a refresh.
+## Weekly report counts zero posts but shows views
 
-Cause: on the embedded database each process loads its own copy of `.studio/pglite`. Nothing stops two processes opening it, and their writes do not see each other; one can overwrite the other's.
-
-Fix: stop the dashboard before running CLI commands that change anything, then start it again. For both at once, use Postgres (`pnpm stack:up`, `.env`, `pnpm db:migrate`). If they have already diverged, stop both; the last one to write its files wins. Check the state you care about with `pnpm studio inbox` and `kill-switch status` after restarting.
-
-### Dashboard will not start with another port
-
-Symptom:
-
-```text
-$ pnpm --filter @studio/dashboard dev -- -p 3110
-Invalid project directory provided, no such directory: …/apps/dashboard/-p
+```bash
+pnpm studio report --brand demo
 ```
 
-Cause: with pnpm 12 the `--` is passed through to Next.js as a directory.
-
-Fix: `pnpm --filter @studio/dashboard dev -p 3110`. The dashboard's own README still shows the `--` form.
-
-### `git status` shows `brain/demo/dry_run/`
-
-Cause: `pnpm studio report` and the learning stage write dry-run notes and reports into the tracked `brain/` folder, which does not ignore `dry_run/`.
-
-Fix: do not commit it; `rm -rf brain/demo/dry_run` if you want a clean tree.
-
-### `.env not found. Continuing without it.`
-
-Printed first by every command when there is no `.env`. It is Node's `--env-file-if-exists` notice. Harmless; it means the offline defaults are in use.
-
-### Invalid PUBLISH_MODE
-
-Symptom: every command fails at startup:
+Exit 0.
 
 ```text
-$ PUBLISH_MODE=" live" pnpm studio kill-switch status
+# Tech in 24 · 2026-W52 · DRY RUN
+- youtube — 0 posts, 288 views across 1 post (previous week 0 posts)
+- instagram — 0 posts, 1152 views across 4 posts (previous week 0 posts)
+Saved to .studio/brain/demo/dry_run/reports/2026-W52.md
+```
+
+The report mixes clocks. `weeklyReport` in `packages/workflows/src/learning/report.ts` passes the current time to `confirmedPosts` for post counts. The 24-hour `observations` query in `packages/db/src/metrics.ts` has no such cutoff. The report can include simulated views from future posts even when the count is zero. Do not use those totals for a partial simulated week. Compare timestamps and regenerate after the simulated checkpoints have passed on the computer clock.
+
+## Voicing failed with a fake voice
+
+I copied the sample environment and pointed `S3_ENDPOINT` at `http://localhost:19099` with no listener. Credentials and bucket remained set. The default Compose endpoint was running, so this used a separate closed port.
+
+```bash
+DATABASE_URL= pnpm studio run-day --brand demo --approve-held
+```
+
+Exit 1.
+
+```text
+Stopped on a failure: 4
+  a9f2a947-7069-424e-914b-b7e8e7b70862  India’s rules for app stores explained  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
+  4820fbc4-7b85-446b-b753-28be54f709c7  Testing Hindi support in open speech models  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
+  9ad336c3-bb36-4182-8be9-5977598ffead  India’s satellite internet launch and network coverage  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
+  ef1c891c-3103-4660-8043-2638d6be54dd  TypeScript’s Content Mapper and the misplaced error underline  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
+```
+
+```bash
+DATABASE_URL= pnpm studio alerts
+```
+
+Exit 0.
+
+```text
+No open alerts.
+```
+
+```bash
+DATABASE_URL= pnpm studio produce --brand demo --video a9f2a947-7069-424e-914b-b7e8e7b70862 --verbose
+```
+
+Exit 1.
+
+```text
+Video a9f2a947-7069-424e-914b-b7e8e7b70862
+Took 4 s
+No failed agent runs recorded for a9f2a947-7069-424e-914b-b7e8e7b70862.
+a9f2a947-7069-424e-914b-b7e8e7b70862 needs_human — Voicing the script failed after retries.
+```
+
+`DATABASE_URL=` selected PGlite. The voice step still uses object storage for cached lines and the track. An unreachable endpoint can raise an aggregate connection error with an empty message. `production/orchestration.ts` appends only the message, and verbose diagnostics query failed agent attempts. The storage call is outside those attempts. See [the error brief](../briefs/e1-error-causes.md).
+
+Restore the same store and check the bucket and credentials. For a **new local rehearsal**, leave the S3 settings unset. Switching stores midway can strand earlier artifacts. Release to the stage the inbox offers after fixing storage. A plain rerun does not release an existing failure.
+
+```bash
+DATABASE_URL= pnpm studio run-day --brand demo --approve-held --limit 1
+```
+
+Exit 1.
+
+```text
+Stopped on a failure: 1
+  a9f2a947-7069-424e-914b-b7e8e7b70862  India’s rules for app stores explained  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
+```
+
+## No script or evidence
+
+```bash
+pnpm studio produce --brand demo --topic "Unrecorded example"
+```
+
+Exit 1.
+
+```text
+Video 564f6473-267a-44eb-9ead-7f8b98586075
+Took 1 s
+Offline, a video is only made for a topic with a recorded writer answer. This one has none, so it stopped before any rendering.
+564f6473-267a-44eb-9ead-7f8b98586075 needs_human — No script could be written offline for this topic. Record a writer answer for it, or set AGENT_MODE=live with a key.
+```
+
+The writer needs a matching recording. A custom topic is not guaranteed to have one. Use the demo’s recorded topics to exercise production. A package built from the script is labelled as a fallback. It still needs a separate review. Missing evidence means a cited page was unavailable. The default reader only has five synthetic pages. An unsure or unavailable reviewer cannot be overruled.
+
+## Rendering
+
+Check FFmpeg and ffprobe on PATH and the browser executable. Production looks for an explicit path, a cached headless shell, then installed Chrome. It does not install a browser for you. For a render failure, inspect the last progress line and event, then release to planned when offered and produce the same ID again. Matching cached scenes are reused.
+
+Both initial files existed even though the video failed the frame check. These are the actual stream readings from the TypeScript exercise.
+
+```bash
+ffprobe -v error -show_entries stream=codec_name,width,height,duration -of csv .studio/objects/videos/3774a0e1-016f-43a2-9858-45a970b7e9c7/production/0/9x16/video.mp4
+```
+
+Exit 0.
+
+```text
+stream,h264,1080,1920,57.966667
+stream,aac,58.026667
+```
+
+```bash
+ffprobe -v error -show_entries stream=codec_name,width,height,duration -of csv .studio/objects/videos/3774a0e1-016f-43a2-9858-45a970b7e9c7/production/0/16x9/video.mp4
+```
+
+Exit 0.
+
+```text
+stream,h264,1920,1080,57.966667
+stream,aac,58.026667
+```
+
+A separate default check stopped in the secrets test on `PROPOSE / D`. That was a frame failure before the scan, so this failure alone says nothing about a secret leak.
+
+The patched renderer handles an out-of-order Chrome network response. I reproduced a different [reported layout failure](../briefs/r7-layout-under-load.md) that split EXPERIMENTAL across lines on a busy host. Retry the same plan under lighter load and inspect the frame. Persistent splits need a shorter headline or a different component. Do not approve a frame that failed inspection.
+
+## Embedded database busy
+
+```bash
+pnpm studio kill-switch on
+```
+
+Exit 1.
+
+```text
+Embedded database /private/tmp/manual.sDRu/web/.studio/pglite is open in next-dist-bin-next (PID 2580). Stop it or point both processes at Postgres with DATABASE_URL.
+```
+
+Stop the owning process first. Do not delete an active lock. A dead owner can be reclaimed. For parallel access use Postgres and set the dashboard passphrase.
+
+## Help and ports
+
+```bash
+pnpm studio produce --help
+```
+
+Exit 1.
+
+```text
+Unknown option '--help'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- "--help"
+```
+
+`apps/cli/src/main.ts` recognizes help only in the first argument. The subcommand parser accepts its own flags and `--verbose`. Use [top-level help](../../README.md#every-pnpm-studio-command). The error’s positional-argument suggestion will not display help.
+
+```bash
+pnpm --filter @studio/dashboard dev -- -p 3100
+```
+
+Exit 1.
+
+```text
+Invalid project directory provided, no such directory: /private/tmp/manual.sDRu/dash/apps/dashboard/-p
+```
+
+The extra separator reaches Next.js, which treats the port option as a directory. The dashboard README now uses the direct port flag. See [dashboard startup](dashboard.md#start-and-sign-in).
+
+## Configuration and publishing
+
+```bash
+PUBLISH_MODE=" live" pnpm studio kill-switch status
+```
+
+Exit 1.
+
+```text
 [
   {
     "code": "invalid_value",
-    "values": [ "dry_run", "live" ],
-    "path": [ "PUBLISH_MODE" ],
+    "values": [
+      "dry_run",
+      "live"
+    ],
+    "path": [
+      "PUBLISH_MODE"
+    ],
     "message": "Invalid option: expected one of \"dry_run\"|\"live\""
   }
+]
 ```
 
-Cause: only the exact words `dry_run` and `live` (or empty) are accepted. Padded values are refused on purpose, never guessed.
-
-Fix: correct `.env`. `AGENT_MODE` and `SOURCES_MODE` fail the same way on a bad value.
-
-### Release unavailable
-
-Symptom: `approve` or `release` prints `Release unavailable. Check the current review and inbox targets.` and exits 1.
-
-Cause: the decision is not allowed for this hold. We hit it with `approve` on a video held after a packaging failure (no review on file) and with `release --to reviewed` on the same video.
-
-Fix: run `pnpm studio inbox`; the second line of each video lists exactly what is allowed.
-
-## Failures handled in the code that we have not hit
-
-| Symptom | Cause | Fix |
-| --- | --- | --- |
-| Inbox: `packaged / reviewer_unavailable`, no approve offered | Reviewer agent unreachable, or `PUBLISH_MODE=live` with `AGENT_MODE=fixture` ("Live publishing requires an independent live review.") | Fix the agent setup; `release <id> --to packaged` to review again. Approval is never allowed. |
-| Inbox: `<state> / budget_exceeded` | The video used its 600,000 tokens or 30 minutes of agent time | Look at `agent_runs` for the role that spent it. Release to retry or reject. |
-| Alert `research_stopped`; research prints a stop | The analyst or editor ran out of brand-day budget (1,500,000 tokens a UTC day) or could not answer | Wait for the next UTC day or reject spare ideas |
-| Autopilot: a source "Unavailable", no new items | That source failed 3 times; its circuit breaker is open for 15 minutes | Nothing; it tries once after the cooldown. Check `scout_breakers` and `scout_polls.error_category`. |
-| `planned / stage_failed` "Frame check failed after two repairs" | The frame check found layout problems twice | Look at the scene stills under `videos/<id>/production/…`; release to `scripted` or reject |
-| Inbox: `<id>  live youtube  auth  Reconnect account` | Token refused; the account is paused, an alert raised; the other platform continues | Reconnect on Accounts |
-| Inbox: `… unknown  Inspect channel before any retry` | An upload timed out and the search for its `[ref]` marker was inconclusive | Look at the channel by hand. Never force a re-upload. |
-| Inbox: `… scheduled  quota or rate limit  <time>` | Quota or rate limit; moved to the next free slot | Nothing, unless it repeats daily |
-| Inbox: `… preflight  Check media format and size` | The file failed codec, size, duration or aspect checks. In live mode also any Instagram media URL that is not HTTPS. | Check the render with `ffprobe`; check S3 is served over HTTPS |
-| Inbox: `scheduled / stale_topic` | Freshness deadline passed before the slot | Reject, usually |
-| Inbox: `scheduled / publish_unconfirmed` | Not confirmed public 15 minutes after the slot. On an unaudited Google project every YouTube upload stays private. | Check the channel; complete the YouTube audit; release to `scheduled` re-checks without re-uploading |
-| `VAULT_KEY must be 32 bytes encoded as base64` | Missing or malformed key when the live publisher starts | `openssl rand -base64 32`; never change it once accounts are connected |
-| Account paused by the health check | Token expired, 60 or more days old, missing permissions, or quota | Reconnect |
-| Every command fails with `Expected fake or voyage with VOYAGE_API_KEY` | `EMBEDDINGS_PROVIDER=voyage` without a key | Set the key or the provider back to `fake` |
-| `FFmpeg and ffprobe are required. Install with brew install ffmpeg or sudo apt install ffmpeg.` | FFmpeg not on the PATH | `brew install ffmpeg` |
-| `Install Chrome or set REMOTION_BROWSER_EXECUTABLE to a local headless shell` | No browser for Remotion | Install Google Chrome, or run `pnpm test:render` once to cache the headless shell |
-| Dashboard shows "Studio unavailable" | The database could not be opened | Check `DATABASE_URL`, that Postgres is up, or that `.studio/pglite` exists and is not corrupt; **Try again** |
-| Every command and the dashboard fail on a zod error about the brand profile | A hand-edited `brands.profile` or `styles.spec` no longer fits its schema | Fix the json with SQL (see [brands.md](brands.md)) |
-| Controller: "No heartbeat recorded" | `pnpm worker` is not running in this mode | Start the worker (needs Postgres and Temporal) |
+Use exact mode values. For a sign-in refusal check the listener, database, passphrase length, host and request origin. For a missing heartbeat check the worker, namespace and mode. For an authorization hold check project, account, scopes and key history before reconnecting. A private YouTube upload needs the worker at the slot. See [held posts](operating.md#when-a-post-is-held) before touching an uncertain send.

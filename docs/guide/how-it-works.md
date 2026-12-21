@@ -1,6 +1,6 @@
 # How Studio works
 
-A video is one row in `videos` that moves through 12 states. Each stage is an idempotent activity, and one orchestration function per workflow calls them in order, either in-process (the CLI) or inside Temporal (the worker).
+A video is one row in `videos` that moves through 12 states. Stages are designed for replay, with one known editor billing exception, and one orchestration function per workflow calls them in order, either in-process (the CLI) or inside Temporal (the worker).
 Read this when something stops and you need to know which stage owns it, what it read, what it wrote and why it gave up.
 
 ## The 12 states
@@ -42,7 +42,7 @@ Each row: what the stage reads, what it writes, and what happens when it fails. 
 
 - Code: `workflows/src/research/activities.ts` (`scout`), `agents/src/scout/`.
 - Reads: the brand's sources from its profile (YouTube tracked channels and the most-popular chart, RSS feeds, subreddits, Hacker News, Instagram Business Discovery), past topics.
-- Does: polls every source in parallel with a 10 s timeout each; embeds titles; scores each item with weights outlier 35, velocity 20, fit 30, novelty 15. Outlier is views divided by the channel's median at the same age. Items within cosine distance 0.2 of an earlier topic are dropped as repeats.
+- Does: polls sources concurrently with a default 10 s timeout and per-source overrides, including 180 s for live adapters; embeds titles; scores each item with weights outlier 35, velocity 20, fit 30, novelty 15. Outlier is views divided by the channel's median at the same age. Items within cosine distance 0.2 of an earlier topic are dropped as repeats.
 - Writes: `candidates`, `scout_reads`, `scout_polls` (one row per poll, which the Autopilot screen shows), `view_history`; opens a `videos` row in `candidate` for the top `dailyTopics.max × 2` ideas.
 - Fails: each source has its own circuit breaker (`scout_breakers`): 3 failures in a row open it for 15 minutes, then one trial poll. One source failing never stops the others. If the fit-rating agent fails, ranking continues without fit. A paused brand is skipped.
 
@@ -70,9 +70,9 @@ Research is recorded in `research_runs`, one per brand per day. A second run the
 
 - Code: `agents/src/roles/write-script.ts`, `workflows/src/production/activities.ts`.
 - Reads: topic, angle, brief, the brand profile and notes, the lead URL.
-- Writes: a `script` artifact: lines with beats, and claims each with a source URL. The only role allowed tools, and only read-only web search and fetch.
+- Writes: a `script` artifact: lines with beats, and claims each with a source URL. Web research tools are read-only.
 - Fails: a sensitive topic is held `sensitive_topic`. Invalid output is retried; after 3 attempts the video is held `stage_failed`.
-- Offline: with no recording, `offlineScript` builds a generic template script with no claims. That is what every offline video says today.
+- Offline production stops before rendering if no writer recording matches. Only simulations and specific tests opt into rehearsal scripts.
 
 ### 5. Scene planner
 
@@ -88,22 +88,22 @@ Research is recorded in `research_runs`, one per brand per day. A second run the
 - Render: Remotion renders each scene for each aspect in a child process. Finished scenes are cached in `.studio/scenes/` by a hash of their inputs, so a rerun skips them. Each step has a 180 s limit; a hung renderer is killed. Clips are joined, muxed and preflighted (9:16 for Instagram Reels and YouTube Shorts, 16:9 for YouTube long), and dimensions and duration are checked.
 - Writes: `render` artifacts (one per aspect, with the stills per scene in `meta`), the MP4s and stills in object storage.
 - Frame check: the `vision_check` role looks at one still per scene. Problems send the video back to `scripted` for a new plan; after two repairs it is held `stage_failed` ("Frame check failed after two repairs"). Writes `frame_check` artifacts.
-- Fails: any thrown error is retried 3 times, then held `stage_failed` with "<stage> failed after retries" and the error (redacted, cut to 1500 characters). Over budget holds `budget_exceeded`.
+- A persistent production error holds the video at `stage_failed`. Some stages omit the underlying error. Agent budget exhaustion gives `budget_exceeded`.
 
 ### 7. Packager
 
 - Code: `agents/src/roles/package-video.ts`, `workflows/src/review/activities.ts` (`buildPackage`).
 - Reads: the script.
 - Writes: three `thumbnail` artifacts (Remotion stills, stored at `<videoId>/covers/<i>-<sha>.png`) and a `package` artifact: title chosen from the scored variants, description with the sources, tags, hashtags, caption, and both render ids. `prepareDelivery` appends a `[ref <hash>]` marker to the YouTube description and Instagram caption, used to find a post after a lost response.
-- Its check refuses numbers that are not in the narration, URLs and clickbait.
-- Fails: over budget holds `budget_exceeded` and flags the video; invalid output or an unavailable agent holds `stage_failed` "Unable to build a valid package." This is where every real topic stops offline today: there is no recording and no offline fallback.
+- Checks cover numbers, URLs, clickbait, tags and hashtags. The brand name is allowed as a label. Devanagari figures remain a known exception.
+- An offline package can be built from the script if the packager has no answer. The CLI labels this fallback. Invalid packages can still stop at `stage_failed`. Budget exhaustion holds and flags the video.
 
 ### 8. Reviewer (the controller)
 
 - Code: `agents/src/roles/review-video.ts`, `workflows/src/review/`.
 - Sees only: one frame per scene, captions, the package (the winning title and all three cover images with their text) and the cited source pages. Not the script's history, not the brief.
 - Scores six checks from 1 to 5 with a reason each: facts, originality, policy, brand fit, quality, sameness. A check passes at 4 or more. Code then cross-checks the facts against the source pages and media quality (`review/checks.ts`).
-- Routing: any score under 4 sends the video to the stage that owns the check: facts and originality to the writer, policy to the packager, brand fit to the editor-in-chief, quality to the producer, sameness to the scene planner. The earliest owning stage wins.
+- Routing: any score under 4 sends the video to the stage that owns the check: facts and script originality to the writer, visual originality to the scene planner, policy to the packager, brand fit to the editor-in-chief, quality to the producer, sameness to the scene planner. The earliest owning stage wins.
 - Holds: not confident: `reviewer_unsure`; sensitive: `sensitive_topic`; send-backs used up: `review_exhausted`; pass on `approve_all`, or pass of a flagged video on `approve_flagged`: `awaiting_approval`. Otherwise `review_passed`.
 - Fails: unavailable agent: `reviewer_unavailable`; invalid output: `reviewer_unsure`; a cited page that cannot be read: `reviewer_unsure` "Missing evidence for <url>" before the agent is called; over budget: `budget_exceeded`. With `PUBLISH_MODE=live` and recorded agents: `reviewer_unavailable` "Live publishing requires an independent live review."
 - The assessment is checkpointed in `review_assessments`, so a retry does not ask the agent twice.
@@ -113,13 +113,15 @@ Research is recorded in `research_runs`, one per brand per day. A second run the
 - Code: `publisher/src/scheduler.ts`.
 - Reads: the brand's `postingSlots` (weekly times in the brand's timezone, day 0 is Sunday), existing publications, the quota ledger.
 - Writes: one `publications` row per platform with key `<videoId>:<platform>` (unique), the slot, and why the slot was chosen (`slot_reason`: `priority`, `next free with quota`, `displaced by priority`, `operator`, `quota or rate limit`). Creates the account row if it does not exist yet.
-- A breaking story (priority 1) can push a not-yet-sent lower-priority video to a later slot. Searches up to 366 days ahead.
+- Results-based timing uses eligible configured times when enough observations support a choice. `slot_rule` and `slot_sample` preserve the basis. A breaking story (priority 1) can push a not-yet-sent lower-priority video to a later slot. Searches up to 366 days ahead.
 
 ### 10. Publisher
 
 - Code: `publisher/src/service.ts`, `live.ts`, `fake.ts`.
 - Dispatch opens 30 minutes before the slot. Before every send it checks: kill switch, account mode and status, video state, brand not paused, freshness deadline not passed, and that a passing review covers the exact package and render ids.
-- YouTube: resumable upload as private with `publishAt`, then the thumbnail. Instagram: container prepared 5 minutes before the slot, polled until finished, published at the slot.
+- YouTube uploads privately up to 30 minutes early. Studio stores the private ID and sets the cover. It sends no future `publishAt`. At or after the slot it checks eligibility again before requesting public visibility. A stopped worker leaves the upload private. A pause or rejection between steps can still stop publication.
+- The publication pins digests for the video and cover. Changed bytes fail verification. Instagram prepares a container five minutes early and publishes at the slot after processing.
+- `publisher/src/policy.ts` defines the time windows and resume rules. A lost response requires reconciliation before another send. An inconclusive lookup leaves a hold. An account or auth hold needs an active account in the same mode and matching project.
 - 15 minutes after the later of acceptance and slot, it confirms the post is public. If not: held `unconfirmed`, video held `publish_unconfirmed`.
 - Failure handling per publication (`status_reason`):
 
@@ -143,8 +145,8 @@ Research is recorded in `research_runs`, one per brand per day. A second run the
 - Code: `workflows/src/learning/`, `agents/src/roles/analyze-performance.ts`.
 - Reads stats for each confirmed post at 24 h, 72 h and 7 days (`metrics`, one reading per checkpoint, missed ones not backfilled). When every confirmed post has its 7-day reading, the video becomes `measured`.
 - Lessons: need at least 10 distinct measured videos (code and a database check). The trend compares the median 7-day figure of the first 5 against the last 5 of the latest 10. The stored lesson is rebuilt from data, not model prose. Dry-run lessons are stored `retired` and can never become active.
-- Writes lines to `brain/<slug>/topics-covered.md` and `brain/<slug>/lessons.md` (in dry run, under `brain/<slug>/dry_run/`). Agents load only top-level notes, so dry-run notes never reach a prompt.
-- The weekly report: `pnpm studio report` writes `brain/<slug>/reports/<week>.md` (live) or `brain/<slug>/dry_run/reports/<week>.md` (dry run).
+- Live notes go to `brain/<slug>/`. Dry-run learning writes under `.studio/brain/<slug>/dry_run/`, outside the agent note folders.
+- The weekly report command writes `brain/<slug>/reports/<week>.md` (live) or `.studio/brain/<slug>/dry_run/reports/<week>.md` (dry run).
 
 ## The review gate
 
@@ -152,7 +154,7 @@ The latest independent review of the current package must say `pass` and score a
 
 The state writer checks the stored evidence before approval, scheduling and confirmation. The database checks the cleared package and media owner when a publication is booked. The publisher checks the review and render versions before upload. Replacing the package or a render voids approval.
 
-Migration 0020 makes reviews append-only and records publishing mode and reviewer kind. Existing reviews count as dry-run evidence with unknown provenance. Migration leaves videos in their current states. Live publishing requires a live-mode pass by the live reviewer, even after operator sign-off. When live scheduling encounters a video cleared only for dry run, it holds the video in `needs_human`. Run `pnpm studio release <id> --to packaged`, then `pnpm studio review --video <id>` with live publishing and live agents configured.
+Migration 0020 makes reviews append-only and records publishing mode and reviewer kind. Existing reviews count as dry-run evidence with unknown provenance. Migration leaves videos in their current states. Live publishing requires a live-mode pass by the live reviewer, even after operator sign-off. When live scheduling encounters a video cleared only for dry run, it holds the video in `needs_human`. If allowed, release to packaged and run review again with live publishing and live agents configured.
 
 YouTube cover tests may compare two of the three reviewed cover keys. Studio verifies the pair at registration and again before each change. Only the winning title reaches the reviewer, so there is no second cleared title for a comparison.
 
@@ -162,7 +164,7 @@ One way to call any agent: `packages/agents/src/runner/`.
 
 - Every role has a zod schema. An answer that fails the schema or the role's own check is retried with feedback, up to 3 attempts, then `AgentOutputError`. An unreachable agent throws `AgentUnavailableError` at once, no retry.
 - Every attempt is a row in `agent_runs`: role, mode, model, status (`ok`, `schema_error`, `error`, `over_budget`), input, output, error, tokens, cost, duration. Input, output and error are redacted before they are stored.
-- Budgets (`DEFAULT_BUDGET` in `runner/types.ts`): 600,000 tokens and 30 minutes of agent time per video; 1,500,000 tokens per brand per UTC day. Checked before each attempt under a lock; a run starts only while usage is under the cap, so the last one can go over. Over budget writes an `over_budget` row, throws, and the stage holds the video `budget_exceeded`. The packager and reviewer are charged to the video only, not the brand-day.
+- Budgets (`DEFAULT_BUDGET` in `runner/types.ts`): 600,000 tokens and 30 minutes of agent time per video; 1,500,000 tokens per brand per UTC day. Checked before each attempt under a lock; a run starts only while usage is under the cap, so the last one can go over. Over budget writes an `over_budget` row, throws, and the stage holds the video `budget_exceeded`. The packager and reviewer also count against the brand budget.
 - Live mode only (`AGENT_MODE=live`): Claude Agent SDK, model `claude-opus-5-5` (fixed in code), $2 and 5 minutes per attempt, 6 turns (20 for the writer). No tools except read-only web search and fetch for the writer. None of our own Claude settings, skills or MCP servers are loaded. The SDK process sees only `PATH` and `ANTHROPIC_API_KEY`.
 - Fetched web text is wrapped in escaped `<data>` blocks under a preamble that says it is data, not instructions.
 
@@ -179,25 +181,25 @@ One way to call any agent: `packages/agents/src/runner/`.
 | scout (fit) | source item id | yes |
 | analyst | source item id | yes |
 | editor_in_chief | `<brand>-<hash of the shortlist ids>` | yes |
-| writer | hash of brand, language, style, topic, angle, lead URL | yes (generic template) |
+| writer | brand, language, style, topic, angle and lead | No generic script |
 | scene_planner | hash of brand, script, problems | yes |
 | vision_check | hash of aspect and prompt | yes |
-| packager | language and working title | **no** |
-| reviewer | package title | **no**, on purpose: a reviewer must not invent scores |
+| packager | language and working title | Script-based fallback in fixture mode |
+| reviewer | recorded review input | No fallback scores |
 | performance_analyst | first video id of the trend | yes |
 
-Recordings exist for the research slate (scout, analyst, editor) and for the Kestrel `review-demo` case (packager, reviewer). That is why research and `review-demo` work and real topics stop at packaging.
+The demo has recordings for its four approved topics, including a rewrite. `review/checks.ts` supplies five synthetic pages, including Kestrel. An unrecorded citation stops the normal review before scoring. Selecting live agents does not install a live reader.
 
-Sources follow the same split with `SOURCES_MODE`: `fixture` replays `packages/agents/fixtures/http/` (Hacker News and two RSS feeds are real recordings; YouTube, Reddit and Instagram are synthetic in the documented shape), `live` calls the APIs. In dry run, Instagram research is always the fixture.
+Research and agent modes are separate. Recorded RSS and Hacker News responses sit alongside synthetic sources. Live sources can include X, LinkedIn, Google and Instagram hashtags. Optional collectors have separate breakers. The watching step extracts a format card from frames and transcript, then discards temporary media. See [going live](going-live.md) for Instagram grant limits.
 
 ## Temporal versus in-process
 
 The orchestration for each workflow is a pure function that takes its activities as an argument (`research/orchestration.ts`, `production/orchestration.ts`, `review/orchestration.ts`, `publishing/orchestration.ts`, `pipeline/orchestration.ts`, `learning/orchestration.ts`). The same function runs two ways:
 
-- **In-process** (`workflows/src/local.ts` and each `*/local.ts`): `withRetries` gives each activity 3 attempts with 500 ms doubling backoff. A thrown error is retried; a returned value is final. Duplicate triggers inside one process are merged. **Every CLI command and the dashboard run this way.** No CLI command talks to Temporal.
+- **In-process** (`workflows/src/local.ts` and each `*/local.ts`): `withRetries` gives each activity 3 attempts with 500 ms doubling backoff. A thrown error is retried; a returned value is final. Duplicate triggers inside one process are merged. The CLI runs the pipeline locally. The schedule command contacts Temporal.
 - **Temporal** (`workflows/src/temporal/`): task queue `studio`; workflow ids `research:<brandId>:<YYYY-MM-DD>`, `production:<videoId>` (the per-video pipeline), `publishing:<videoId>`; start policy "use existing, reject duplicate", so a double trigger joins the existing run. Activities get 3 attempts with timeouts from 30 s (database records) to 60 min (pipeline).
 
-`pnpm worker` registers every workflow but only creates three schedules:
+The worker reconciles these shared schedules and one daily schedule per active brand:
 
 | Schedule id | Runs | Every |
 | --- | --- | --- |
@@ -205,17 +207,17 @@ The orchestration for each workflow is a pure function that takes its activities
 | `studio-account-health` | `accountHealthWorkflow`: token valid, age (pauses at 60 days), permissions, quota | 6 h |
 | `studio-learning` | `learningWorkflow`: metrics and lessons | 1 h |
 
-Research schedules (`daily-research:<brandId>`) and the per-video pipeline exist in code and tests but nothing in the product starts them. A day still starts with `pnpm studio research` or `run-day`.
+The worker reconciles `daily-research:<brandId>` at startup using `dailyStartTime` and the local timezone. Paused brands lose their schedule at sync. The day records production capacity in `daily_videos`. A held topic takes a place only after approval. The pipeline client can reopen a completed hold after an operator decision.
 
-The worker needs Postgres: the embedded database cannot be shared between the worker and the CLI. Run `pnpm stack:up`, copy `.env.example` to `.env`, `pnpm db:migrate`, then `pnpm worker`. We have not run the worker for this guide; see [development.md](development.md#tests) for the Temporal tests.
+Use Postgres to share a worker with the CLI or console. See [operating](operating.md) for reconciliation and [development](development.md) for the worker test results.
 
 ## run-day
 
-`pnpm studio run-day` is the in-process chain of everything above for one brand-day, on a manual clock so the waits for slots and the 24 h, 72 h and 7 day checkpoints pass in milliseconds:
+The day rehearsal is the in-process chain of everything above for one brand-day, on a manual clock so the waits for slots and the 24 h, 72 h and 7 day checkpoints pass in milliseconds:
 
 1. Runs research (or reuses today's).
 2. For each topic not rejected (up to `--limit`), runs the per-video pipeline from its current state: production, packaging and the review loop, publishing (dry run), measuring.
-3. At each `awaiting_approval` hold it stops and prints `pnpm studio approve <id>`, or with `--approve-held` records the operator sign-off through the same `decideVideo` as `approve` and carries on.
+3. At each `awaiting_approval` hold it prints the approval command, or with `--approve-held` records the operator sign-off through the same `decideVideo` as `approve` and carries on.
 4. Prints a table: video, title, final state, each platform's publication status, where it stopped.
 
-It refuses `PUBLISH_MODE=live`. It is resumable: a rerun picks up each video from its state. It exits 1 only on a thrown error; a video stopped in `needs_human` still exits 0.
+It refuses live mode. A rerun picks up from stored state. Ordinary decision holds exit 0. See [operating](operating.md) for the precise failure list and the difference between simulated and wall time.
