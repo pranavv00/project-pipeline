@@ -46,7 +46,7 @@ export const filmProofCommand: Command = {
       return fail("The proof fixture needs one numbered chapter");
     const filmOptions = {
       excerpt: true,
-      lookPacks: LookPackId.options.filter((id) => LOOK_PACKS[id]),
+      lookPacks: LookPackId.options,
     };
     const outlineProblems = validateFilm(script, ruler, undefined, filmOptions);
     if (outlineProblems.length)

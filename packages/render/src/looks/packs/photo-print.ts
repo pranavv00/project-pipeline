@@ -1,0 +1,52 @@
+import { LookPack } from "@studio/core";
+export const photoPrint = LookPack.parse({
+  id: "photo_print",
+  label: "Photo print",
+  score: "tape_fifties",
+  illustrationLabel: true,
+  transitions: ["fade", "slide", "cut"],
+  tokens: {
+    colors: {
+      background: "#D9D9D6",
+      surface: "#F4F4F1",
+      text: "#161616",
+      muted: "#4C4C4A",
+      accent: "#8C1D18",
+      accentAlt: "#2F3E4E",
+      positive: "#1F5A32",
+      negative: "#8C1D18",
+      captionText: "#F4F4F1",
+      captionHighlight: "#F2C94C",
+      captionBackground: "#161616",
+    },
+    fonts: {
+      display: "Newsreader",
+      body: "Inter",
+      serif: "Newsreader",
+      mono: "IBM Plex Mono",
+    },
+    look: {
+      grain: 0,
+      uppercaseHeadlines: false,
+      progress: false,
+      background: "paper",
+      card: "paper",
+      emphasis: "marker",
+    },
+    motion: {
+      enterMs: 460,
+      staggerMs: 90,
+      transitionMs: 340,
+    },
+    radius: 2,
+  },
+  texture: {
+    ground: "photo",
+    grain: 0.07,
+    dust: 0.35,
+    scratches: 0.3,
+    vignette: 0.38,
+    scanlines: 0,
+    drift: "ken_burns",
+  },
+});

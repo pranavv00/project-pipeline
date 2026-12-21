@@ -1,0 +1,53 @@
+import { LookPack } from "@studio/core";
+export const neuralNavy = LookPack.parse({
+  id: "neural_navy",
+  label: "Neural navy",
+  score: "neural_ambient",
+  illustrationLabel: false,
+  transitions: ["wipe", "slide", "fade", "cut"],
+  tokens: {
+    colors: {
+      background: "#070D1F",
+      surface: "#111B36",
+      text: "#EAF2FF",
+      muted: "#93A6CC",
+      accent: "#3FD8FF",
+      accentAlt: "#F5C451",
+      positive: "#4ADE9B",
+      negative: "#FF8595",
+      captionText: "#EAF2FF",
+      captionHighlight: "#F5C451",
+      captionBackground: "#070D1F",
+    },
+    fonts: {
+      display: "Space Grotesk",
+      body: "Inter",
+      serif: "Newsreader",
+      mono: "IBM Plex Mono",
+    },
+    look: {
+      grain: 0,
+      uppercaseHeadlines: false,
+      progress: false,
+      background: "glow",
+      card: "surface",
+      emphasis: "color",
+    },
+    motion: {
+      enterMs: 420,
+      staggerMs: 70,
+      transitionMs: 360,
+    },
+    radius: 18,
+  },
+  texture: {
+    ground: "glow",
+    grain: 0,
+    dust: 0.25,
+    scratches: 0,
+    vignette: 0.3,
+    scanlines: 0,
+    drift: "float",
+    tint: "#3FD8FF",
+  },
+});

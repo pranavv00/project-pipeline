@@ -1,4 +1,4 @@
-import { TextureLayer } from "../looks/texture";
+import { Drift, TextureLayer } from "../looks/texture";
 import { Fragment } from "react";
 import { AbsoluteFill, Freeze, useCurrentFrame } from "remotion";
 import { TransitionSeries } from "@remotion/transitions";
@@ -33,11 +33,20 @@ function Scenes({ input }: { input: RenderInput }) {
               durationInFrames={frames[i]! + overlap}
               name={`${scene.id} ${scene.component}`}
             >
-              <SceneView input={input} scene={scene} />
+              <Drift texture={input.texture} seed={scene.seed} frames={frames[i]! + overlap}>
+                <SceneView input={input} scene={scene} />
+              </Drift>
             </TransitionSeries.Sequence>
             {next && overlap > 0 && next.transition !== "cut" && (
               <TransitionSeries.Transition
-                {...presentationFor(next.transition, input.tokens, width, height, overlap)}
+                {...presentationFor(
+                  next.transition,
+                  input.tokens,
+                  width,
+                  height,
+                  overlap,
+                  input.texture?.ground,
+                )}
               />
             )}
           </Fragment>
@@ -119,7 +128,13 @@ export function StillComposition({ input, sceneId, frame }: StillProps) {
       <Background tokens={input.tokens} width={width} height={height} frame={absolute} />
       {/* https://www.remotion.dev/docs/freeze : children see `frame` as the current frame. */}
       <Freeze frame={at}>
-        <SceneView input={input} scene={scene} />
+        <Drift
+          texture={input.texture}
+          seed={scene.seed}
+          frames={sceneFrames(scene, input.fps).durationInFrames}
+        >
+          <SceneView input={input} scene={scene} />
+        </Drift>
       </Freeze>
       {input.texture && <TextureLayer texture={input.texture} frame={absolute} seed={scene.seed} />}
       {input.tokens.look.progress && (

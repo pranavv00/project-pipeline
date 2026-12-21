@@ -1,0 +1,53 @@
+import { LookPack } from "@studio/core";
+export const crtGreen = LookPack.parse({
+  id: "crt_green",
+  label: "Green terminal",
+  score: "terminal_pulse",
+  illustrationLabel: false,
+  transitions: ["wipe", "cut"],
+  tokens: {
+    colors: {
+      background: "#041008",
+      surface: "#0A1F12",
+      text: "#B8FFC9",
+      muted: "#6FBF86",
+      accent: "#3DFF7A",
+      accentAlt: "#C6F24E",
+      positive: "#3DFF7A",
+      negative: "#FF8A7A",
+      captionText: "#D9FFE2",
+      captionHighlight: "#C6F24E",
+      captionBackground: "#041008",
+    },
+    fonts: {
+      display: "IBM Plex Mono",
+      body: "IBM Plex Mono",
+      serif: "IBM Plex Mono",
+      mono: "IBM Plex Mono",
+    },
+    look: {
+      grain: 0,
+      uppercaseHeadlines: false,
+      progress: false,
+      background: "plain",
+      card: "outline",
+      emphasis: "band",
+    },
+    motion: {
+      enterMs: 220,
+      staggerMs: 45,
+      transitionMs: 420,
+    },
+    radius: 0,
+  },
+  texture: {
+    ground: "crt",
+    grain: 0.04,
+    dust: 0,
+    scratches: 0,
+    vignette: 0.45,
+    scanlines: 0.5,
+    drift: "none",
+    tint: "#3DFF7A",
+  },
+});

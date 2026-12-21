@@ -1,0 +1,53 @@
+import { LookPack } from "@studio/core";
+export const winter = LookPack.parse({
+  id: "winter",
+  label: "Winter",
+  score: "winter_drone",
+  illustrationLabel: true,
+  transitions: ["fade", "cut"],
+  tokens: {
+    colors: {
+      background: "#D5E3EC",
+      surface: "#F1F7FB",
+      text: "#13242F",
+      muted: "#45606F",
+      accent: "#1F5F8B",
+      accentAlt: "#7A3B52",
+      positive: "#1D6045",
+      negative: "#96303F",
+      captionText: "#F1F7FB",
+      captionHighlight: "#9BD8FF",
+      captionBackground: "#13242F",
+    },
+    fonts: {
+      display: "Space Grotesk",
+      body: "Inter",
+      serif: "Newsreader",
+      mono: "IBM Plex Mono",
+    },
+    look: {
+      grain: 0,
+      uppercaseHeadlines: false,
+      progress: false,
+      background: "plain",
+      card: "flat",
+      emphasis: "underline",
+    },
+    motion: {
+      enterMs: 620,
+      staggerMs: 120,
+      transitionMs: 520,
+    },
+    radius: 4,
+  },
+  texture: {
+    ground: "glass",
+    grain: 0.09,
+    dust: 0.5,
+    scratches: 0,
+    vignette: 0.3,
+    scanlines: 0,
+    drift: "float",
+    tint: "#1D3B52",
+  },
+});

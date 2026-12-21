@@ -168,7 +168,10 @@ export function filmPlan(
     chapters: chapters.map((chapter) => {
       const look = looks[chapter.look];
       if (!look) throw new Error("Missing look pack " + chapter.look);
-      const scenes = timed.filter((s) => owners.get(s.lineIds[0]!) === chapter.id);
+      const allowed = new Set<string>(["cut", ...look.transitions]);
+      const scenes = timed
+        .filter((s) => owners.get(s.lineIds[0]!) === chapter.id)
+        .map((s) => (allowed.has(s.transition) ? s : { ...s, transition: look.transitions[0]! }));
       const cues = scenes
         .flatMap((s) =>
           cuesFor(s.component, s)

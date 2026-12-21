@@ -1,0 +1,53 @@
+import { LookPack } from "@studio/core";
+export const amberCrt = LookPack.parse({
+  id: "amber_crt",
+  label: "Amber screen",
+  score: "fm_eighties",
+  illustrationLabel: false,
+  transitions: ["wipe", "cut"],
+  tokens: {
+    colors: {
+      background: "#140B02",
+      surface: "#241504",
+      text: "#FFD08A",
+      muted: "#C68F4A",
+      accent: "#FFA726",
+      accentAlt: "#FF7F50",
+      positive: "#C9E265",
+      negative: "#FF7F6B",
+      captionText: "#FFE3B8",
+      captionHighlight: "#FFA726",
+      captionBackground: "#140B02",
+    },
+    fonts: {
+      display: "JetBrains Mono",
+      body: "IBM Plex Mono",
+      serif: "IBM Plex Mono",
+      mono: "JetBrains Mono",
+    },
+    look: {
+      grain: 0,
+      uppercaseHeadlines: false,
+      progress: false,
+      background: "grid",
+      card: "outline",
+      emphasis: "color",
+    },
+    motion: {
+      enterMs: 260,
+      staggerMs: 55,
+      transitionMs: 400,
+    },
+    radius: 0,
+  },
+  texture: {
+    ground: "crt",
+    grain: 0.05,
+    dust: 0,
+    scratches: 0,
+    vignette: 0.5,
+    scanlines: 0.35,
+    drift: "none",
+    tint: "#FFA726",
+  },
+});

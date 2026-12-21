@@ -53,7 +53,7 @@ it("applies craft gain, quiet exceptions and repeat limits after moving collisio
     { sound: "bell", atMs: 499, gain: 0.22 },
     { sound: "click-soft", atMs: 520, gain: 0.3 },
     { sound: "stamp", atMs: 999, gain: 0.18 },
-    ...[1200, 1300, 1400, 1500].map(key),
+    ...[1200, 1300, 1400, 1500].map((atMs) => ({ sound: "relay-click" as const, atMs, gain: 0.1 })),
   ];
   const placed = placeFilmEffects(cues, [], 2000);
   expect(placed.map((c) => c.atMs)).toEqual([499, 520, 999, 1200, 1300]);
@@ -62,4 +62,15 @@ it("applies craft gain, quiet exceptions and repeat limits after moving collisio
   expect(placeFilmEffects([key(201), { ...key(218), gain: 0.2 }], words, 600)).toEqual([
     { ...key(197), gain: 0.2 },
   ]);
+});
+
+it("keeps a typed line sounding key by key, and still thins any other repeated sound", () => {
+  const run = (sound: SfxCue["sound"]) =>
+    placeFilmEffects(
+      Array.from({ length: 12 }, (_, i) => ({ sound, gain: 0.1, atMs: 100 + i * 60 })),
+      [],
+      2000,
+    ).length;
+  expect(run("typewriter-key")).toBe(12);
+  expect(run("relay-click")).toBeLessThan(4);
 });

@@ -1,3 +1,4 @@
+import { lookSheetsCommand } from "./look-sheets";
 import { providersCommand } from "./providers";
 import { scoreDemoCommand } from "./score-demo";
 import { collectorsCommand } from "./collectors";
@@ -48,6 +49,7 @@ export const COMMANDS: readonly Command[] = [
   brandCommand,
   simulateCommand,
   sfxSheetCommand,
+  lookSheetsCommand,
   demoWorldCommand,
   reportCommand,
   resultsCommand,

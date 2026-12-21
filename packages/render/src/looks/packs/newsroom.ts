@@ -1,0 +1,52 @@
+import { LookPack } from "@studio/core";
+export const newsroom = LookPack.parse({
+  id: "newsroom",
+  label: "Newsroom",
+  score: "terminal_pulse",
+  illustrationLabel: false,
+  transitions: ["wipe", "slide", "cut"],
+  tokens: {
+    colors: {
+      background: "#FAFAFA",
+      surface: "#FFFFFF",
+      text: "#111111",
+      muted: "#555555",
+      accent: "#C8102E",
+      accentAlt: "#0B3D91",
+      positive: "#157347",
+      negative: "#C8102E",
+      captionText: "#FFFFFF",
+      captionHighlight: "#FFD54A",
+      captionBackground: "#111111",
+    },
+    fonts: {
+      display: "Teko",
+      body: "Inter",
+      serif: "Newsreader",
+      mono: "IBM Plex Mono",
+    },
+    look: {
+      grain: 0,
+      uppercaseHeadlines: true,
+      progress: true,
+      background: "grid",
+      card: "flat",
+      emphasis: "band",
+    },
+    motion: {
+      enterMs: 260,
+      staggerMs: 50,
+      transitionMs: 280,
+    },
+    radius: 0,
+  },
+  texture: {
+    ground: "flat",
+    grain: 0,
+    dust: 0,
+    scratches: 0,
+    vignette: 0,
+    scanlines: 0,
+    drift: "none",
+  },
+});

@@ -28,13 +28,13 @@ export function loadTokens(name: string): DesignTokens {
  * type, motion, captions, grammar). The brand adds only its name and handle.
  * A style names its look in `StyleSpec.look`.
  */
-const LOOK_FILES: Record<string, object> = {
+export const LOOK_FILES = {
   "one-chart-proof": oneChartProof,
   "policy-to-wallet": policyToWallet,
   "myth-vs-ledger": mythVsLedger,
   "minute-in-code": minuteInCode,
   "paper-trail": paperTrail,
-};
+} satisfies Record<string, object>;
 
 export const LOOK_NAMES = Object.keys(LOOK_FILES);
 
@@ -43,7 +43,7 @@ export function lookTokens(
   look: string,
   brand: Pick<DesignTokens, "name" | "handle">,
 ): DesignTokens {
-  const file = LOOK_FILES[look];
+  const file = (LOOK_FILES as Record<string, object>)[look];
   if (file === undefined) {
     throw new Error(`no style look named "${look}". Known: ${LOOK_NAMES.join(", ")}`);
   }

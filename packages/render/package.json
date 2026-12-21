@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./look-sheets": "./src/look-sheets.ts",
     "./layout": "./src/layout/safe-area.ts",
     "./driver": "./src/driver/index.ts",
     "./renderer": "./src/driver/renderer.ts",

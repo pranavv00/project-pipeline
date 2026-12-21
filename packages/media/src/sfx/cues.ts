@@ -54,6 +54,9 @@ const substantial = new Set<SfxName>([
   "whoosh-cinematic",
 ]);
 
+/** Keys struck in a row are one action, so the rule against repeating a sound does not thin them. */
+export const keystrokes: ReadonlySet<SfxName> = new Set(["typewriter-key", "terminal-key"]);
+
 /** Land one frame late, protecting -25 to +90 ms around each consonant. Give up after 150 ms. */
 export function scheduleEffects(
   cues: readonly SfxCue[],
@@ -91,7 +94,7 @@ export function scheduleEffects(
   }
   const placed: typeof kept = [];
   for (const cue of kept.sort((a, b) => a.hitMs - b.hitMs)) {
-    if (placed.at(-1)?.sound === cue.sound) {
+    if (placed.at(-1)?.sound === cue.sound && !keystrokes.has(cue.sound)) {
       const next = alternate[cue.sound];
       if (next) cue.sound = next;
       else if (placed.at(-2)?.sound === cue.sound) continue;

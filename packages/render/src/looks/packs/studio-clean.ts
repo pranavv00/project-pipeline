@@ -1,0 +1,52 @@
+import { LookPack } from "@studio/core";
+export const studioClean = LookPack.parse({
+  id: "studio_clean",
+  label: "Studio clean",
+  score: "neutral_bed",
+  illustrationLabel: false,
+  transitions: ["slide", "fade", "cut"],
+  tokens: {
+    colors: {
+      background: "#F6F5F2",
+      surface: "#FFFFFF",
+      text: "#17181A",
+      muted: "#5B5F66",
+      accent: "#1F5EFF",
+      accentAlt: "#C2410C",
+      positive: "#157347",
+      negative: "#C0262D",
+      captionText: "#FFFFFF",
+      captionHighlight: "#FFD54A",
+      captionBackground: "#17181A",
+    },
+    fonts: {
+      display: "Bricolage Grotesque",
+      body: "Inter",
+      serif: "Newsreader",
+      mono: "IBM Plex Mono",
+    },
+    look: {
+      grain: 0,
+      uppercaseHeadlines: false,
+      progress: false,
+      background: "plain",
+      card: "surface",
+      emphasis: "color",
+    },
+    motion: {
+      enterMs: 380,
+      staggerMs: 70,
+      transitionMs: 320,
+    },
+    radius: 20,
+  },
+  texture: {
+    ground: "flat",
+    grain: 0,
+    dust: 0,
+    scratches: 0,
+    vignette: 0,
+    scanlines: 0,
+    drift: "none",
+  },
+});

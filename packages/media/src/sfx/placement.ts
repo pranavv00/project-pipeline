@@ -1,5 +1,5 @@
 import { CRAFT_RULES, type SpokenWord, type CaptionToken } from "@studio/core";
-import { scheduleEffects, type SfxCue, type SpeechSpan } from "./cues";
+import { keystrokes, scheduleEffects, type SfxCue, type SpeechSpan } from "./cues";
 
 type Word = SpokenWord & { highlight?: boolean };
 const stressed = (word: Word) => word.highlight || /\p{N}/u.test(word.text);
@@ -88,7 +88,7 @@ export function placeFilmEffects(
   let run = 0;
   for (const { sound, gain, atMs } of kept.sort((a, b) => a.hitMs - b.hitMs)) {
     run = result.at(-1)?.sound === sound ? run + 1 : 1;
-    if (run <= maxConsecutive) result.push({ sound, gain, atMs });
+    if (run <= maxConsecutive || keystrokes.has(sound)) result.push({ sound, gain, atMs });
   }
   return result;
 }
