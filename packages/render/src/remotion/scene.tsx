@@ -32,6 +32,8 @@ export function sceneContext(input: RenderInput, scene: TimedScene): SceneContex
   const shift = (ms: number) => ms - scene.startMs + head;
   const next = input.scenes[index + 1];
   return {
+    seed: scene.seed,
+    actions: scene.actions,
     tokens: input.tokens,
     stage: makeStage(input.aspect, input.tokens.captions, {
       withCaptions: !drawsOwnCaptions(scene.component),

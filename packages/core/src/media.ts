@@ -1,101 +1,13 @@
 import { z } from "zod";
 import { AspectRatio, Language } from "./brand";
-import { ComponentId } from "./components";
-import { SceneTransition, type ScenePlan } from "./scene";
+import { ComponentId, SceneTransition } from "./components";
+import { TimedAction } from "./cues";
+import { DesignTokens, Texture } from "./look-pack";
+import { anchorMatches, type ScenePlan } from "./scene";
 
 /** Contracts for what the producer makes: voice, captions, renders, and the frame check. */
 
-const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a 6-digit hex colour");
-
-/**
- * A brand's look. One JSON file per brand in `@studio/render`, read by every
- * component, so two brands never share a design.
- */
-export const DesignTokens = z.object({
-  name: z.string().min(1),
-  colors: z.object({
-    background: hexColor,
-    surface: hexColor,
-    text: hexColor,
-    muted: hexColor,
-    accent: hexColor,
-    accentAlt: hexColor,
-    positive: hexColor,
-    negative: hexColor,
-    captionText: hexColor,
-    captionHighlight: hexColor,
-    captionBackground: hexColor,
-  }),
-  fonts: z.object({
-    display: z.string().min(1),
-    body: z.string().min(1),
-    mono: z.string().min(1),
-    /**
-     * Used for Devanagari text when the role's own face has no Devanagari.
-     * Must be a bundled font.
-     */
-    devanagari: z.string().min(1),
-    /** A serif for quoted documents. Falls back to the display face. */
-    serif: z.string().min(1).optional(),
-    /** Devanagari for headlines, when it should differ from `devanagari`. */
-    devanagariDisplay: z.string().min(1).optional(),
-  }),
-  /** Corner radius in pixels at 1080 wide. */
-  radius: z.number().min(0).max(80),
-  motion: z.object({
-    /** A cubic bezier, as CSS would write it. */
-    easing: z.tuple([z.number(), z.number(), z.number(), z.number()]),
-    enterMs: z.number().positive(),
-    staggerMs: z.number().nonnegative(),
-    /** How long an element takes to leave before a cut. */
-    exitMs: z.number().positive().default(220),
-    /** The overlap between two scenes joined by a fade, slide or wipe. */
-    transitionMs: z.number().positive().default(360),
-  }),
-  captions: z.object({
-    position: z.enum(["bottom", "middle"]),
-    maxWordsPerLine: z.int().min(1).max(8),
-    uppercase: z.boolean(),
-    /** How a caption line is set apart from the picture. */
-    treatment: z.enum(["pill", "band", "outline", "plain"]).default("pill"),
-    /** How the word being spoken is marked. */
-    activeWord: z.enum(["color", "box", "underline"]).default("underline"),
-  }),
-  /** The handle shown on end cards and thumbnails. */
-  handle: z.string().min(1),
-  /**
-   * The look's grammar beyond colour and type: what the ground is, how cards
-   * and emphasis are drawn. Each style look sets its own, so two styles read
-   * differently even before their colours do.
-   */
-  look: z
-    .object({
-      /** The ground every scene sits on. */
-      background: z.enum(["glow", "plain", "paper", "grid", "editor", "ink"]).default("glow"),
-      /** Film grain over everything, 0 for none. */
-      grain: z.number().min(0).max(0.2).default(0),
-      /** How cards are drawn. */
-      card: z.enum(["surface", "outline", "paper", "flat"]).default("surface"),
-      /** How an emphasised word in a headline is drawn. */
-      emphasis: z.enum(["color", "band", "marker", "underline"]).default("color"),
-      /** Headlines in capitals. */
-      uppercaseHeadlines: z.boolean().default(false),
-      /** A thin bar along the top of the safe area showing how far through the video we are. */
-      progress: z.boolean().default(false),
-      /** Where a headline sits in the scene's space. */
-      anchor: z.enum(["center", "top", "bottom"]).default("center"),
-    })
-    .default({
-      background: "glow",
-      grain: 0,
-      card: "surface",
-      emphasis: "color",
-      uppercaseHeadlines: false,
-      progress: false,
-      anchor: "center",
-    }),
-});
-export type DesignTokens = z.infer<typeof DesignTokens>;
+export { DesignTokens } from "./look-pack";
 
 /** One word as spoken, with when it starts and ends in the finished audio. */
 export const SpokenWord = z.object({
@@ -132,6 +44,7 @@ export type VoicedLine = z.infer<typeof VoicedLine>;
 
 /** The narration for a whole script: one audio file and the timing of every line in it. */
 export const VoiceTrack = z.object({
+  timing: z.enum(["model", "aligned", "estimated"]).default("model").optional(),
   provider: z.string(),
   voiceId: z.string(),
   audioKey: z.string(),
@@ -197,6 +110,8 @@ export const TARGET_LUFS = -14;
 
 /** A scene with its place on the timeline, worked out from the voice track. */
 export const TimedScene = z.object({
+  actions: z.array(TimedAction).default([]).optional(),
+  seed: z.int().nonnegative().default(0).optional(),
   id: z.string(),
   component: ComponentId,
   props: z.record(z.string(), z.unknown()),
@@ -213,6 +128,11 @@ export type TimedScene = z.infer<typeof TimedScene>;
  * lets it render scene by scene and resume after a crash.
  */
 export const RenderInput = z.object({
+  chapterId: z
+    .string()
+    .regex(/^C\d+$/)
+    .optional(),
+  texture: Texture.optional(),
   aspect: AspectRatio,
   fps: z.number().positive(),
   durationMs: z.number().positive(),
@@ -225,6 +145,29 @@ export const RenderInput = z.object({
 });
 export type RenderInput = z.infer<typeof RenderInput>;
 
+function anchorStarts(line: VoicedLine, word: string): number[] {
+  if (!line.captions.length)
+    return line.words
+      .filter((token) => anchorMatches(token.text, word))
+      .map((token) => token.startMs);
+
+  // Captions preserve the script spelling but can group several spoken words, such as ₹12 crore.
+  return line.captions.flatMap((caption) => {
+    const display = caption.text.split(/\s+/);
+    return display.flatMap((token, index) => {
+      if (!anchorMatches(token, word)) return [];
+      if (index === 0) return [caption.startMs];
+      const spoken = line.words.find(
+        (entry) =>
+          entry.startMs >= caption.startMs &&
+          entry.endMs <= caption.endMs &&
+          anchorMatches(entry.text, word),
+      );
+      return spoken ? [spoken.startMs] : [];
+    });
+  });
+}
+
 /**
  * Places each scene on the timeline. A scene starts when its first line
  * starts and runs until the next scene starts, so the picture never goes
@@ -232,10 +175,10 @@ export type RenderInput = z.infer<typeof RenderInput>;
  * to the end of the audio.
  */
 export function timeScenes(plan: ScenePlan, voice: VoiceTrack): TimedScene[] {
-  const lineStart = new Map(voice.lines.map((line) => [line.lineId, line.startMs]));
+  const lines = new Map(voice.lines.map((l) => [l.lineId, l]));
   const starts = plan.scenes.map((scene, index) => {
     const first = scene.lineIds[0]!;
-    const start = lineStart.get(first);
+    const start = lines.get(first)?.startMs;
     if (start === undefined) {
       throw new Error(
         `scene ${scene.id} speaks line ${first}, which the voice track does not have`,
@@ -251,6 +194,23 @@ export function timeScenes(plan: ScenePlan, voice: VoiceTrack): TimedScene[] {
     }
     return {
       id: scene.id,
+      seed:
+        scene.seed ?? [...scene.id].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0, 0),
+      actions: (scene.anchors ?? [])
+        .map((anchor) => {
+          const line = lines.get(anchor.lineId);
+          if (!line || !scene.lineIds.includes(anchor.lineId))
+            throw new Error(scene.id + " does not speak " + anchor.lineId);
+          const atMs = anchorStarts(line, anchor.word)[anchor.occurrence - 1];
+          if (atMs === undefined)
+            throw new Error(
+              anchor.lineId + " does not say " + anchor.word + " occurrence " + anchor.occurrence,
+            );
+          if (atMs < startMs || atMs >= endMs)
+            throw new Error(`${scene.id} anchor ${anchor.word} falls outside the scene`);
+          return { action: anchor.action, atMs: atMs - startMs };
+        })
+        .sort((a, b) => a.atMs - b.atMs),
       component: scene.component,
       props: scene.props,
       transition: scene.transition,

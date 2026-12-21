@@ -21,6 +21,14 @@ export function fill(length: number, script: Script, offset = 0): string {
 export function longestProps(script: Script): { [K in ComponentId]: ComponentProps[K] } {
   const t = (n: number, offset = 0) => fill(n, script, offset);
   const props: { [K in ComponentId]: ComponentProps[K] } = {
+    chapter_title: {
+      number: 10,
+      title: t(48),
+      years: { from: 1703, to: 1854 },
+      ruler: { from: 1600, to: 2024 },
+    },
+    name_card: { name: t(48), role: t(64), dates: t(24) },
+    typewriter_page: { text: t(140), msPerKey: 35 },
     headline_card: {
       kicker: t(24),
       headline: t(70, 1),

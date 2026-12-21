@@ -1,3 +1,4 @@
+import { TextureLayer } from "../looks/texture";
 import { Fragment } from "react";
 import { AbsoluteFill, Freeze, useCurrentFrame } from "remotion";
 import { TransitionSeries } from "@remotion/transitions";
@@ -84,10 +85,15 @@ function ProgressBar({ input }: { input: RenderInput }) {
 export function VideoComposition(input: RenderInput) {
   const frame = useCurrentFrame();
   const { width, height } = sizeOf(input);
+  const scene =
+    input.texture && input.scenes.findLast((s) => sceneFrames(s, input.fps).from <= frame);
   return (
     <AbsoluteFill>
       <Background tokens={input.tokens} width={width} height={height} frame={frame} />
       <Scenes input={input} />
+      {input.texture && (
+        <TextureLayer texture={input.texture} frame={frame} seed={scene ? scene.seed : undefined} />
+      )}
       {input.tokens.look.progress && <ProgressBar input={input} />}
       <CaptionLayer input={input} ms={(frame / input.fps) * 1000} />
     </AbsoluteFill>
@@ -115,6 +121,7 @@ export function StillComposition({ input, sceneId, frame }: StillProps) {
       <Freeze frame={at}>
         <SceneView input={input} scene={scene} />
       </Freeze>
+      {input.texture && <TextureLayer texture={input.texture} frame={absolute} seed={scene.seed} />}
       {input.tokens.look.progress && (
         <Freeze frame={absolute}>
           <ProgressBar input={input} />

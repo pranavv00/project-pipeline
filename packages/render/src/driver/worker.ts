@@ -86,7 +86,11 @@ async function run(job: Job) {
     });
   } else {
     // https://www.remotion.dev/docs/renderer/render-still
-    const inputProps = stillProps(input, scene.id, Math.floor(durationInFrames * 0.65));
+    const inputProps = stillProps(
+      input,
+      scene.id,
+      job.frame ?? Math.floor(durationInFrames * 0.65),
+    );
     const composition = await selectComposition({
       ...common,
       id: COMPOSITION_IDS.still,

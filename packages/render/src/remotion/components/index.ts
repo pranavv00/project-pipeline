@@ -1,3 +1,6 @@
+import { chapterTitle } from "./chapter-title";
+import { nameCard } from "./name-card";
+import { typewriterPage } from "./typewriter-page";
 import type { Registry } from "../component-types";
 import { barChart } from "./bar-chart";
 import { bulletList } from "./bullet-list";
@@ -21,6 +24,9 @@ import { workedMath } from "./worked-math";
 
 /** One entry per ComponentId. A missing or extra key is a type error. */
 export const COMPONENTS: Registry = {
+  chapter_title: chapterTitle,
+  name_card: nameCard,
+  typewriter_page: typewriterPage,
   headline_card: headlineCard,
   kinetic_captions: kineticCaptions,
   lower_third: lowerThird,

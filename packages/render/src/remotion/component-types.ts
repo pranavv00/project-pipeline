@@ -1,10 +1,19 @@
 import type { FC } from "react";
-import type { ComponentId, ComponentProps, DesignTokens, Language, VoicedLine } from "@studio/core";
+import type {
+  TimedAction,
+  ComponentId,
+  ComponentProps,
+  DesignTokens,
+  Language,
+  VoicedLine,
+} from "@studio/core";
 import type { Stage } from "../layout/safe-area";
 import type { PlacedText } from "../layout/text";
 
 /** What a component may know: its props, the brand, the frame size and the scene's length. */
 export interface SceneContext {
+  seed?: number;
+  actions?: TimedAction[];
   tokens: DesignTokens;
   stage: Stage;
   fps: number;

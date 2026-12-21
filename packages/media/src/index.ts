@@ -7,3 +7,4 @@ export * from "./footage";
 export * from "./transcribe";
 export * from "./reel-qa";
 export * from "./sfx";
+export * from "./sfx/film";

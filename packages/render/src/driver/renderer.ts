@@ -3,7 +3,7 @@ import type { RenderInput } from "@studio/core";
 
 export type Job =
   | { kind: "bundle"; directory: string }
-  | { kind: "video" | "still"; input: RenderInput; index: number; output: string }
+  | { kind: "video" | "still"; input: RenderInput; index: number; output: string; frame?: number }
   | { kind: "close" };
 export interface Renderer {
   run(job: Job): Promise<void>;
