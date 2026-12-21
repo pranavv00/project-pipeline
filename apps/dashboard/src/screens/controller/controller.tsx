@@ -1,29 +1,31 @@
 import "./controller.css";
-import Link from "next/link";
-import { readChannels, readShell, readSignals } from "@studio/db";
-import { brands as readBrands } from "../../reads";
+import { readChannels, readSignals } from "@studio/db";
+import { brands as readBrands, paused as readPaused } from "../../reads";
 import { runtime } from "../../runtime";
-import { BrandTabs } from "../../ui/brand-tabs";
 import { age } from "../../ui/format";
-import { PageHeader, Section, Status } from "../../ui/parts";
-import { Snapshot, UpdatedAgo } from "../../ui/shell-client";
+import { platformName } from "../../ui/icons";
+import { Section, Status } from "../../ui/parts";
+import { ScreenHeader } from "../../ui/screen-header";
+import { Snapshot } from "../../ui/shell-client";
 import { freshnessTone } from "../../ui/tone";
-import { AutonomyTable, Channels, connection, type Group } from "../channels/channels";
+import { BrandControls, BrokenChannels, connection, type Group } from "../channels/channels";
 
 type Query = Record<string, string | undefined>;
 
 /**
- * Controller: is publishing healthy, and how much runs without you. Decisions live on Today, so
- * this screen only counts them and links there.
+ * Controller: is publishing healthy, and how much runs without you. A channel that stopped comes
+ * first with the way to fix it; then one row per brand holds its next posts and its approval
+ * policy. Decisions live on Today.
  */
 export async function ControllerScreen({ query }: { query: Query }) {
   const rt = await runtime();
   const { db, mode } = rt;
+  const dry = mode === "dry_run";
   const now = rt.clock.now();
-  const all = await readBrands();
+  const [all, paused] = await Promise.all([readBrands(), readPaused()]);
   const selected = all.find((b) => b.slug === query.brand);
   const brands = selected ? [selected] : all;
-  const [groups, signals, shell] = await Promise.all([
+  const [groups, signals] = await Promise.all([
     Promise.all(
       brands.map(async (brand): Promise<Group> => ({
         brand,
@@ -31,66 +33,63 @@ export async function ControllerScreen({ query }: { query: Query }) {
       })),
     ),
     readSignals(db, mode),
-    readShell(db, mode),
   ]);
-  const channels = groups.flatMap((g) => g.channels);
-  const healthy = channels.filter((c) => connection(c, mode === "dry_run").tone === "done").length;
+  const broken = groups.flatMap((g) =>
+    g.channels.filter((c) => connection(c, dry).broken).map((c) => g.brand.name + c.platform),
+  );
   const beat = signals.heartbeat ? +now - +signals.heartbeat : null;
-  const beatTone = freshnessTone(beat, 30 * 60_000);
-  const alerts = signals.alerts.filter((a) => !selected || a.name === selected.name);
+  const stopped = freshnessTone(beat, 30 * 60_000) === "danger";
+  // A broken channel raises its own alert; it already leads the screen, so it is not said twice.
+  const alerts = signals.alerts.filter(
+    (a) => (!selected || a.name === selected.name) && !broken.includes(a.name + (a.platform ?? "")),
+  );
 
   return (
     <div className="screen controller">
       <Snapshot at={now.toISOString()} />
-      <PageHeader
-        title="Controller"
-        summary={
-          <>
-            <b>
-              <span className="figure">{healthy}</span> of{" "}
-              <span className="figure">{channels.length}</span>
-            </b>{" "}
-            channels healthy.{" "}
-            {shell.waiting > 0 ? (
-              <Link className="link" href="/today">
-                <span className="figure">{shell.waiting}</span>{" "}
-                {shell.waiting === 1 ? "thing waits" : "things wait"} for you on Today
-              </Link>
-            ) : (
-              "Nothing waits for you."
-            )}
-          </>
+      <ScreenHeader
+        name="Controller"
+        path="/controller"
+        brands={all}
+        selected={selected?.slug}
+        title={
+          broken.length ? (
+            <>
+              <span className="hot">{broken.length}</span>{" "}
+              {broken.length === 1 ? "channel needs you" : "channels need you"}
+            </>
+          ) : paused ? (
+            "Publishing is paused"
+          ) : stopped ? (
+            "The publisher has stopped"
+          ) : beat === null ? (
+            "The publisher has not started"
+          ) : (
+            "Publishing is running"
+          )
         }
-        meta={<UpdatedAgo />}
-      />
-      <BrandTabs path="/controller" brands={all} selected={selected?.slug} />
-      <ul className="signals" role="list" aria-label="Publishing signals">
-        <li>
-          <Status tone={beatTone}>
-            {signals.heartbeat
-              ? "The publisher last checked for posts " + age(signals.heartbeat, now)
-              : "The publisher has not started in this mode."}
-          </Status>
-          {beatTone !== "done" && beatTone !== "neutral" && (
-            <small>
-              It checks every few minutes while the worker runs. Booked posts wait until it does.
-            </small>
-          )}
-        </li>
-        {alerts.map((a) => (
-          <li key={a.id}>
-            <Status tone="attention">
-              {a.name}
-              {a.platform && " · " + a.platform}: {a.message}
-            </Status>
-          </li>
-        ))}
-      </ul>
-      <Section title={<h2>Channels</h2>}>
-        <Channels groups={groups} now={now} mode={mode} />
-      </Section>
-      <Section title={<h2>Autonomy</h2>}>
-        <AutonomyTable brands={brands} />
+      >
+        {signals.heartbeat
+          ? "The publisher last looked for posts to send " + age(signals.heartbeat, now) + "."
+          : "Booked posts wait until the worker starts."}
+        {stopped && " It normally looks every few minutes. Booked posts wait until it is back."}
+      </ScreenHeader>
+      <BrokenChannels groups={groups} dry={dry} />
+      {alerts.length > 0 && (
+        <ul className="alerts" role="list" aria-label="Alerts">
+          {alerts.map((a) => (
+            <li key={a.id}>
+              <Status tone="attention">
+                {[a.name, a.platform && platformName(a.platform)].filter(Boolean).join(", ")}
+                {a.name || a.platform ? ": " : ""}
+                {a.message}
+              </Status>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Section title="How much runs without you">
+        <BrandControls groups={groups} now={now} dry={dry} />
       </Section>
     </div>
   );

@@ -2,10 +2,10 @@ import { readChannels } from "@studio/db";
 import { brands as readBrands } from "../../reads";
 import { oauthMessage } from "../../oauth";
 import { runtime } from "../../runtime";
-import { BrandTabs } from "../../ui/brand-tabs";
-import { Banner, PageHeader } from "../../ui/parts";
-import { Snapshot, UpdatedAgo } from "../../ui/shell-client";
-import { Channels, GoingLive, connection, type Group } from "../channels/channels";
+import { Banner, Section } from "../../ui/parts";
+import { ScreenHeader } from "../../ui/screen-header";
+import { Snapshot } from "../../ui/shell-client";
+import { Allowance, BrandAccounts, GoingLive, connection, type Group } from "../channels/channels";
 
 type Query = Record<string, string | undefined>;
 
@@ -32,29 +32,26 @@ export async function AccountsScreen({ query }: { query: Query }) {
   return (
     <div className="screen accounts">
       <Snapshot at={now.toISOString()} />
-      <PageHeader
-        title="Accounts"
-        summary={
-          <>
-            <b>
-              <span className="figure">{connected}</span> of{" "}
-              <span className="figure">{channels.length}</span>
-            </b>{" "}
-            channels connected.{" "}
-            {dry
-              ? "In dry run every account is simulated: nothing uploads and no real sign-in is kept."
-              : "Connect a channel through the platform’s own sign-in page."}
-          </>
-        }
-        meta={<UpdatedAgo />}
-      />
       {message && (
-        <Banner tone={query.result === "connected" ? "done" : "attention"}>
-          <span role="status">{message}</span>
-        </Banner>
+        <Banner tone={query.result === "connected" ? "done" : "attention"}>{message}</Banner>
       )}
-      <BrandTabs path="/accounts" brands={all} selected={selected?.slug} />
-      <Channels groups={groups} now={now} mode={mode} accounts />
+      <ScreenHeader
+        name="Accounts"
+        path="/accounts"
+        brands={all}
+        selected={selected?.slug}
+        title={`${connected} of ${channels.length} channels connected`}
+      >
+        {dry
+          ? "This is a dry run: every account is simulated and nothing uploads."
+          : "Connecting opens the platform’s own sign-in page."}
+      </ScreenHeader>
+      <BrandAccounts groups={groups} now={now} mode={mode} />
+      {channels.some((c) => c.account) && (
+        <Section title="Platform limits, last 24 hours">
+          <Allowance groups={groups} />
+        </Section>
+      )}
       {dry && <GoingLive />}
     </div>
   );
