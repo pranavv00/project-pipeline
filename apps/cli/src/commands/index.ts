@@ -22,6 +22,7 @@ import { researchCommand } from "./research";
 import { runDayCommand } from "./run-day";
 import { reviewCommand, reviewDemoCommand } from "./review";
 import { simulateCommand } from "./simulate";
+import { sfxSheetCommand } from "./sfx-sheet";
 
 /** Every command, in the order help lists them. Add a command with one import and one entry. */
 export const COMMANDS: readonly Command[] = [
@@ -46,6 +47,7 @@ export const COMMANDS: readonly Command[] = [
   autonomyCommand,
   brandCommand,
   simulateCommand,
+  sfxSheetCommand,
   demoWorldCommand,
   reportCommand,
   resultsCommand,
