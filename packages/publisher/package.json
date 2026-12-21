@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./policy": "./src/policy.ts",
+    "./simulation": "./src/simulation.ts",
     ".": "./src/index.ts"
   },
   "scripts": {

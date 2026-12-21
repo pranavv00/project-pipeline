@@ -503,6 +503,9 @@ importers:
       '@studio/db':
         specifier: workspace:*
         version: link:../db
+      '@studio/publisher':
+        specifier: workspace:*
+        version: link:../publisher
       '@studio/storage':
         specifier: workspace:*
         version: link:../storage

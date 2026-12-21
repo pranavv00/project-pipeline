@@ -1,6 +1,27 @@
 import type { AccountId, ArtifactId, Platform, PublishMode, VideoId } from "@studio/core";
 import type { Db, Queryable } from "./client";
 
+export type PublicationHold =
+  | "auth"
+  | "quota"
+  | "unknown"
+  | "refused"
+  | "processing"
+  | "paused"
+  | "preflight"
+  | "review"
+  | "stale"
+  | "account"
+  | "brand"
+  | "state"
+  | "unexplained"
+  | "unconfirmed"
+  | "lookup_failed"
+  | "absent"
+  | "unpublished";
+
+export type SlotKind = "legacy" | "slot" | "priority" | "displaced" | "operator" | "quota";
+
 export interface Publication {
   id: string;
   video_id: VideoId;
@@ -10,6 +31,7 @@ export interface Publication {
   idempotency_key: string;
   slot_at: Date;
   weekday: number;
+  slot_kind: SlotKind;
   slot_reason: string;
   style_version: string;
   package_id: ArtifactId;
@@ -31,7 +53,7 @@ export interface Publication {
     | "held"
     | "cancelled"
     | "failed";
-  status_reason: string | null;
+  status_reason: PublicationHold | null;
   attempts: number;
   platform_post_id: string | null;
   published_at: Date | null;

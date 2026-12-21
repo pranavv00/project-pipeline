@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes, createHash, randomUUID }
 import { DAY, HOUR, type AccountId, type Platform } from "@studio/core";
 import { getAccount, recordSpend, type Account } from "@studio/db";
 import { z } from "zod";
+import { validVaultKey } from "./settings";
 import { budget, costs } from "./budget";
 import { Fault, type Context } from "./contracts";
 import { request, read, remoteId, type Http } from "./http";
@@ -74,18 +75,22 @@ export function consent(
 }
 
 function key(value?: string) {
-  const bytes = Buffer.from(value ?? "", "base64");
-  if (bytes.length !== 32 || bytes.toString("base64") !== value)
-    throw new Error("VAULT_KEY must be 32 bytes encoded as base64");
-  return bytes;
+  if (!validVaultKey(value)) throw new Error("VAULT_KEY must be 32 bytes encoded as base64");
+  return Buffer.from(value, "base64");
 }
 function keyId(bytes: Buffer) {
   return createHash("sha256").update(bytes).digest("hex").slice(0, 24);
 }
 
 /** Construct the private credential boundary. Only authenticated requests leave this closure. */
-export function vault(c: Context, http: Http, clients: Clients, previous: string[] = []) {
-  const active = key(process.env.VAULT_KEY);
+export function vault(
+  c: Context,
+  http: Http,
+  clients: Clients,
+  previous: string[] = [],
+  activeKey?: string,
+) {
+  const active = key(activeKey);
   const keys = new Map([active, ...previous.map(key)].map((k) => [keyId(k), k]));
   function seal(id: string, secrets: Secrets) {
     const iv = randomBytes(12);
@@ -350,6 +355,77 @@ export function vault(c: Context, http: Http, clients: Clients, previous: string
   return {
     connect,
     authorized,
+    graphReader: (id: AccountId) => async (path: string, params: Record<string, string>) => {
+      const account = await getAccount(c.db, id);
+      if (
+        account.platform !== "instagram" ||
+        account.mode !== "live" ||
+        account.status !== "active"
+      )
+        throw new Error("HTTP 401");
+      const grant = await open(account).then(
+        (secrets) => secrets.discovery,
+        () => {
+          throw new Error("HTTP 401");
+        },
+      );
+      if (!grant || !account.token_obtained_at || !account.token_expires_at || !account.external_id)
+        throw new Error("HTTP 401");
+      const { node, access } = grant;
+      if (
+        !/^\d+$/.test(node) ||
+        (path &&
+          path !== node &&
+          path !== node + "/media" &&
+          path !== "ig_hashtag_search" &&
+          !/^\d+\/(top_media|recent_media)$/.test(path))
+      )
+        throw new Error("Invalid discovery edge");
+      try {
+        const response = await http(
+          fb + (path || node) + "?" + new URLSearchParams(params).toString(),
+          {
+            headers: { Authorization: "Bearer " + access },
+            method: "GET",
+            redirect: "error",
+            signal: AbortSignal.timeout(10000),
+          },
+        );
+        const payload: unknown = await response.json().catch(() => ({}));
+        // Quota accounting needs the numeric error code, never the provider's message.
+        const error = z.object({ error: z.object({ code: z.number() }) }).safeParse(payload);
+        // Graph embeds access tokens in paging URLs. The scout needs only their presence.
+        const body = JSON.stringify(
+          response.ok ? payload : (error.data ?? {}),
+          (key, value: unknown) => {
+            if (key === "next" || key === "previous") return value ? "available" : undefined;
+            if (key === "access_token") return undefined;
+            return value;
+          },
+        );
+        const headers: Record<string, string> = {};
+        for (const name of [
+          "retry-after",
+          "x-rate-limit-reset",
+          "x-ratelimit-reset",
+          "x-rate-limit-remaining",
+          "x-ratelimit-remaining",
+          "x-app-limit-24hour-remaining",
+          "x-user-limit-24hour-remaining",
+          "x-app-limit-24hour-reset",
+          "x-user-limit-24hour-reset",
+          "x-app-usage",
+          "x-business-use-case-usage",
+        ]) {
+          const value = response.headers.get(name);
+          if (value) headers[name] = value;
+        }
+        if (body.includes(access) || JSON.stringify(headers).includes(access)) throw new Error();
+        return { status: response.status, body, headers };
+      } catch {
+        throw new Error("Graph unavailable");
+      }
+    },
     rotate: async (id: AccountId) => {
       const a = await getAccount(c.db, id);
       await rewrap(a, await open(a));

@@ -17,7 +17,7 @@ import {
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { arrival, fixture } from "../../publisher/src/simulation";
+import { arrival, fixture } from "@studio/publisher/simulation";
 import { createRuntime, runPublishing, type Runtime } from "../src/index";
 import { dispatchPublishing } from "../src/temporal/publishing-dispatch";
 
@@ -106,7 +106,7 @@ it("does not loop on a quota-moved upload across repeated ticks before the new s
   fake.youtube.script.push("quota");
   await runPublishing(rt, id, wake);
   const yt = (await listPublications(db, id)).find((p) => p.platform === "youtube")!;
-  expect(yt.slot_reason).toBe("quota or rate limit");
+  expect(yt.slot_kind).toBe("quota");
   expect(fake.youtube.calls.filter((c) => c === "send").length).toBe(1);
   for (let i = 0; i < 10; i++) {
     clock.set(new Date(+clock.now() + 30 * MINUTE));
@@ -196,6 +196,26 @@ it("rejects attaching another brand's media_digest to a publication at the datab
     ),
   ).rejects.toThrow(/brand|owner|media/i);
   await rt.publisher.schedule(id);
-  await expect(db.query("UPDATE publications SET media_digest='digest-of-other' WHERE video_id=$1", [id]))
-    .rejects.toThrow(/media owner/);
+  await expect(
+    db.query("UPDATE publications SET media_digest='digest-of-other' WHERE video_id=$1", [id]),
+  ).rejects.toThrow(/media owner/);
+});
+
+it("leaves a reconnected destination held when the worker project changes", async () => {
+  rt.publisher.fake!.youtube.script.push("auth");
+  await runPublishing(rt, id, wake);
+  const [youtube] = await listPublications(db, id);
+  await db.query("UPDATE accounts SET status='active' WHERE id=$1", [youtube!.account_id]);
+  const other = await createRuntime({ GOOGLE_PROJECT_ID: "other" }, { db, clock, store: rt.store });
+  const client = {
+    workflow: {
+      start: () => {
+        throw new Error("wrong project dispatched");
+      },
+    },
+  } as unknown as Client;
+  await dispatchPublishing(client, other);
+  await runPublishing(other, id, wake);
+  expect((await listPublications(db, id))[0]?.status_reason).toBe("auth");
+  expect(other.publisher.fake!.youtube.calls).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { CONFIRM_AFTER, GATE, IG_GATE, STALE_CLAIM, resumable, wakeup } from "./policy";
 import { scopes } from "./vault";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ import {
   recordSpend,
   type Db,
   type Publication,
+  type PublicationHold,
   type Account,
 } from "@studio/db";
 import { preflight } from "@studio/media";
@@ -63,7 +65,7 @@ async function settle(tx: Db, id: VideoId, at: Date) {
   }
 }
 
-async function alert(tx: Db, p: Publication, reason: string, at: Date, detail?: string) {
+async function alert(tx: Db, p: Publication, reason: PublicationHold, at: Date, detail?: string) {
   await raiseAlert(tx, {
     level: "warning",
     kind: "publication_" + reason,
@@ -76,7 +78,7 @@ async function alert(tx: Db, p: Publication, reason: string, at: Date, detail?: 
   });
 }
 
-async function hold(c: Context, p: Publication, reason: string, detail?: string) {
+async function hold(c: Context, p: Publication, reason: PublicationHold, detail?: string) {
   const at = c.clock.now();
   return queueTransaction(c.db, async (tx) => {
     const result = await tx.query(
@@ -156,7 +158,7 @@ async function receipt(c: Context, p: Publication, a: Account, id: string) {
       `UPDATE publications
        SET status = 'published', lookup_required=false, platform_post_id = $2, updated_at = $3, check_at = $4, status_reason = NULL
        WHERE id = $1 AND attempts = $5 AND status IN ('publishing', 'held')`,
-      [p.id, id, now, new Date(Math.max(+now, +p.slot_at) + 15 * MINUTE), p.attempts],
+      [p.id, id, now, new Date(Math.max(+now, +p.slot_at) + CONFIRM_AFTER), p.attempts],
     );
   });
 }
@@ -422,7 +424,7 @@ export async function publish(c: Context, adapters: Adapters, key: string, tick 
     tick &&
     row.status === "publishing" &&
     row.preparing &&
-    +now - +row.updated_at >= 30 * MINUTE
+    +now - +row.updated_at >= STALE_CLAIM
   ) {
     const reset = await c.db.query(
       `UPDATE publications SET status='scheduled',preparing=false
@@ -436,12 +438,18 @@ export async function publish(c: Context, adapters: Adapters, key: string, tick 
     await verify(c, adapters, row, a);
     return "checked";
   }
+  const resume =
+    row.status === "held" &&
+    resumable(row, a, {
+      mode: c.mode,
+      project: c.project,
+      paused: await publishingPaused(c.db),
+      now: +now,
+    });
+  const lookup = wakeup(row.status_reason) === "lookup";
   if (
     tick &&
-    ((row.status === "publishing" && +now - +row.updated_at >= 30 * MINUTE) ||
-      (row.status === "held" &&
-        row.status_reason === "unknown" &&
-        +now - +row.updated_at >= 15 * MINUTE))
+    ((row.status === "publishing" && +now - +row.updated_at >= STALE_CLAIM) || (resume && lookup))
   ) {
     if (row.status === "held") {
       const claim = await c.db.query(
@@ -454,13 +462,8 @@ export async function publish(c: Context, adapters: Adapters, key: string, tick 
     return reconcile(c, adapters, row, a);
   }
   if (
-    row.status === "held" &&
-    !row.platform_post_id &&
-    (row.status_reason === "paused" ||
-      (["auth", "account"].includes(row.status_reason ?? "") &&
-        a.status === "active" &&
-        row.project === c.project)) &&
-    !(await publishingPaused(c.db)) &&
+    resume &&
+    !lookup &&
     ["scheduled", "published", "measured"].includes(
       (await getVideo(c.db, row.video_id))?.state ?? "",
     )
@@ -475,11 +478,11 @@ export async function publish(c: Context, adapters: Adapters, key: string, tick 
   }
   if (
     row.status !== "scheduled" ||
-    +row.slot_at - +now > 30 * MINUTE ||
+    +row.slot_at - +now > GATE ||
     (row.check_at && row.check_at > now)
   )
     return "refused";
-  if (row.platform === "instagram" && +row.slot_at - +now > 5 * MINUTE) {
+  if (row.platform === "instagram" && +row.slot_at - +now > IG_GATE) {
     try {
       await gate(c, row);
     } catch (e) {

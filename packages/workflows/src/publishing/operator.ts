@@ -1,3 +1,5 @@
+import { publishingProject } from "@studio/publisher";
+import { resumable } from "@studio/publisher/policy";
 import {
   releaseTargets,
   type Platform,
@@ -110,7 +112,8 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
     // Rework may free unsent reservations. Never recycle an ambiguous or accepted key.
     await tx.query(
       `UPDATE publications SET status=$2, status_reason=NULL,container_id=NULL,check_at=NULL,updated_at=$3
-      WHERE video_id=$1 AND status='held' AND platform_post_id IS NULL AND status_reason NOT IN ('unknown','lookup_failed')`,
+      WHERE video_id=$1 AND status='held' AND platform_post_id IS NULL
+        AND status_reason NOT IN ('unknown','lookup_failed','unexplained')`,
       [id, to === "scheduled" ? "scheduled" : "cancelled", at],
     );
     return applyVideoEvent(tx, id, { type: "human_released", to }, options);
@@ -118,34 +121,27 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
 }
 
 /** Use the same eligibility check in the inbox and inside the release transaction. */
-export async function canReleasePublication(db: Queryable, p: Publication, mode: PublishMode) {
+export async function canReleasePublication(
+  db: Queryable,
+  p: Publication,
+  mode: PublishMode,
+  project = publishingProject(),
+) {
+  if (p.status !== "held") return false;
+  const account = await getAccount(db, p.account_id);
   if (
-    p.mode !== mode ||
-    p.status !== "held" ||
-    ![
-      "account",
-      "auth",
-      "preflight",
-      "brand",
-      "processing",
-      "unconfirmed",
-      "quota",
-      "refused",
-      "absent",
-      "lookup_failed",
-      "unpublished",
-    ].includes(p.status_reason ?? "") ||
-    Boolean(p.platform_post_id) !== (p.status_reason === "unconfirmed")
+    !resumable(p, account, {
+      mode,
+      project,
+      paused: await publishingPaused(db),
+      operator: true,
+    })
   )
     return false;
   const video = await getVideo(db, p.video_id);
-  const account = await getAccount(db, p.account_id);
   return (
     !!video &&
     ["scheduled", "published", "measured"].includes(video.state) &&
-    account.status === "active" &&
-    account.mode === mode &&
-    !(await publishingPaused(db)) &&
     (await hasReviewOfCurrentPackage(db, video.id, { passing: true }))
   );
 }
@@ -157,10 +153,11 @@ export function releasePublication(
   platform: Platform,
   mode: PublishMode,
   at: Date,
+  project = publishingProject(),
 ) {
   return queueTransaction(db, async (tx) => {
     const p = await publication(tx, id + ":" + platform);
-    if (!p || !(await canReleasePublication(tx, p, mode)))
+    if (!p || !(await canReleasePublication(tx, p, mode, project)))
       throw new Error(
         "Publication is not eligible for release. Check the account, switch and current review.",
       );

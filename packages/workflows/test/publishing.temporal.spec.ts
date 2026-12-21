@@ -8,7 +8,7 @@ import { DiskStore } from "@studio/storage";
 import { ManualClock } from "@studio/core";
 import { createTestDb } from "@studio/db/testing";
 import { setPublishingPaused, getAccount } from "@studio/db";
-import { arrival, fixture } from "../../publisher/src/simulation";
+import { arrival, fixture } from "@studio/publisher/simulation";
 import {
   createRuntime,
   createStudioWorker,

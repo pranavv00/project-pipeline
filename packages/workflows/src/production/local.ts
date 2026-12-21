@@ -128,16 +128,10 @@ export async function runProduction(rt: Runtime, options: LocalOptions): Promise
           { actor: "operator", at },
         );
         const videoId = opened.videoId;
-        const topicKey = topic
-          .toLowerCase()
-          .normalize("NFKC")
-          .replace(/[^\p{L}\p{N}]+/gu, "-")
-          .replace(/^-+|-+$/g, "")
-          .slice(0, 80);
         const lock = await tryLockTopic(db, {
           brandId: brand.id,
           videoId,
-          topicKey,
+          topic,
           embedding,
           now: at,
           expiresAt: new Date(at.getTime() + DAY),

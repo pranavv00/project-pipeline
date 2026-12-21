@@ -18,6 +18,7 @@ import {
   type Db,
   type Account,
   type Publication,
+  type PublicationHold,
   type Queryable,
 } from "@studio/db";
 import type { ObjectStore } from "@studio/storage";
@@ -144,19 +145,7 @@ export interface Adapters {
   youtube: YouTube;
   instagram: Instagram;
 }
-export type Failure =
-  | "auth"
-  | "quota"
-  | "unknown"
-  | "refused"
-  | "processing"
-  | "paused"
-  | "preflight"
-  | "review"
-  | "stale"
-  | "account"
-  | "brand"
-  | "state";
+export type Failure = PublicationHold;
 export class Fault extends Error {
   constructor(
     readonly kind: Failure,

@@ -294,6 +294,16 @@ export async function nearestTopics(
   ).rows;
 }
 
+/** Normalize the exact-match part of a cross-brand topic reservation. */
+export function topicLockKey(topic: string): string {
+  return topic
+    .toLowerCase()
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
 export const REPEAT_DISTANCE = 0.2;
 export type TopicLockResult =
   | { acquired: true }
@@ -304,13 +314,14 @@ export async function tryLockTopic(
   db: Db,
   lock: {
     brandId: BrandId;
-    topicKey: string;
+    topic: string;
     embedding: readonly number[];
     now: Date;
     expiresAt: Date;
     videoId?: VideoId;
   },
 ): Promise<TopicLockResult> {
+  const topicKey = topicLockKey(lock.topic);
   if (lock.expiresAt <= lock.now) throw new RangeError("Topic lock must expire in the future");
   return db.transaction(async (tx) => {
     // Different keys can still collide by cosine distance. Serialize the check and insert together.
@@ -326,7 +337,7 @@ export async function tryLockTopic(
        WHERE topic_key = $1 OR embedding <=> $2::vector <= $3
        ORDER BY (topic_key = $1) DESC, embedding <=> $2::vector, topic_key
        LIMIT 1`,
-      [lock.topicKey, toVector(lock.embedding), REPEAT_DISTANCE],
+      [topicKey, toVector(lock.embedding), REPEAT_DISTANCE],
     );
     const holder = rows[0];
     if (holder) {
@@ -343,7 +354,7 @@ export async function tryLockTopic(
       `INSERT INTO topic_locks (topic_key, brand_id, embedding, locked_at, expires_at, video_id)
        VALUES ($1, $2, $3::vector, $4, $5, $6)`,
       [
-        lock.topicKey,
+        topicKey,
         lock.brandId,
         toVector(lock.embedding),
         lock.now,

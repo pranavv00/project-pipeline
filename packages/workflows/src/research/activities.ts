@@ -37,6 +37,7 @@ import {
   setCandidateVerdict,
   setVideoProgress,
   tryLockTopic,
+  topicLockKey,
   updateVideoEditorial,
   type Brand,
 } from "@studio/db";
@@ -374,17 +375,19 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
         return reject(approved.topic, `We already have this topic: "${near.topic}".`);
       }
 
-      const topicKey = slugOf(approved.topic);
       const lock = await tryLockTopic(db, {
         brandId,
-        topicKey,
+        topic: approved.topic,
         embedding,
         now: at,
         expiresAt: new Date(at.getTime() + approved.freshnessHours * HOUR),
         videoId,
       });
       // A retry of this activity finds its own lock; that is not a refusal.
-      const ours = !lock.acquired && lock.holder.sameBrand && lock.holder.topicKey === topicKey;
+      const ours =
+        !lock.acquired &&
+        lock.holder.sameBrand &&
+        lock.holder.topicKey === topicLockKey(approved.topic);
       if (!lock.acquired && !ours) {
         return reject(
           approved.topic,
@@ -500,15 +503,6 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
 
 type Approval = Extract<EditorDecision, { verdict: "approve" }>;
 const approvedDetails = (decision: Approval): Approval => decision;
-
-function slugOf(topic: string): string {
-  return topic
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
-}
 
 /** Midnight at the start of `now`'s calendar day in the brand's timezone. */
 export function startOfDay(now: Date, brand: Pick<Brand, "profile">): Date {

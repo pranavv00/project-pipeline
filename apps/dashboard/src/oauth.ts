@@ -13,7 +13,7 @@ import {
   type PublishMode,
 } from "@studio/core";
 import { ensureAccount, getAccount, getBrand, type Db } from "@studio/db";
-import { consent, type Clients } from "@studio/publisher";
+import { consent, oauthSettings, validVaultKey, type Clients } from "@studio/publisher";
 
 export const OAUTH_TTL = 10 * MINUTE;
 export const CALLBACK_PATH = "/oauth/callback";
@@ -27,32 +27,14 @@ export interface OAuthClient {
 }
 export type Readiness = { ready: true; client: OAuthClient } | { ready: false; missing: string[] };
 
-function validVaultKey(value: string | undefined) {
-  const bytes = Buffer.from(value ?? "", "base64");
-  return bytes.length === 32 && bytes.toString("base64") === value;
-}
-
-/**
- * The OAuth client settings per platform. These are the names the publisher binding in
- * packages/workflows/src/publishing/publisher.ts and .env.example use; keep the three in step.
- */
-export const OAUTH_ENV = {
-  youtube: {
-    id: "GOOGLE_OAUTH_CLIENT_ID",
-    secret: "GOOGLE_OAUTH_CLIENT_SECRET",
-    redirect: "GOOGLE_OAUTH_REDIRECT_URI",
-  },
-  instagram: { id: "META_APP_ID", secret: "META_APP_SECRET", redirect: "META_REDIRECT_URI" },
-} as const satisfies Record<Platform, { id: string; secret: string; redirect: string }>;
+export { OAUTH_ENV } from "@studio/publisher";
 
 /** List exactly what the environment lacks before a real account can be connected. */
 export function oauthReadiness(platform: Platform, env: Env, mode: PublishMode): Readiness {
-  const names = OAUTH_ENV[platform];
-  const missing: string[] = [];
-  if (mode !== "live") missing.push("PUBLISH_MODE=live");
-  for (const name of [names.id, names.secret, names.redirect])
-    if (!env[name]?.trim()) missing.push(name);
-  const redirect = env[names.redirect]?.trim();
+  const { client, missing: absent, redirectName } = oauthSettings(platform, env);
+  const missing: string[] = mode === "live" ? [] : ["PUBLISH_MODE=live"];
+  missing.push(...absent);
+  const redirect = client.redirectUri;
   if (redirect) {
     let path = "";
     try {
@@ -60,18 +42,11 @@ export function oauthReadiness(platform: Platform, env: Env, mode: PublishMode):
     } catch {
       /* reported below */
     }
-    if (path !== CALLBACK_PATH) missing.push(names.redirect + " ending in " + CALLBACK_PATH);
+    if (path !== CALLBACK_PATH) missing.push(redirectName + " ending in " + CALLBACK_PATH);
   }
   if (!validVaultKey(env.VAULT_KEY)) missing.push("VAULT_KEY (32 random bytes, base64)");
   if (missing.length) return { ready: false, missing };
-  return {
-    ready: true,
-    client: {
-      clientId: env[names.id]!.trim(),
-      clientSecret: env[names.secret]!.trim(),
-      redirectUri: redirect!,
-    },
-  };
+  return { ready: true, client };
 }
 
 interface Grant {

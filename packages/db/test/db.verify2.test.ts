@@ -274,7 +274,7 @@ describe("Part B: candidates and topic locks", () => {
     expect(
       await tryLockTopic(db, {
         brandId: DEMO_BRAND_ID,
-        topicKey: "boundary-lock",
+        topic: "boundary-lock",
         embedding: emb,
         now,
         expiresAt: exp,
@@ -285,7 +285,7 @@ describe("Part B: candidates and topic locks", () => {
     expect(
       await tryLockTopic(db, {
         brandId: otherBrand,
-        topicKey: "boundary-lock-2",
+        topic: "boundary-lock-2",
         embedding: emb,
         now: new Date(exp.getTime() - 1),
         expiresAt: new Date(exp.getTime() + HOUR),
@@ -296,7 +296,7 @@ describe("Part B: candidates and topic locks", () => {
     await expect(
       tryLockTopic(db, {
         brandId: otherBrand,
-        topicKey: "bad-expiry",
+        topic: "bad-expiry",
         embedding: unit(6),
         now,
         expiresAt: now,
@@ -307,7 +307,7 @@ describe("Part B: candidates and topic locks", () => {
     expect(
       await tryLockTopic(db, {
         brandId: otherBrand,
-        topicKey: "boundary-lock-2",
+        topic: "boundary-lock-2",
         embedding: emb,
         now: exp,
         expiresAt: new Date(exp.getTime() + HOUR),
@@ -328,7 +328,7 @@ describe("Part B: candidates and topic locks", () => {
     expect(
       await tryLockTopic(db, {
         brandId: DEMO_BRAND_ID,
-        topicKey: "near-far-base",
+        topic: "near-far-base",
         embedding: base,
         now,
         expiresAt: exp,
@@ -337,7 +337,7 @@ describe("Part B: candidates and topic locks", () => {
     expect(
       await tryLockTopic(db, {
         brandId: otherBrand,
-        topicKey: "near-different-key",
+        topic: "near-different-key",
         embedding: near,
         now,
         expiresAt: exp,
@@ -346,7 +346,7 @@ describe("Part B: candidates and topic locks", () => {
     expect(
       await tryLockTopic(db, {
         brandId: otherBrand,
-        topicKey: "far-different-key",
+        topic: "far-different-key",
         embedding: far,
         now,
         expiresAt: exp,
@@ -359,7 +359,7 @@ describe("Part B: candidates and topic locks", () => {
     const exp = new Date(now.getTime() + HOUR);
     const res = await tryLockTopic(db, {
       brandId: DEMO_BRAND_ID,
-      topicKey: "zero-vec-lock",
+      topic: "zero-vec-lock",
       embedding: zeroVec,
       now,
       expiresAt: exp,
