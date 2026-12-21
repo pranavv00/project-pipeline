@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   AgentOutputError,
   OverBudgetError,
@@ -12,12 +13,12 @@ import {
   type ShortlistEntry,
 } from "@studio/agents";
 import {
+  EditorDecision,
   FormatBrief,
   HOUR,
   detectSensitive,
   type BrandId,
   type CandidateId,
-  type EditorDecision,
   type VideoId,
 } from "@studio/core";
 import {
@@ -32,6 +33,7 @@ import {
   listCandidates,
   listVideos,
   nearestTopics,
+  queueTransaction,
   raiseAlert,
   saveArtifact,
   setCandidateVerdict,
@@ -284,8 +286,20 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
       return { ok: true };
     },
 
-    async decideTopics({ brandId, videoIds }) {
+    async decideTopics({ brandId, day, videoIds }) {
       const brand = await brandOf(brandId);
+      // One key per slate and day, so a retry finds the ruling and another slate gets its own.
+      const slate = createHash("sha256").update(videoIds.toSorted().join()).digest("hex");
+      const idempotencyKey = `ruling:${day}:${slate}`;
+      const ruled = await db.query<{ content: unknown }>(
+        "SELECT content FROM artifacts WHERE video_id=ANY($1::uuid[]) AND idempotency_key=$2",
+        [videoIds, idempotencyKey],
+      );
+      if (videoIds.length && ruled.rows.length === videoIds.length)
+        return {
+          ok: true,
+          decisions: ruled.rows.flatMap((r) => EditorDecision.array().parse(r.content)),
+        };
       const candidates = new Map(
         (await listCandidates(db, brandId)).map((c) => [c.candidateId, c]),
       );
@@ -322,6 +336,18 @@ export function createResearchActivities(rt: Runtime): ResearchActivities {
           approvedToday: today.length,
           scope: { brandId },
           notes: await notesForRole("editor_in_chief", brand.slug),
+        });
+        await queueTransaction(db, async (tx) => {
+          for (const videoId of videoIds) {
+            const video = await getVideo(tx, videoId);
+            await saveArtifact(tx, {
+              videoId,
+              kind: "ruling",
+              content: decisions.filter((d) => d.candidateId === video?.candidateId),
+              createdBy: "editor_in_chief",
+              idempotencyKey,
+            });
+          }
         });
         return { ok: true, decisions };
       } catch (err) {

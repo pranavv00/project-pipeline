@@ -6,6 +6,8 @@ import { z } from "zod";
  */
 export const ARTIFACT_KINDS = [
   "brief",
+  // The editor-in-chief's answer on this idea, kept so a retried activity never asks twice.
+  "ruling",
   "script",
   "scene_plan",
   "voice",

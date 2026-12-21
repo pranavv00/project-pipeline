@@ -127,8 +127,8 @@ it("uses the current brand dictionary and speaks lakh and crore before synthesis
   });
 });
 
-// A retry after the editor returned but before delivery of its result spends the budget again.
-it.fails("replays the same editor activity without billing a second attempt", async () => {
+// The worker can die after the editor answers and before its result is delivered.
+it("replays the same editor activity without billing a second attempt", async () => {
   const { db } = rt;
   const acts = createResearchActivities({ ...rt, agents: createOfflineRunner({ db, clock }) });
   const input = { brandId: DEMO_BRAND_ID, day: "2026-12-21" };
@@ -136,8 +136,11 @@ it.fails("replays the same editor activity without billing a second attempt", as
   const videoIds = shortlist.map((i) => i.videoId);
   for (const videoId of videoIds) await acts.writeBrief({ ...input, videoId });
   const request = { ...input, videoIds };
-  await acts.decideTopics(request);
-  await acts.decideTopics(request);
+  const first = await acts.decideTopics(request);
+  const again = await acts.decideTopics(request);
+  if (!first.ok || !again.ok) throw new Error("The editor stopped");
+  expect(first.decisions).toHaveLength(videoIds.length);
+  expect(new Set(again.decisions)).toEqual(new Set(first.decisions));
   expect(
     (await db.query("SELECT id FROM agent_runs WHERE role='editor_in_chief' AND status='ok'")).rows,
   ).toHaveLength(1);

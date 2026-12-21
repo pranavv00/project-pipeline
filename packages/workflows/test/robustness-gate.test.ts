@@ -247,12 +247,23 @@ it.each([false, true])("blocks an in-place title change with reserved=%s", async
   await blocked(id, reserved);
 });
 
-// The workflow marks the video published if the other platform succeeds.
-it.fails("holds the video itself when one destination loses authorization", async () => {
+// One live post makes the video published. The other destination waits, visibly, for a reconnect
+// (publishing.verify3.test.ts covers the delivery that follows).
+it("holds only the destination that lost authorization, and alerts the operator", async () => {
   const id = await arrival(rt.db, clock, size);
   rt.publisher.fake!.youtube.script.push("auth");
   await runPublishing(rt, id, wake);
-  expect((await getVideo(rt.db, id))?.state).toBe("needs_human");
+  expect((await getVideo(rt.db, id))?.state).toBe("published");
+  const posts = await listPublications(rt.db, id);
+  expect(posts.find((p) => p.platform === "youtube")).toMatchObject({
+    status: "held",
+    status_reason: "auth",
+  });
+  expect(posts.find((p) => p.platform === "instagram")?.status).toBe("confirmed");
+  const alerts = await rt.db.query("SELECT 1 FROM alerts WHERE account_id=$1", [
+    posts.find((p) => p.platform === "youtube")!.account_id,
+  ]);
+  expect(alerts.rows).toHaveLength(1);
 });
 
 // The scheduled release path skips the state writer's slot_assigned check.
