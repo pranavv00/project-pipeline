@@ -1,8 +1,8 @@
 import { type Account, type Publication } from "@studio/db";
-import type { Clock, SourceItem } from "@studio/core";
+import { HOUR, type Clock, type SourceItem } from "@studio/core";
 import { Fault, type Health, type Instagram, type Job, type YouTube } from "./contracts";
 
-type Script = "timeout_made" | "timeout_absent" | "quota" | "auth" | "private";
+type Script = "timeout_late" | "timeout_made" | "timeout_absent" | "quota" | "auth" | "private";
 interface Post {
   account: string;
   key: string;
@@ -19,6 +19,12 @@ export class FakeChannel implements YouTube, Instagram {
   polls = 0;
   report: Health = { valid: true, permissions: true, ageDays: 0, remaining: 50 };
   private containers = 0;
+  private delayed: Post[] = [];
+
+  /** Make delayed platform indexing visible without another call to send. */
+  finishDelayedUploads() {
+    for (const post of this.delayed.splice(0)) this.posts.push({ ...post, at: this.clock.now() });
+  }
 
   constructor(private readonly clock: Clock) {}
 
@@ -26,9 +32,9 @@ export class FakeChannel implements YouTube, Instagram {
     this.calls.push("send");
     const result = this.script.shift();
     if (result === "auth" || result === "quota") throw new Fault(result);
-    const id = a.platform + "-" + (this.posts.length + 1);
+    const id = a.platform + "-" + (this.posts.length + this.delayed.length + 1);
     if (result !== "timeout_absent")
-      this.posts.push({
+      (result === "timeout_late" ? this.delayed : this.posts).push({
         account: a.id,
         key: p.idempotency_key,
         id,
@@ -70,8 +76,31 @@ export class FakeChannel implements YouTube, Instagram {
   health() {
     return Promise.resolve(this.report);
   }
-  stats() {
-    return Promise.resolve({ likes: 1, comments: 0 });
+  readonly changes: { id: string; kind: "title" | "cover"; value: string }[] = [];
+  readonly rates: number[] = [];
+  private counters = new Map<string, { at: number; views: number; rate: number }>();
+  async change(
+    a: Account,
+    id: string,
+    kind: "title" | "cover",
+    value: string,
+    guard: () => Promise<void>,
+  ) {
+    await guard();
+    const views = (await this.stats(a, id)).views;
+    this.changes.push({ id, kind, value });
+    this.counters.set(a.id + "/" + id, {
+      at: +this.clock.now(),
+      views,
+      rate: this.rates.shift() ?? value.length + 1,
+    });
+  }
+  stats(a: Account, id: string) {
+    const counter = this.counters.get(a.id + "/" + id);
+    const at = counter?.at ?? this.posts.find((p) => p.account === a.id && p.id === id)?.at;
+    const hours = at === undefined ? 0 : Math.max(0, (+this.clock.now() - +at) / HOUR);
+    const views = (counter?.views ?? 0) + Math.floor(hours * (counter?.rate ?? 12));
+    return Promise.resolve({ views, likes: 1, comments: 0 });
   }
   discover() {
     return Promise.resolve<SourceItem[]>([]);

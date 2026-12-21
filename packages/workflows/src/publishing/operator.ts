@@ -1,7 +1,19 @@
-import { releaseTargets, type ActiveState, type VideoId } from "@studio/core";
+import {
+  releaseTargets,
+  type Platform,
+  type HoldReason,
+  type PublishMode,
+  type ActiveState,
+  type VideoId,
+} from "@studio/core";
 import {
   applyVideoEvent,
   getLatestArtifact,
+  getVideo,
+  publication,
+  getAccount,
+  publishingPaused,
+  publishingMode,
   getVideoPosition,
   hasReviewOfCurrentPackage,
   listReviews,
@@ -9,20 +21,8 @@ import {
   saveReview,
   type Db,
   type Queryable,
+  type Publication,
 } from "@studio/db";
-import { DeliveryPackage } from "../../../publisher/src/index";
-
-async function reviewEvidence(db: Queryable, id: VideoId) {
-  const pkg = await getLatestArtifact(db, id, "package");
-  if (!pkg || !(await hasReviewOfCurrentPackage(db, id))) return false;
-  const delivery = DeliveryPackage.safeParse(pkg.content);
-  if (delivery.success) {
-    for (const ref of Object.values(delivery.data.renders)) {
-      if ((await getLatestArtifact(db, id, "render", ref.aspect))?.id !== ref.id) return false;
-    }
-  }
-  return true;
-}
 
 /** List only actions supported by the state machine and current review evidence. */
 export async function operatorActions(db: Queryable, id: VideoId) {
@@ -30,7 +30,10 @@ export async function operatorActions(db: Queryable, id: VideoId) {
   if (pos.state !== "needs_human") throw new Error("Video is not in needs_human");
   const targets = releaseTargets(pos);
   const canReview =
-    pos.reviewOnFile && pos.holdReason !== "reviewer_unavailable" && (await reviewEvidence(db, id));
+    pos.reviewOnFile &&
+    pos.holdReason !== "reviewer_unavailable" &&
+    pos.holdReason !== "reviewer_unsure" &&
+    (await hasReviewOfCurrentPackage(db, id, { passing: true }));
   const approve: ActiveState | null =
     pos.heldFrom === "candidate"
       ? "approved"
@@ -50,7 +53,10 @@ type Decision =
 export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
   return queueTransaction(db, async (tx) => {
     // saveArtifact takes the same lock. https://www.postgresql.org/docs/current/sql-select.html
-    await tx.query("SELECT id FROM videos WHERE id=$1 FOR UPDATE", [id]);
+    const { rows } = await tx.query<{ hold_reason: HoldReason | null }>(
+      "SELECT hold_reason FROM videos WHERE id=$1 FOR UPDATE",
+      [id],
+    );
     const actions = await operatorActions(tx, id);
     const options = { actor: "operator", at };
     if (decision.type === "reject") {
@@ -58,6 +64,13 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
       return applyVideoEvent(tx, id, { type: "rejected" }, { ...options, detail: decision.reason });
     }
     const to = decision.type === "approve" ? actions.approve : decision.to;
+    if (
+      rows[0]?.hold_reason === "reviewer_unsure" &&
+      (decision.type === "approve" || to === "reviewed")
+    )
+      throw new Error(
+        "Approval refused. The reviewer was unsure. Run the review again, send the video back, or reject it.",
+      );
     if (!to || !actions.targets.includes(to))
       throw new Error("Release unavailable. Check the current review and inbox targets.");
     if (to === "reviewed" && actions.approve === "reviewed") {
@@ -70,6 +83,8 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
         packageArtifactId: evidence.packageArtifactId,
         scores: evidence.scores,
         reviewer: "operator",
+        reviewerKind: "operator",
+        mode: publishingMode(),
         summary: "Operator approved review " + evidence.attempt,
         verdict: "pass",
         at,
@@ -92,5 +107,60 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
       [id, to === "scheduled" ? "scheduled" : "cancelled", at],
     );
     return applyVideoEvent(tx, id, { type: "human_released", to }, options);
+  });
+}
+
+/** Use the same eligibility check in the inbox and inside the release transaction. */
+export async function canReleasePublication(db: Queryable, p: Publication, mode: PublishMode) {
+  if (
+    p.mode !== mode ||
+    p.status !== "held" ||
+    !["account", "auth", "preflight", "brand", "processing", "unconfirmed", "quota"].includes(
+      p.status_reason ?? "",
+    ) ||
+    Boolean(p.platform_post_id) !== (p.status_reason === "unconfirmed")
+  )
+    return false;
+  const video = await getVideo(db, p.video_id);
+  const account = await getAccount(db, p.account_id);
+  return (
+    !!video &&
+    ["scheduled", "published", "measured"].includes(video.state) &&
+    account.status === "active" &&
+    account.mode === mode &&
+    !(await publishingPaused(db)) &&
+    (await hasReviewOfCurrentPackage(db, video.id, { passing: true }))
+  );
+}
+
+/** Requeue one proven unsent destination, or request a read of an accepted post. */
+export function releasePublication(
+  db: Db,
+  id: VideoId,
+  platform: Platform,
+  mode: PublishMode,
+  at: Date,
+) {
+  return queueTransaction(db, async (tx) => {
+    const p = await publication(tx, id + ":" + platform);
+    if (!p || !(await canReleasePublication(tx, p, mode)))
+      throw new Error(
+        "Publication is not eligible for release. Check the account, switch and current review.",
+      );
+    const accepted = !!p.platform_post_id;
+    const result = await tx.query(
+      `UPDATE publications SET status=$2,status_reason=NULL,
+       updated_at=$3, check_at=$4,container_id=NULL
+       WHERE id=$1 AND status='held' AND status_reason=$5 AND attempts=$6`,
+      [
+        p.id,
+        accepted ? "published" : "scheduled",
+        at,
+        accepted ? at : null,
+        p.status_reason,
+        p.attempts,
+      ],
+    );
+    if (!result.rowCount) throw new Error("Publication changed during release");
   });
 }

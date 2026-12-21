@@ -22,11 +22,11 @@ export interface Packaged extends ReviewInput {
   packageId: ArtifactId;
 }
 export type Assessment =
-  | { answer: ReviewAnswer; sensitive: boolean; reviewer: string }
+  | { answer: ReviewAnswer; sensitive: boolean; reviewer: string; packageHash?: string }
   | { hold: HoldReason; detail: string };
 
 export interface ReviewActivities {
-  buildPackage(input: ReviewInput): Promise<Packaged | ReviewResult>;
+  buildPackage(input: ReviewInput & { failure?: string }): Promise<Packaged | ReviewResult>;
   assessVideo(input: Packaged): Promise<Assessment>;
   recordAndRoute(input: Packaged, assessment: Assessment): Promise<ReviewResult>;
 }

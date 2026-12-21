@@ -104,7 +104,11 @@ describe("redact", () => {
   ];
   for (const [format, text, secret] of ALONE) {
     it(`scrubs a ${format} on its own`, () => {
-      expect(redact(text)).not.toContain(secret);
+      const lines: string[] = [];
+      createLogger((line) => lines.push(line)).info(text);
+      const { msg: message } = JSON.parse(lines[0]!) as { msg: string };
+      expect(message).toContain("[redacted]");
+      expect(message).not.toContain(secret);
     });
   }
 

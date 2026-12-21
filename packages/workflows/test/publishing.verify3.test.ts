@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import type { Client } from "@temporalio/client";
 import { HOUR, MINUTE, ManualClock, loadConfig, type VideoId } from "@studio/core";
 import {
+  DEMO_BRAND_ID,
   getAccount,
   getVideo,
   listOpenAlerts,
@@ -17,6 +18,7 @@ import {
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
+import { reviewedVideo } from "../../publisher/test/reviewed";
 import { arrival, fixture } from "../../publisher/src/simulation";
 import {
   createPublishingActivities,
@@ -24,6 +26,7 @@ import {
   decideVideo,
   operatorActions,
   publishVideo,
+  runLearning,
   runPublishing,
   withRetries,
   type Runtime,
@@ -57,11 +60,13 @@ afterAll(async () => {
 });
 
 // BUG: a per-platform hold on a video whose other platform confirmed is never retried, even after the account is reconnected.
-it.fails("delivers a one-sided auth hold once the operator reconnects the account", async () => {
+it("delivers a one-sided auth hold once the operator reconnects the account", async () => {
   const fake = rt.publisher.fake!;
   fake.youtube.script.push("auth");
   const first = await runPublishing(rt, id, wake);
   expect(first.state).toBe("published");
+  expect(first.detail).toContain("youtube held (auth)");
+  expect((await getVideo(db, id))?.stateDetail).toBe(first.detail);
   expect(first.destinations.map((d) => d.reason)).toEqual(["auth", null]);
   const youtube = (await listPublications(db, id))[0]!;
   // The operator reconnects the channel (the same raw update the simulation uses on day 8).
@@ -74,15 +79,32 @@ it.fails("delivers a one-sided auth hold once the operator reconnects the accoun
   clock.set(new Date(+clock.now() + HOUR));
   await runPublishing(rt, id, wake);
   expect(fake.youtube.posts).toHaveLength(1);
+  expect(fake.instagram.posts).toHaveLength(1);
+  expect((await getVideo(db, id))?.stateDetail).toBeNull();
 });
 
 // BUG: the orchestration never schedules the 15-minute re-lookup for a held "unknown" upload, so a post that lands late is never adopted.
-it.fails("adopts an upload that appears on the channel after an inconclusive lookup", async () => {
+it("adopts an upload that appears on the channel after an inconclusive lookup", async () => {
   const fake = rt.publisher.fake!;
   fake.instagram.script.push("timeout_absent");
   const first = await runPublishing(rt, id, wake);
   expect(first.destinations[1]).toMatchObject({ status: "held", reason: "unknown" });
   const ig = (await listPublications(db, id))[1]!;
+  const starts: string[] = [];
+  const client = {
+    workflow: {
+      start: (_type: string, options: { workflowId: string }) => {
+        starts.push(options.workflowId);
+        return Promise.resolve({});
+      },
+    },
+  } as unknown as Client;
+  clock.set(new Date(+ig.updated_at + 15 * MINUTE - 1));
+  await dispatchPublishing(client, rt);
+  expect(starts).toEqual([]);
+  clock.advance(1);
+  await dispatchPublishing(client, rt);
+  expect(starts).toEqual(["publishing:" + id]);
   // The platform finishes processing and the post becomes findable.
   fake.instagram.posts.push({
     account: ig.account_id,
@@ -94,10 +116,19 @@ it.fails("adopts an upload that appears on the channel after an inconclusive loo
   clock.set(new Date(+clock.now() + HOUR));
   const later = await runPublishing(rt, id, wake);
   expect(later.destinations[1]?.status).toBe("confirmed");
+  expect(fake.instagram.calls.filter((c) => c === "send")).toHaveLength(1);
+  for (const age of [24, 72, 168]) {
+    clock.set(new Date(+ig.slot_at + age * HOUR));
+    await runLearning(rt, rt.publisher, DEMO_BRAND_ID, dir);
+  }
+  expect(
+    (await db.query("SELECT * FROM metrics WHERE publication_id=$1", [ig.id])).rows,
+  ).toHaveLength(3);
+  expect((await getVideo(db, id))?.state).toBe("measured");
 });
 
 // BUG: an activity that keeps throwing ends the run with the video still scheduled, no hold and no alert.
-it.fails("tells the operator when publishing gives up after its retries", async () => {
+it("tells the operator when publishing gives up after its retries", async () => {
   const acts = createPublishingActivities(rt);
   const broken = {
     ...acts,
@@ -112,7 +143,7 @@ it.fails("tells the operator when publishing gives up after its retries", async 
 });
 
 // BUG: the dispatcher never restarts a scheduled video whose publishing workflow ended (and START_ONCE would refuse it anyway).
-it.fails("re-dispatches a scheduled video whose workflow is gone", async () => {
+it("re-dispatches a scheduled video whose workflow is gone", async () => {
   await rt.publisher.schedule(id);
   expect((await getVideo(db, id))?.state).toBe("scheduled");
   clock.set(new Date(start + 12 * HOUR));
@@ -184,13 +215,15 @@ it("keeps fake adapters when the process says live but the runtime config says d
   };
   process.env.PUBLISH_MODE = "live";
   try {
+    // Give the video clearance valid even under the live host's stricter review gate.
+    const cleared = await reviewedVideo(db, clock, size, "live");
     const publisher = bindPublisher(db, clock, new DiskStore(dir), loadConfig({}), {});
     expect(publisher.mode).toBe("dry_run");
     expect(publisher.fake).toBeDefined();
-    const result = await runPublishing({ db, clock, publisher }, id, wake);
+    const result = await runPublishing({ db, clock, publisher }, cleared, wake);
     expect(result.state).toBe("published");
     expect(fetched).toBe(0);
-    expect((await listPublications(db, id)).every((p) => p.mode === "dry_run")).toBe(true);
+    expect((await listPublications(db, cleared)).every((p) => p.mode === "dry_run")).toBe(true);
   } finally {
     globalThis.fetch = realFetch;
     if (previous === undefined) delete process.env.PUBLISH_MODE;
@@ -217,4 +250,16 @@ it("holds both platforms when the render is replaced after scheduling", async ()
   await expect(
     decideVideo(db, id, { type: "release", to: "scheduled" }, clock.now()),
   ).rejects.toThrow();
+});
+
+it.each([
+  [
+    "GOOGLE_OAUTH_REDIRECT_URI",
+    { GOOGLE_OAUTH_CLIENT_ID: "id", GOOGLE_OAUTH_CLIENT_SECRET: "secret" },
+  ],
+  ["META_REDIRECT_URI", { META_APP_ID: "id", META_APP_SECRET: "secret" }],
+] as const)("requires %s with configured credentials", (name, credentials) => {
+  expect(() =>
+    bindPublisher(db, clock, new DiskStore(dir), loadConfig({}), { ...credentials, [name]: "  " }),
+  ).toThrow(name);
 });

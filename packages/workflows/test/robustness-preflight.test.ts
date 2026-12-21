@@ -43,13 +43,14 @@ it.each(["codec", "aspect", "duration", "size"])(
           "0",
           file,
         ]);
-        const id = await arrival(db, clock, (await stat(file)).size + (fault === "size" ? 1 : 0));
-        // Match the declared dimensions so the aspect test cannot pass on a size mismatch.
-        if (fault === "aspect")
-          await db.query(
-            "UPDATE artifacts SET content=content || $2::jsonb WHERE video_id=$1 AND kind='render'",
-            [id, JSON.stringify({ width, height })],
-          );
+        const id = await arrival(
+          db,
+          clock,
+          (await stat(file)).size + (fault === "size" ? 1 : 0),
+          1,
+          0,
+          { width, height },
+        );
         const result = await runPublishing(rt, id, (at) => {
           clock.set(new Date(at));
           return Promise.resolve(true);

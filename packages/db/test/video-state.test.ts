@@ -136,10 +136,18 @@ describe("applyVideoEvent", () => {
       ).rows[0]!.state_detail;
     expect(await detail()).toBe("Two sources disagree on the launch date");
 
+    await expect(
+      applyVideoEvent(
+        db,
+        videoId,
+        { type: "human_released", to: "reviewed" },
+        { actor: "operator" },
+      ),
+    ).rejects.toThrow(/confident review/);
     await applyVideoEvent(
       db,
       videoId,
-      { type: "human_released", to: "reviewed" },
+      { type: "human_released", to: "packaged" },
       { actor: "operator" },
     );
     const released = await db.query<{
@@ -147,7 +155,7 @@ describe("applyVideoEvent", () => {
       held_from: string | null;
       hold_reason: string | null;
     }>("SELECT state, held_from, hold_reason FROM videos WHERE id = $1", [videoId]);
-    expect(released.rows[0]).toEqual({ state: "reviewed", held_from: null, hold_reason: null });
+    expect(released.rows[0]).toEqual({ state: "packaged", held_from: null, hold_reason: null });
     expect(await detail()).toBeNull();
   });
 
@@ -322,11 +330,21 @@ describe("the review gate, checked against what is stored", () => {
 
   it("will not schedule or confirm a video whose package was replaced after it was cleared", async () => {
     const videoId = await createVideoAt(db, "reviewed");
-    await saveArtifact(db, {
+    const replacement = await saveArtifact(db, {
       videoId,
       kind: "package",
       content: { title: "Swapped" },
       createdBy: "x",
+    });
+    // A pass is on file for v2, but only v1 went through the clearance event.
+    await saveReview(db, {
+      videoId,
+      attempt: 2,
+      packageArtifactId: replacement.artifact.id,
+      scores: PASSING_SCORES,
+      verdict: "pass",
+      reviewer: "test",
+      summary: "Passed v2",
     });
     await expect(
       applyVideoEvent(db, videoId, { type: "slot_assigned" }, { actor: "scheduler" }),
@@ -416,27 +434,20 @@ describe("the review gate, checked against what is stored", () => {
     await expect(
       applyVideoEvent(db, videoId, { type: "review_passed" }, { actor: "reviewer" }),
     ).rejects.toThrow(/no passing review/);
-    // The operator can still read that review and overrule it.
     await applyVideoEvent(
       db,
       videoId,
       { type: "escalated", reason: "review_exhausted" },
       { actor: "reviewer" },
     );
-    const approved = await applyVideoEvent(
-      db,
-      videoId,
-      { type: "human_released", to: "reviewed" },
-      { actor: "operator" },
-    );
-    expect(approved.position.state).toBe("reviewed");
-    const scheduled = await applyVideoEvent(
-      db,
-      videoId,
-      { type: "slot_assigned" },
-      { actor: "scheduler" },
-    );
-    expect(scheduled.position.state).toBe("scheduled");
+    await expect(
+      applyVideoEvent(
+        db,
+        videoId,
+        { type: "human_released", to: "reviewed" },
+        { actor: "operator" },
+      ),
+    ).rejects.toThrow(/passing independent review/);
   });
 
   it("forgets the review when the video is sent back", async () => {

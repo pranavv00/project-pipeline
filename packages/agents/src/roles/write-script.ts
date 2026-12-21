@@ -8,11 +8,11 @@ import {
   type Language,
 } from "@studio/core";
 import type { Brand, Style } from "@studio/db";
-import { renderNotes, type BrainNote } from "../brain/brain";
+import type { BrainNote } from "../brain/brain";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { dataBlock, systemPrompt } from "../runner/prompt";
 import type { AgentRequest, AgentRunner } from "../runner/types";
-import { clamp, describeBrand } from "./shared";
+import { clamp, describeBrand, roleNotes } from "./shared";
 
 export interface WriteScriptInput {
   brand: Brand;
@@ -85,7 +85,7 @@ export async function writeScript(runner: AgentRunner, input: WriteScriptInput):
   const { output } = await runner.run({
     role: "writer",
     schema: Script,
-    system: systemPrompt(describeBrand(brand), renderNotes(input.notes ?? []), TASK),
+    system: systemPrompt(describeBrand(brand), roleNotes(input.notes ?? []), TASK),
     prompt: [
       `Style ${style.slug}: ${JSON.stringify(style.spec)}`,
       dataBlock("editor and analyst", JSON.stringify({ topic, angle, brief, lessons })),

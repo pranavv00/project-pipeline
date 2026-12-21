@@ -11,6 +11,9 @@ import {
   reviewVideo,
 } from "@studio/agents";
 import {
+  type BrandId,
+  ReviewAnswer,
+  redact,
   MAX_REWORKS,
   VideoPackage,
   detectSensitive,
@@ -34,7 +37,7 @@ import {
   type Db,
   type Queryable,
 } from "@studio/db";
-import { prepareDelivery } from "../../../publisher/src/contracts";
+import { marker, prepareDelivery } from "../../../publisher/src/contracts";
 import { temporary } from "../../../media/src/ffmpeg/run";
 import { loadTokens, renderThumbnails } from "../../../render/src/thumbnails";
 import { withRetries } from "../local";
@@ -79,9 +82,21 @@ async function current(db: Queryable, videoId: VideoId): Promise<ReviewResult> {
   };
 }
 
+// Hash the stored JSONB projection at both reads, including every thumbnail and render reference.
+// https://nodejs.org/api/crypto.html#cryptocreatehashalgorithm-options
+function packageHash(content: unknown) {
+  return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
 /** Bind object storage, agent budgets, machine checks and transactional review writes. */
 export function createReviewActivities(rt: Runtime, options: ReviewOptions = {}): ReviewActivities {
   const { db, agents, clock, store } = rt;
+  function forBrand(brandId: BrandId): Runtime["agents"] {
+    return {
+      mode: agents.mode,
+      run: (request) => agents.run({ ...request, scope: { ...request.scope, brandId } }),
+    };
+  }
   const readSource = options.readSource ?? offlineSources;
   const thumbnails = options.thumbnails ?? renderThumbnails;
   const inspect = options.inspect ?? inspectMedia;
@@ -138,12 +153,19 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       }),
     );
     const { title, description, caption, tags, hashtags } = p;
-    const answer = await reviewVideo(agents, videoId, {
+    const answer = await reviewVideo(forBrand(video.brandId), videoId, {
       video: { frames, captions: data.captions },
       package: { title, description, caption, tags, hashtags, thumbnails: covers },
       sources,
     });
-    const checked = checkEvidence(answer, {
+    const checked = checkEvidence(ReviewAnswer.parse(redact(answer)), {
+      // The delivery reference is a digest, not a numeric claim.
+      package: {
+        ...p,
+        caption: caption.endsWith(marker(videoId + ":instagram"))
+          ? caption.slice(0, -marker(videoId + ":instagram").length)
+          : caption,
+      },
       ...data,
       pages: new Map(sources.map((s) => [s.url, s.page])),
       quality,
@@ -162,6 +184,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       ).length > 0;
     return {
       answer: checked,
+      packageHash: packageHash(pkg.content),
       sensitive,
       reviewer: agents.mode === "fixture" ? "fixture" : DEFAULT_MODEL,
     };
@@ -169,6 +192,15 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
   return {
     async buildPackage(input) {
       const { videoId, eventId } = input;
+      if (input.failure) {
+        const detail = input.failure;
+        return atomic(db, videoId, async (tx) => {
+          if ((await latestEvent(tx, videoId)) !== eventId) return current(tx, videoId);
+          const { state } = await getVideoPosition(tx, videoId);
+          if (state !== "rendered" && state !== "packaged") return current(tx, videoId);
+          return hold(tx, input, "stage_failed", detail);
+        });
+      }
       const video = await getVideo(db, videoId);
       if (video?.state === "packaged") {
         return atomic(db, videoId, async (tx) => {
@@ -206,7 +238,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         const brand = await getBrand(db, video.brandId);
         const data = await production(db, videoId);
         if (!brand || !data) return stop("stage_failed", "Missing production artifacts.");
-        const draft = await packageVideo(agents, videoId, data.script);
+        const draft = await packageVideo(forBrand(brand.id), videoId, data.script, brand.name);
         const keys = await temporary(async (dir) => {
           const files = await thumbnails(
             loadTokens(brand.profile.designTokens),
@@ -332,9 +364,18 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           );
         const video = (await getVideo(tx, videoId))!;
         const brand = (await getBrand(tx, video.brandId))!;
+        // Keep the reviewed content stable until the verdict commits.
+        // The edit trigger preserves the bytes, so the hash alone cannot detect an attempted edit.
+        const locked = await tx.query<{ invalidated: boolean }>(
+          "SELECT invalidated FROM artifacts WHERE id=$1 FOR SHARE",
+          [packageId],
+        );
+        if (locked.rows[0]?.invalidated)
+          return hold(tx, input, "stage_failed", "Package edited during review.");
         const pkg = await getLatestArtifact(tx, videoId, "package");
         if (
           pkg?.id !== packageId ||
+          packageHash(pkg.content) !== assessment.packageHash ||
           pkg.meta.signature !== (await production(tx, videoId))?.signature
         )
           return hold(tx, input, "stage_failed", "Package or render replaced during review.");
@@ -373,10 +414,24 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           sendBackTo: to,
           summary: detail,
           reviewer: assessment.reviewer,
+          mode: rt.config.publishMode,
+          reviewerKind: assessment.reviewer === "fixture" ? "fixture" : "live",
           at: clock.now(),
         });
         if (!saved) throw new Error("Review attempt conflict");
-        await move(tx, input, { type: "review_recorded" }, detail);
+        // Retain unsure scores for diagnosis without unlocking operator sign-off.
+        if (confident) await move(tx, input, { type: "review_recorded" }, detail);
+        else if ((await getVideoPosition(tx, videoId)).reviewOnFile) {
+          // A second opinion inherits the old flag. Leave no signable current package.
+          await saveArtifact(tx, {
+            videoId,
+            kind: "package",
+            content: selected.content,
+            meta: selected.meta,
+            createdBy: "packager",
+            idempotencyKey: "unsure:" + eventId,
+          });
+        }
         const reason = !confident
           ? "reviewer_unsure"
           : video.sensitive || sensitive

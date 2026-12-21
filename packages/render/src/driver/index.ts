@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { RENDER_SIZES, RenderedVideo, type RenderInput } from "@studio/core";
 import {
@@ -12,7 +14,7 @@ import {
 } from "../../../media/src/index";
 import { temporary } from "../../../media/src/ffmpeg/run";
 import type { ObjectStore } from "../../../storage/src/index";
-import { checkpoint, timed, RenderTimeout } from "./checkpoint";
+import { pictureHash, checkpoint, timed, RenderTimeout } from "./checkpoint";
 import { remotionRenderer, type Renderer } from "./renderer";
 
 export interface Delivery {
@@ -22,6 +24,7 @@ export interface Delivery {
 export interface RenderRequest {
   inputs: RenderInput[];
   audioKey: string;
+  feedback?: string;
   prefix: string;
   store: ObjectStore;
   cacheDir?: string;
@@ -51,6 +54,11 @@ export async function renderProduction(
     await new SynthMusic().generate(inputs[0]!.durationMs, bed);
     await mixNarration(voice, bed, mix);
     await normalizeLoudness(mix, sound);
+    // Isolate resume files by video. A successful join retires even checkpoints
+    // orphaned by a previous crash, changed plan or changed component.
+    const owner = prefix.split("/production/")[0]!;
+    const namespace = createHash("sha256").update(owner).digest("hex");
+    const fingerprint = await pictureHash();
     const session = renderer ?? remotionRenderer();
     const deliveries: Delivery[] = [];
     try {
@@ -68,6 +76,8 @@ export async function renderProduction(
             index,
             resolve(cacheDir),
             timeoutMs,
+            fingerprint,
+            namespace,
           );
           clips.push(video);
           const storageKey = root + "/scene-" + (index + 1) + ".png";
@@ -104,6 +114,11 @@ export async function renderProduction(
         deliveries.push({ video, stills });
       }
       await timed(session, { kind: "close" }, timeoutMs);
+      // Retire only our completed checkpoints and obsolete unscoped keys.
+      const retired = new RegExp(`^(?:${namespace}-)?[a-f0-9]{64}\\.(mp4|png)$`);
+      for (const name of await readdir(cacheDir)) {
+        if (retired.test(name)) await rm(join(cacheDir, name), { force: true });
+      }
       return deliveries;
     } catch (error) {
       if (!(error instanceof RenderTimeout)) session.kill();

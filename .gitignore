@@ -10,7 +10,7 @@ coverage/
 .env.*
 !.env.example
 
-# Local state: embedded database, object storage, renders, caches.
+# Local state: embedded database, object storage, renders, caches, dry-run notes and reports.
 .studio/
 
 .DS_Store

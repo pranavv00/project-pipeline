@@ -1,10 +1,10 @@
 import { copiesWording, COPIED_RUN_WORDS, FormatBrief, type SourceItem } from "@studio/core";
 import type { Brand, Style } from "@studio/db";
-import { renderNotes, type BrainNote } from "../brain/brain";
+import type { BrainNote } from "../brain/brain";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { systemPrompt } from "../runner/prompt";
 import type { AgentRequest, AgentRunner } from "../runner/types";
-import { describeBrand, describeItem } from "./shared";
+import { describeBrand, describeItem, roleNotes } from "./shared";
 
 export interface FormatBriefInput {
   brand: Brand;
@@ -52,14 +52,11 @@ export function checkBrief(
   styles: readonly Style[],
 ): string | undefined {
   const source = [item.title, item.summary].filter(Boolean).join("\n");
-  const copied = briefTexts(brief).filter((text) => copiesWording(text, source));
-  if (copied.length) {
-    return `The brief repeats ${COPIED_RUN_WORDS} or more words in a row from the source in: ${copied
-      .map((t) => JSON.stringify(t.slice(0, 80)))
-      .join(", ")}. Rewrite those fields in your own words.`;
+  if (briefTexts(brief).some((text) => copiesWording(text, source))) {
+    return `The brief repeats ${COPIED_RUN_WORDS} or more words in a row from the source. Rewrite the copied fields in your own words.`;
   }
   if (!styles.some((s) => s.slug === brief.styleSlug)) {
-    return `styleSlug "${brief.styleSlug}" is not one of the brand's styles: ${styles.map((s) => s.slug).join(", ")}.`;
+    return `Choose a styleSlug from the brand's styles: ${styles.map((s) => s.slug).join(", ")}.`;
   }
   return undefined;
 }
@@ -74,7 +71,7 @@ export async function writeFormatBrief(
   const { output } = await runner.run({
     role: "analyst",
     schema: FormatBrief,
-    system: systemPrompt(describeBrand(brand), renderNotes(input.notes ?? []), TASK),
+    system: systemPrompt(describeBrand(brand), roleNotes(input.notes ?? []), TASK),
     prompt: `The brand's styles:\n${describeStyles(styles)}\n\nWrite the brief for this item.\n\n${describeItem(item)}`,
     tools: "none",
     scope: input.scope ?? { brandId: brand.id },

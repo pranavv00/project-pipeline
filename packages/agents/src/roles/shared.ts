@@ -1,6 +1,18 @@
 import { words, type SourceItem } from "@studio/core";
 import type { Brand } from "@studio/db";
+import { renderNotes, type BrainNote } from "../brain/brain";
 import { dataBlock } from "../runner/prompt";
+
+/** Generated notes can contain source text even when read back from an older brain. */
+export function roleNotes(notes: readonly BrainNote[]): string {
+  const generated = (note: BrainNote) => /\/(lessons|topics-covered)$/.test(note.id);
+  return [
+    renderNotes(notes.filter((note) => !generated(note))),
+    ...notes.filter(generated).map((note) => dataBlock(note.id, note.body)),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 /** A source item for a prompt. Everything in it came from the web, so all of it is data. */
 export function describeItem(item: SourceItem): string {

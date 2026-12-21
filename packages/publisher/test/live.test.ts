@@ -16,7 +16,8 @@ import {
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { consent, createPublisher } from "../src";
-import { arrival, fixture } from "../src/simulation";
+import { reviewedVideo } from "./reviewed";
+import { fixture } from "../src/simulation";
 
 let db: Db, dir: string, size: number, yt: Account, ig: Account;
 const clock = new ManualClock("2026-12-01T00:00:00Z");
@@ -134,7 +135,7 @@ it("refreshes Google and Instagram, reads permissions and live quota without lea
 });
 it("resumable private upload and thumbnail, signed Reels container, limit, publish and public confirmation", async () => {
   const s = await connect();
-  const id = await arrival(db, clock, size);
+  const id = await reviewedVideo(db, clock, size, "live");
   const [youtube, instagram] = await s.schedule(id);
   vi.spyOn(DiskStore.prototype, "signedUrl").mockResolvedValue(
     "https://storage.example/video?sig=stub",
@@ -250,7 +251,7 @@ it("no token in logs, error messages, nested fields or records on transport, API
 
 it("checks the channel and resumable session before sending only missing bytes", async () => {
   const s = await connect();
-  const [p] = await s.schedule(await arrival(db, clock, size));
+  const [p] = await s.schedule(await reviewedVideo(db, clock, size, "live"));
   clock.advance(30 * MINUTE);
   const session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=stub";
   reply(
@@ -285,7 +286,7 @@ it("a live worker cannot send even a read after switching back to dry_run", asyn
 
 it("checks the current Instagram window and moves a full one without media_publish", async () => {
   const s = await connect();
-  const rows = await s.schedule(await arrival(db, clock, size));
+  const rows = await s.schedule(await reviewedVideo(db, clock, size, "live"));
   const p = rows.find((row) => row.platform === "instagram")!;
   clock.set(p.slot_at);
   const url = vi

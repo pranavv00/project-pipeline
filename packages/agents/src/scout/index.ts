@@ -5,3 +5,5 @@ export * from "./embeddings";
 export * from "./breaker";
 export * from "./scoring";
 export * from "./scout";
+export * from "../watch/index";
+export * from "./quota";

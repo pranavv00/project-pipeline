@@ -1,5 +1,5 @@
 -- Indexes for the operator console's reads in packages/db/src/dashboard.ts.
--- 0013 and 0014 are taken on main, so this is the next free number.
+-- It runs after 0016 to 0020 on a database that already has them: the runner tracks each file by name.
 
 -- The live fingerprint (readLiveStamp) takes max() of these timestamps every four seconds for
 -- each open console. With these, each max() is one index lookup instead of a table scan.

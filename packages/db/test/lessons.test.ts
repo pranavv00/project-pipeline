@@ -60,7 +60,19 @@ it("checks distinct, measured, brand-owned evidence and rejects a contrary state
     expect(await acceptLesson(db, { ...scope, mode: "dry_run" }, claim, at)).toMatchObject({
       ok: false,
     });
-    const trend = performanceTrends(await observations(db, scope, "7d"))[0]!;
+    const rows = await observations(db, scope, "7d");
+    expect(rows).toHaveLength(10);
+    expect(performanceTrends(rows.slice(1))).toEqual([]);
+    const trend = performanceTrends(rows)[0]!;
+    expect(trend.videoIds).toHaveLength(10);
+    // Require the trigger's own error, before the separate evidence_count CHECK.
+    await expect(
+      db.query(
+        `INSERT INTO lessons(brand_id,mode,statement,evidence,evidence_count,status,note_path)
+       VALUES ($1,'live','Claim',$2::jsonb,9,'active','demo/x.md')`,
+        [scope.brandId, JSON.stringify({ platform: "youtube", videoIds: videoIds.slice(1) })],
+      ),
+    ).rejects.toThrow(/ten distinct measured videos/);
     const contradicted = { ...trend, statement: "Views fell" };
     expect(await accept(contradicted)).toMatchObject({
       ok: false,

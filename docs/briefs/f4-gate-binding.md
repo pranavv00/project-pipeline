@@ -1,0 +1,30 @@
+Read /Users/apple/.claude/plugins/cache/pstack-claude/pstack/0.9.185/skills/poteto-mode/worker.md before anything else. Then read `docs/briefs/common-rules.md` and follow it.
+
+The machine is heavily loaded by other workers. While you iterate, run only the test files you touch (`pnpm exec vitest run <path>`), and run the full `pnpm check` once, at the end.
+
+Goal: Studio's rule is that nothing publishes without a completed, passing, independent review of exactly what goes out. Independent reviews found five ways around it. Close them before anyone switches publishing to live.
+
+The findings, with file and line, are in `docs/audits/thermo-bugs-security.md` (findings 3 and 9) and `docs/reports/verify-m3.md` (section 3, bugs 2 and 4, and the weak tests in section 2). One more was found by the lead in the results unit and is described below. Read both documents and `docs/guide/how-it-works.md` before the code. Then confirm each finding in the code yourself: a reviewer can be wrong, and if one is, say so with the evidence instead of changing code to satisfy it.
+
+## Yours
+
+`packages/db/src/reviews.ts`, `packages/db/src/video-state.ts`, a new migration `packages/db/migrations/0020_gate_binding.sql`, `approved()` in `packages/publisher/src/contracts.ts`, `packages/publisher/src/variants.ts`, `packages/workflows/src/results/`, the approve and reject functions in `packages/workflows/src/publishing/operator.ts`, the one place in `packages/workflows/src/review/activities.ts` where a review is saved, `docs/guide/how-it-works.md`, and their tests.
+
+Not yours, because other workers are changing them right now: the rest of `packages/publisher/src` and of `packages/workflows/src/publishing` (the send path), and the rest of `packages/workflows/src/review/` (touch only the call that saves a review). Also not yours: `apps/dashboard`, `packages/agents`.
+
+## Fix
+
+1. **A review made in dry run does not clear a live post (finding 3).** A review does not record which mode it was made in or what kind of reviewer made it, the live agent or a recorded fixture. The check that live publishing needs a live reviewer runs only at the moment the review is saved. So a video reviewed in dry run sits in `reviewed`, and when the operator switches to live and connects an account it is booked for a real upload. Record the mode and the reviewer kind on every review. A live publication needs a passing review made in live mode by the live reviewer. Enforce that in `approved()`, in the state writer and in the `publications` trigger, so that no one layer is the only guard. A video in `reviewed` on a dry-run review when the mode is live is held for the operator with a plain reason, and releasing it sends it back through review.
+2. **A review cannot be rewritten (finding 9).** `UPDATE reviews SET verdict='pass'` passes today's trigger. Make `reviews` append-only in the database, the way `video_events` already is.
+3. **Approval follows the stored verdict, not the hold reason (verification bug 2).** The operator's approval is refused when the hold reason is `reviewer_unsure`. But a video whose stored review says `needs_human`, held under another reason, can be approved to `reviewed`. Decide from the review on file for the current package, inside the state writer, so the CLI and the dashboard both get it. The test `refuses operator approval over a needs_human review even when hold_reason is not reviewer_unsure` in `packages/workflows/test/gate-secrets-audit.verify3.test.ts` is pinned as an expected failure: make it pass and change `it.fails` back to `it`. `docs/guide/how-it-works.md` still says an unsure verdict can be signed off; correct it.
+4. **A publication's file belongs to its own brand (verification bug 4).** `publications.media_digest` references `media_owners(digest)`, and nothing checks that the owner is the brand of the publication's video. Direct SQL can attach one brand's file to another brand's publication. Add the trigger. The pinned test is `rejects attaching another brand's media_digest to a publication at the database level` in `packages/workflows/test/publishing-audit.verify3.test.ts`.
+5. **A title or cover test shows only what the reviewer cleared.** `changeVariant` in `packages/publisher/src/variants.ts` applies whatever two values the caller passes with `operatorApproved: true`. The reviewed package holds ten titles and three covers (`packages/core/src/package.ts`). A title test may use only titles in the cleared package, and a cover test only its covers. Refuse anything else when the test is created and again when a change is applied. Find out whether the reviewer is in fact shown all ten titles and all three covers or only the winners. If only the winners, say so in your report and allow a test only over what it was shown.
+6. **Tests that would not notice.** `docs/reports/verify-m3.md` section 2 marks these weak or missing, because breaking the code left the tests green: the `cleared_package_id` column of the state trigger, `verdict === 'pass'` in `approved()`, the `clearedPackageId` check in the state writer, the lesson evidence boundary at 9 against 10 in SQL and in `performanceTrends()`, and the `simulated_lessons_private` constraint. For each, add or tighten a test so that the mutation named there turns it red. Some were added in the `*-audit.verify3.test.ts` files during that pass, so check before writing.
+
+## Tests
+
+One per fix, on behaviour: a video reviewed in dry run refused a live publication at each of the three layers alone; an `UPDATE` and a `DELETE` on `reviews` refused; approval refused over a stored `needs_human` verdict whatever the hold reason says, from the CLI path and the dashboard path; another brand's file refused; a title outside the cleared package refused at creation and at change.
+
+## Report, in addition to the usual
+
+For each finding: confirmed, or not a bug and why. What the reviewer is shown of the package's titles and covers. What happens to videos already sitting in `reviewed` in an existing database when the migration runs.

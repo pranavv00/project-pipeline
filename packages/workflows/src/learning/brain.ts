@@ -1,22 +1,27 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { Slug, type PublishMode } from "@studio/core";
+import { redact, Slug, type PublishMode } from "@studio/core";
 import { dataBlock } from "@studio/agents";
 import { learnedLessons, confirmedPosts, type Brand, type Db } from "@studio/db";
 import { brandDay } from "../research/activities";
 
 /** The live prompts load top-level notes only. Keep simulated feedback out of those files. */
 export function noteFolder(root: string, slug: string, mode: PublishMode) {
-  return join(root, Slug.parse(slug), mode === "live" ? "" : "dry_run");
+  if (mode === "live") return join(root, Slug.parse(slug));
+  // Custom scratch roots (pipeline simulations) must stay self-contained.
+  const workspace = basename(root) === "brain" ? dirname(root) : root;
+  return join(workspace, ".studio", "brain", Slug.parse(slug), "dry_run");
 }
 
 // https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath
 /** Replace a note atomically so readers never see a partial report or a truncated lesson. */
 export async function writeNote(path: string, body: string) {
   const temp = path + "." + randomUUID() + ".tmp";
-  await writeFile(temp, body);
+  const safe = String(redact(body));
+  await writeFile(temp, safe);
   await rename(temp, path);
+  return safe;
 }
 
 async function appendMissing(

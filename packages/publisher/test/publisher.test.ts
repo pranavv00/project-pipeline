@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { beforeAll, beforeEach, afterAll, expect, it, vi } from "vitest";
 import { DAY, ManualClock, MINUTE } from "@studio/core";
 import {
@@ -120,7 +120,15 @@ it.each([
   "paused brand",
 ] as const)("%s stops upload", async (reason) => {
   const { id, fake, yt, key } = await due(reason === "preflight failure" ? 1 : size);
-  if (reason === "missing review") await db.query("DELETE FROM reviews WHERE video_id = $1", [id]);
+  if (reason === "missing review") {
+    // Simulate damaged storage independently of the append-only trigger.
+    await db.exec("ALTER TABLE reviews DISABLE TRIGGER reviews_append_only");
+    try {
+      await db.query("DELETE FROM reviews WHERE video_id=$1", [id]);
+    } finally {
+      await db.exec("ALTER TABLE reviews ENABLE TRIGGER reviews_append_only");
+    }
+  }
   if (reason === "replaced package")
     await saveArtifact(db, { videoId: id, kind: "package", createdBy: "test", content: {} });
   if (reason === "replaced render")
@@ -224,11 +232,11 @@ it("accounts for every fault in 14 days with duplicate ticks", async () => {
   });
   expect(report.instagram).toEqual({
     expected: 14,
-    made: 10,
-    confirmed: 10,
+    made: 14,
+    confirmed: 14,
     missed: 0,
     double: 0,
-    held: { auth: 1, account: 2, unknown: 1 },
+    held: {},
   });
   expect(report.events).toEqual(expect.arrayContaining(["adopted", "moved", "held"]));
 }, 60000);
@@ -275,4 +283,49 @@ it("stores actual late public time separately from the original slot", async () 
     published_at: sent,
     confirmed_at: clock.now(),
   });
+});
+
+it("fences a slow Instagram poll before another worker resumes its saved container", async () => {
+  const { ig, fake } = await due();
+  clock.set(ig.slot_at);
+  let notify!: () => void;
+  let resume!: (value: boolean) => void;
+  const waiting = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  const ready = new Promise<boolean>((resolve) => {
+    resume = resolve;
+  });
+  vi.spyOn(fake.instagram, "ready").mockImplementationOnce(() => {
+    notify();
+    return ready;
+  });
+  const slow = service.publish(ig.idempotency_key);
+  await waiting;
+  clock.advance(31 * MINUTE);
+  await service.tick();
+  resume(true);
+  await slow;
+  expect(fake.instagram.calls.filter((c) => c === "create")).toHaveLength(1);
+  expect(fake.instagram.calls.filter((c) => c === "send")).toHaveLength(1);
+  expect(fake.instagram.posts).toHaveLength(1);
+  clock.advance(15 * MINUTE);
+  await service.tick();
+  expect((await publication(db, ig.idempotency_key))?.status).toBe("confirmed");
+});
+
+it("refuses changed bytes at the same object key and size after reservation", async () => {
+  const { key, fake } = await due();
+  const path = join(dir, "demo.mp4");
+  const original = await readFile(path);
+  const changed = Buffer.from(original);
+  changed[changed.length - 1] = changed[changed.length - 1]! ^ 1;
+  try {
+    await writeFile(path, changed);
+    expect(await service.publish(key)).toBe("held");
+    expect((await publication(db, key))?.status_reason).toBe("preflight");
+    expect(fake.youtube.calls).toEqual([]);
+  } finally {
+    await writeFile(path, original);
+  }
 });

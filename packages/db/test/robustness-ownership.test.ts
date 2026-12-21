@@ -41,7 +41,7 @@ it.each(["youtube", "instagram"] as const)(
 );
 
 // The SQL constraint trusts evidence_count even when the evidence repeats one ID.
-it.fails("rejects a lesson whose ten claimed observations repeat a single video", async () => {
+it("rejects a lesson whose ten claimed observations repeat a single video", async () => {
   const id = await createVideoAt(db, "candidate");
   await expect(
     db.query(
