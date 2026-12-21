@@ -25,6 +25,8 @@ import type { Config } from "@studio/core";
  */
 export interface ObjectStore {
   readonly kind: "s3" | "disk";
+  /** Verify the bucket before starting a batch of writes. */
+  check?(): Promise<void>;
   put(key: string, body: Uint8Array, options?: PutOptions): Promise<void>;
   /** Streams a file up, so a large render never sits in memory. */
   putFile(key: string, filePath: string, options?: PutOptions): Promise<void>;
@@ -186,24 +188,40 @@ export class S3Store implements ObjectStore {
       },
       // MinIO serves buckets as paths, not subdomains.
       forcePathStyle: true,
+      // Bound connection setup without limiting large uploads.
+      // https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/node-configuring-maxsockets.html
+      requestHandler: { connectionTimeout: 5000 },
     });
+  }
+
+  /** Always issue a fresh request, even on a reused worker. */
+  async check() {
+    await this.prepareBucket(AbortSignal.timeout(8000));
+    this.bucketReady = Promise.resolve();
+  }
+
+  private async prepareBucket(signal?: AbortSignal) {
+    const options = { abortSignal: signal };
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }), options);
+    } catch (err) {
+      if (signal?.aborted) throw signal.reason;
+      // https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadBucket.html
+      const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      if (status !== 404) throw err;
+      try {
+        await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }), options);
+      } catch (error) {
+        if (signal?.aborted) throw signal.reason;
+        const name = (error as Error).name;
+        if (name !== "BucketAlreadyOwnedByYou" && name !== "BucketAlreadyExists") throw error;
+      }
+    }
   }
 
   /** Creates the bucket on first use, so a fresh MinIO needs no setup step. */
   private ensureBucket(): Promise<void> {
-    this.bucketReady ??= (async () => {
-      try {
-        await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
-      } catch {
-        try {
-          await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
-        } catch (err) {
-          const name = (err as { name?: string }).name;
-          // Another process created it between our two calls.
-          if (name !== "BucketAlreadyOwnedByYou" && name !== "BucketAlreadyExists") throw err;
-        }
-      }
-    })().catch((err: unknown) => {
+    this.bucketReady ??= this.prepareBucket().catch((err: unknown) => {
       // Forget the failure so the next call tries again instead of failing forever.
       this.bucketReady = undefined;
       throw err;

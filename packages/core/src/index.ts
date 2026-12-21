@@ -15,3 +15,4 @@ export * from "./media";
 export * from "./review";
 export * from "./footage";
 export * from "./craft";
+export * from "./hinglish";

@@ -1,0 +1,2135 @@
+{
+ "about": "Ground truth for roman.py. pairs: Devanagari word as Whisper wrote it -> Roman spelling in the hand-written captions Edited-video/longform-ai-job-full.srt, aligned by time; count = occurrences across the Whisper runs work/aijob/{words.txt,full_tr.json,raw_tr.json,cut_tr.json}. manual: caption words Whisper never wrote correctly, Devanagari typed by hand. misheard: Whisper wrote another or misspelt word; not scored for accuracy, listed for reference.",
+ "pairs": [
+  {
+   "dev": "है",
+   "roman": "hai",
+   "count": 53,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "तो",
+   "roman": "to",
+   "count": 42,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "में",
+   "roman": "mein",
+   "count": 33,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "को",
+   "roman": "ko",
+   "count": 32,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "आप",
+   "roman": "aap",
+   "count": 24,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "से",
+   "roman": "se",
+   "count": 23,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "नहीं",
+   "roman": "nahi",
+   "count": 21,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "एक",
+   "roman": "ek",
+   "count": 20,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "भी",
+   "roman": "bhi",
+   "count": 20,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "का",
+   "roman": "ka",
+   "count": 18,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "के",
+   "roman": "ke",
+   "count": 18,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "क्या",
+   "roman": "kya",
+   "count": 18,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "यह",
+   "roman": "ye",
+   "count": 17,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "गंटे",
+   "roman": "ghante",
+   "count": 15,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "जो",
+   "roman": "jo",
+   "count": 15,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हाथ",
+   "roman": "haath",
+   "count": 15,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "अगर",
+   "roman": "agar",
+   "count": 14,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कि",
+   "roman": "ki",
+   "count": 14,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "ये",
+   "roman": "ye",
+   "count": 14,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "वो",
+   "roman": "wo",
+   "count": 14,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "ने",
+   "roman": "ne",
+   "count": 11,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कभी",
+   "roman": "kabhi",
+   "count": 10,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "गई",
+   "roman": "gayi",
+   "count": 10,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "आपकी",
+   "roman": "aapki",
+   "count": 9,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "ऐसा",
+   "roman": "aisa",
+   "count": 9,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "करते",
+   "roman": "karte",
+   "count": 9,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "जॉब",
+   "roman": "job",
+   "count": 9,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "था",
+   "roman": "tha",
+   "count": 9,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हुआ",
+   "roman": "hua",
+   "count": 9,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "इस",
+   "roman": "is",
+   "count": 8,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "और",
+   "roman": "aur",
+   "count": 8,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कपड़े",
+   "roman": "kapde",
+   "count": 8,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "पास",
+   "roman": "paas",
+   "count": 8,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बनाने",
+   "roman": "banane",
+   "count": 8,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "मतलब",
+   "roman": "matlab",
+   "count": 8,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हो",
+   "roman": "ho",
+   "count": 8,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "होता",
+   "roman": "hota",
+   "count": 8,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "आ",
+   "roman": "aa",
+   "count": 7,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "की",
+   "roman": "ki",
+   "count": 7,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "थे",
+   "roman": "the",
+   "count": 7,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बुना",
+   "roman": "buna",
+   "count": 7,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "मेरा",
+   "roman": "mera",
+   "count": 7,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "मैं",
+   "roman": "main",
+   "count": 7,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "मैंने",
+   "roman": "maine",
+   "count": 7,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हूँ",
+   "roman": "hoon",
+   "count": 7,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "उसको",
+   "roman": "usko",
+   "count": 6,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "किसी",
+   "roman": "kisi",
+   "count": 6,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "जितना",
+   "roman": "jitna",
+   "count": 6,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बड़े",
+   "roman": "bade",
+   "count": 6,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बताओ",
+   "roman": "batao",
+   "count": 6,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बात",
+   "roman": "baat",
+   "count": 6,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "मेरे",
+   "roman": "mere",
+   "count": 6,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "वाला",
+   "roman": "wala",
+   "count": 6,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "ही",
+   "roman": "hi",
+   "count": 6,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "होगी",
+   "roman": "hogi",
+   "count": 6,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "अभी",
+   "roman": "abhi",
+   "count": 5,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "इससे",
+   "roman": "isse",
+   "count": 5,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कर",
+   "roman": "kar",
+   "count": 5,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "करके",
+   "roman": "karke",
+   "count": 5,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कुछ",
+   "roman": "kuch",
+   "count": 5,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "क्योंकि",
+   "roman": "kyunki",
+   "count": 5,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "खुद",
+   "roman": "khud",
+   "count": 5,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "फिर",
+   "roman": "phir",
+   "count": 5,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बट",
+   "roman": "but",
+   "count": 5,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बहुत",
+   "roman": "bahut",
+   "count": 5,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "यूज़",
+   "roman": "use",
+   "count": 5,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "लेगा",
+   "roman": "lega",
+   "count": 5,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "उनकी",
+   "roman": "unki",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "ओपस",
+   "roman": "Opus",
+   "count": 4,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "करोगे",
+   "roman": "karoge",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कहां",
+   "roman": "kahan",
+   "count": 4,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "खत्रे",
+   "roman": "khatre",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "जाता",
+   "roman": "jaata",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "जाते",
+   "roman": "jaate",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "जैसे",
+   "roman": "jaise",
+   "count": 4,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "टी-शिर्ट",
+   "roman": "T-shirt",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "तक",
+   "roman": "tak",
+   "count": 4,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "तरीका",
+   "roman": "tareeka",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "थी",
+   "roman": "thi",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "दिन",
+   "roman": "din",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "दिया",
+   "roman": "diya",
+   "count": 4,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "देता",
+   "roman": "deta",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "पूचा",
+   "roman": "poocha",
+   "count": 4,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "फैबल",
+   "roman": "Fable",
+   "count": 4,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बना",
+   "roman": "bana",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बोला",
+   "roman": "bola",
+   "count": 4,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "मिलता",
+   "roman": "milta",
+   "count": 4,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "मुझे",
+   "roman": "mujhe",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "यही",
+   "roman": "yahi",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "या",
+   "roman": "ya",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "लोग",
+   "roman": "log",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "साफ",
+   "roman": "saaf",
+   "count": 4,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "सोचो",
+   "roman": "socho",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हमको",
+   "roman": "humko",
+   "count": 4,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "आनी",
+   "roman": "aani",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "इसको",
+   "roman": "isko",
+   "count": 3,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "उल्टा",
+   "roman": "ulta",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "उसने",
+   "roman": "usne",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "करना",
+   "roman": "karna",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "करेंगे",
+   "roman": "karenge",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कल",
+   "roman": "kal",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "किया",
+   "roman": "kiya",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कैसे",
+   "roman": "kaise",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "क्यों",
+   "roman": "kyun",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "खतम",
+   "roman": "khatam",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "जब",
+   "roman": "jab",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "जाना",
+   "roman": "jaana",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "टेलरिंग",
+   "roman": "tailoring",
+   "count": 3,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "तब",
+   "roman": "tab",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "नया",
+   "roman": "naya",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "ना",
+   "roman": "na",
+   "count": 3,
+   "src": [
+    "cut_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "पहना",
+   "roman": "pehna",
+   "count": 3,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "पे",
+   "roman": "pe",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बुरी",
+   "roman": "buri",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बोलता",
+   "roman": "bolta",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "रहे",
+   "roman": "rahe",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "लगा",
+   "roman": "laga",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "लेके",
+   "roman": "leke",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "वही",
+   "roman": "wahi",
+   "count": 3,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "सो",
+   "roman": "so",
+   "count": 3,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "हम",
+   "roman": "hum",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हर",
+   "roman": "har",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हाथों",
+   "roman": "haathon",
+   "count": 3,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "होगा",
+   "roman": "hoga",
+   "count": 3,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "होते",
+   "roman": "hote",
+   "count": 3,
+   "src": [
+    "full_tr.json",
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "अचीव",
+   "roman": "achieve",
+   "count": 2,
+   "src": [
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "अच्छा",
+   "roman": "accha",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "अब",
+   "roman": "ab",
+   "count": 2,
+   "src": [
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "आके",
+   "roman": "aake",
+   "count": 2,
+   "src": [
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "इंटरनेट",
+   "roman": "internet",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "इन्वेंशन",
+   "roman": "invention",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "एक्जामपल",
+   "roman": "example",
+   "count": 2,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "एक्जाम्पल",
+   "roman": "example",
+   "count": 2,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "काम",
+   "roman": "kaam",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "खाने",
+   "roman": "khane",
+   "count": 2,
+   "src": [
+    "cut_tr.json",
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "जोब",
+   "roman": "job",
+   "count": 2,
+   "src": [
+    "full_tr.json"
+   ]
+  },
+  {
+   "dev": "दो",
+   "roman": "do",
+   "count": 2,
+   "src": [
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "पढ़ा",
+   "roman": "padha",
+   "count": 2,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "पूछा",
+   "roman": "poocha",
+   "count": 2,
+   "src": [
+    "full_tr.json"
+   ]
+  },
+  {
+   "dev": "फलाना",
+   "roman": "falana",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बोलेंगे",
+   "roman": "bolenge",
+   "count": 2,
+   "src": [
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बोलोगे",
+   "roman": "bologe",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "यूज",
+   "roman": "use",
+   "count": 2,
+   "src": [
+    "cut_tr.json"
+   ]
+  },
+  {
+   "dev": "रहा",
+   "roman": "raha",
+   "count": 2,
+   "src": [
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "ले",
+   "roman": "le",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "समझते",
+   "roman": "samajhte",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "साथ",
+   "roman": "saath",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "सिया",
+   "roman": "siya",
+   "count": 2,
+   "src": [
+    "cut_tr.json",
+    "full_tr.json"
+   ]
+  },
+  {
+   "dev": "स्कोर",
+   "roman": "score",
+   "count": 2,
+   "src": [
+    "full_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हजार",
+   "roman": "hazaar",
+   "count": 2,
+   "src": [
+    "raw_tr.json",
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "उसमें",
+   "roman": "usmein",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "एवरी",
+   "roman": "every",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "कम",
+   "roman": "kam",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कह",
+   "roman": "keh",
+   "count": 1,
+   "src": [
+    "full_tr.json"
+   ]
+  },
+  {
+   "dev": "कालकुलेटर",
+   "roman": "calculator",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "कैलकुलेटर",
+   "roman": "calculator",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "कोई",
+   "roman": "koi",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "घिसा",
+   "roman": "ghisa",
+   "count": 1,
+   "src": [
+    "cut_tr.json"
+   ]
+  },
+  {
+   "dev": "जाके",
+   "roman": "jaake",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "टी-शिट",
+   "roman": "T-shirt",
+   "count": 1,
+   "src": [
+    "full_tr.json"
+   ]
+  },
+  {
+   "dev": "टेक",
+   "roman": "tech",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "देख",
+   "roman": "dekh",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "निकाल",
+   "roman": "nikaal",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "न्यूज",
+   "roman": "news",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "फ्री",
+   "roman": "free",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "बड़े-बड़े",
+   "roman": "bade-bade",
+   "count": 1,
+   "src": [
+    "cut_tr.json"
+   ]
+  },
+  {
+   "dev": "बेसिकली",
+   "roman": "basically",
+   "count": 1,
+   "src": [
+    "full_tr.json"
+   ]
+  },
+  {
+   "dev": "मेरको",
+   "roman": "mereko",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "रहता",
+   "roman": "rehta",
+   "count": 1,
+   "src": [
+    "full_tr.json"
+   ]
+  },
+  {
+   "dev": "राइट",
+   "roman": "right",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "लेट्टेस्ट",
+   "roman": "latest",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "लेता",
+   "roman": "leta",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "लोगो",
+   "roman": "logon",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  },
+  {
+   "dev": "लोगों",
+   "roman": "logon",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "सब",
+   "roman": "sab",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "सर्कल",
+   "roman": "circle",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "सीखने",
+   "roman": "seekhne",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हैं",
+   "roman": "hain",
+   "count": 1,
+   "src": [
+    "words.txt"
+   ]
+  },
+  {
+   "dev": "हैव",
+   "roman": "have",
+   "count": 1,
+   "src": [
+    "raw_tr.json"
+   ]
+  }
+ ],
+ "manual": [
+  {
+   "dev": "ठीक",
+   "roman": "theek",
+   "count": 1
+  },
+  {
+   "dev": "चार",
+   "roman": "chaar",
+   "count": 1
+  },
+  {
+   "dev": "बार",
+   "roman": "baar",
+   "count": 1
+  },
+  {
+   "dev": "मिलती",
+   "roman": "milti",
+   "count": 1
+  },
+  {
+   "dev": "आज",
+   "roman": "aaj",
+   "count": 1
+  },
+  {
+   "dev": "भर",
+   "roman": "bhar",
+   "count": 1
+  },
+  {
+   "dev": "देखो",
+   "roman": "dekho",
+   "count": 1
+  },
+  {
+   "dev": "कितनी",
+   "roman": "kitni",
+   "count": 1
+  },
+  {
+   "dev": "करना",
+   "roman": "karna",
+   "count": 1
+  },
+  {
+   "dev": "पड़ता",
+   "roman": "padta",
+   "count": 1
+  },
+  {
+   "dev": "करनी",
+   "roman": "karni",
+   "count": 1
+  },
+  {
+   "dev": "पड़ती",
+   "roman": "padti",
+   "count": 1
+  },
+  {
+   "dev": "चीज़ें",
+   "roman": "cheezein",
+   "count": 1
+  },
+  {
+   "dev": "पढ़ा",
+   "roman": "padha",
+   "count": 1
+  },
+  {
+   "dev": "होता",
+   "roman": "hota",
+   "count": 1
+  },
+  {
+   "dev": "मिलता",
+   "roman": "milta",
+   "count": 1
+  },
+  {
+   "dev": "करता",
+   "roman": "karta",
+   "count": 1
+  },
+  {
+   "dev": "लेता",
+   "roman": "leta",
+   "count": 1
+  },
+  {
+   "dev": "देख",
+   "roman": "dekh",
+   "count": 1
+  },
+  {
+   "dev": "हुआ",
+   "roman": "hua",
+   "count": 1
+  },
+  {
+   "dev": "घिसा",
+   "roman": "ghisa",
+   "count": 1
+  },
+  {
+   "dev": "पिटा",
+   "roman": "pita",
+   "count": 1
+  },
+  {
+   "dev": "लिखा",
+   "roman": "likha",
+   "count": 1
+  },
+  {
+   "dev": "पढ़ो",
+   "roman": "padho",
+   "count": 1
+  },
+  {
+   "dev": "सियोगे",
+   "roman": "siyoge",
+   "count": 1
+  },
+  {
+   "dev": "आधे",
+   "roman": "aadhe",
+   "count": 1
+  },
+  {
+   "dev": "बताता",
+   "roman": "batata",
+   "count": 1
+  },
+  {
+   "dev": "ढिमकाना",
+   "roman": "dhimkana",
+   "count": 1
+  },
+  {
+   "dev": "मेरेको",
+   "roman": "mereko",
+   "count": 1
+  },
+  {
+   "dev": "उतने",
+   "roman": "utne",
+   "count": 1
+  },
+  {
+   "dev": "खाने",
+   "roman": "khane",
+   "count": 1
+  },
+  {
+   "dev": "कहाँ",
+   "roman": "kahan",
+   "count": 1
+  },
+  {
+   "dev": "लोगों",
+   "roman": "logon",
+   "count": 1
+  },
+  {
+   "dev": "मैनुअली",
+   "roman": "manually",
+   "count": 1
+  },
+  {
+   "dev": "वेस्ट",
+   "roman": "waste",
+   "count": 1
+  },
+  {
+   "dev": "सॉर्ट",
+   "roman": "sort",
+   "count": 1
+  },
+  {
+   "dev": "ब्रेक",
+   "roman": "break",
+   "count": 1
+  },
+  {
+   "dev": "नॉलेज",
+   "roman": "knowledge",
+   "count": 1
+  },
+  {
+   "dev": "एफर्ट्स",
+   "roman": "efforts",
+   "count": 1
+  },
+  {
+   "dev": "सेंचुरी",
+   "roman": "century",
+   "count": 1
+  },
+  {
+   "dev": "इंटरव्यूअर",
+   "roman": "interviewer",
+   "count": 1
+  },
+  {
+   "dev": "क्वेश्चन",
+   "roman": "question",
+   "count": 1
+  },
+  {
+   "dev": "ईज़ी",
+   "roman": "easy",
+   "count": 1
+  },
+  {
+   "dev": "लाइफ",
+   "roman": "life",
+   "count": 1
+  },
+  {
+   "dev": "यही",
+   "roman": "yahi",
+   "count": 1
+  }
+ ],
+ "misheard": [
+  {
+   "dev": "गिसा",
+   "roman": "ghisa",
+   "count": 5
+  },
+  {
+   "dev": "आदे",
+   "roman": "aadhe",
+   "count": 4
+  },
+  {
+   "dev": "पीटा",
+   "roman": "pita",
+   "count": 3
+  },
+  {
+   "dev": "लोग",
+   "roman": "logon",
+   "count": 3
+  },
+  {
+   "dev": "आभी",
+   "roman": "ab",
+   "count": 2
+  },
+  {
+   "dev": "बज़ता",
+   "roman": "batata",
+   "count": 2
+  },
+  {
+   "dev": "मिर्ट",
+   "roman": "minute",
+   "count": 2
+  },
+  {
+   "dev": "लिका",
+   "roman": "likha",
+   "count": 2
+  },
+  {
+   "dev": "सीया",
+   "roman": "siya",
+   "count": 2
+  },
+  {
+   "dev": "अच्छिव",
+   "roman": "achieve",
+   "count": 1
+  },
+  {
+   "dev": "आखे",
+   "roman": "aake",
+   "count": 1
+  },
+  {
+   "dev": "आभी",
+   "roman": "abhi",
+   "count": 1
+  },
+  {
+   "dev": "ऐसे",
+   "roman": "aisa",
+   "count": 1
+  },
+  {
+   "dev": "कभभी",
+   "roman": "kabhi",
+   "count": 1
+  },
+  {
+   "dev": "कहने",
+   "roman": "khane",
+   "count": 1
+  },
+  {
+   "dev": "कहा",
+   "roman": "kahan",
+   "count": 1
+  },
+  {
+   "dev": "काने",
+   "roman": "khane",
+   "count": 1
+  },
+  {
+   "dev": "गरता",
+   "roman": "karta",
+   "count": 1
+  },
+  {
+   "dev": "गिसा-पिटा",
+   "roman": "ghisa",
+   "count": 1
+  },
+  {
+   "dev": "चीजे",
+   "roman": "cheezein",
+   "count": 1
+  },
+  {
+   "dev": "थक",
+   "roman": "tak",
+   "count": 1
+  },
+  {
+   "dev": "पड़ो",
+   "roman": "padho",
+   "count": 1
+  },
+  {
+   "dev": "पिटार",
+   "roman": "pita",
+   "count": 1
+  },
+  {
+   "dev": "पीटर",
+   "roman": "pita",
+   "count": 1
+  },
+  {
+   "dev": "पीटार",
+   "roman": "pita",
+   "count": 1
+  },
+  {
+   "dev": "बुला",
+   "roman": "bola",
+   "count": 1
+  },
+  {
+   "dev": "बोलोगी",
+   "roman": "bologe",
+   "count": 1
+  },
+  {
+   "dev": "मसीन",
+   "roman": "machine",
+   "count": 1
+  },
+  {
+   "dev": "मैथमेटीशन",
+   "roman": "mathematicians",
+   "count": 1
+  },
+  {
+   "dev": "वर्फलो",
+   "roman": "workflow",
+   "count": 1
+  },
+  {
+   "dev": "सीयोगे",
+   "roman": "siyoge",
+   "count": 1
+  }
+ ]
+}

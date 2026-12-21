@@ -191,30 +191,46 @@ function inspect({ sceneId, path }: SceneFrame, aspect: AspectRatio): FrameCheck
   } catch {
     return fail("Cannot read frame");
   }
-  const { stdout, status, error } = spawnSync(
-    "ffmpeg",
-    [
-      "-v",
-      "error",
-      "-xerror",
-      "-f",
-      "image2pipe",
-      "-i",
-      "pipe:0",
-      "-frames:v",
-      "1",
-      "-pix_fmt",
-      "rgba",
-      "-c:v",
-      "pam",
-      "-f",
-      "image2pipe",
-      "pipe:1",
-    ],
-    { input, timeout: 10000, maxBuffer: width * height * 4 + 1024 },
-  );
+  // A decoder that could not start or finish says nothing about scene layout.
+  // Retry the same bytes once before reporting a process failure.
+  // https://nodejs.org/api/child_process.html#child_processspawnsynccommand-args-options
+  const decode = () =>
+    spawnSync(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-xerror",
+        // A single still needs no frame parallelism under CPU pressure.
+        // https://ffmpeg.org/ffmpeg-codecs.html#Codec-Options
+        "-threads",
+        "1",
+        "-f",
+        "image2pipe",
+        "-i",
+        "pipe:0",
+        "-frames:v",
+        "1",
+        "-pix_fmt",
+        "rgba",
+        "-c:v",
+        "pam",
+        "-threads",
+        "1",
+        "-f",
+        "image2pipe",
+        "pipe:1",
+      ],
+      { input, timeout: 10_000, killSignal: "SIGKILL", maxBuffer: width * height * 4 + 1024 },
+    );
+  const first = decode();
+  const code = first.error && "code" in first.error ? first.error.code : undefined;
+  const retry = code === "ETIMEDOUT" || code === "EAGAIN";
+  const { stdout, status, error, signal } = retry ? decode() : first;
   if (error && "code" in error && error.code === "ENOENT")
     throw new Error("FFmpeg is required to inspect frames", { cause: error });
+  if (error) throw new Error(`FFmpeg frame inspection failed: ${error.message}`, { cause: error });
+  if (signal) throw new Error(`FFmpeg frame inspection interrupted by ${signal}`);
   const header =
     /^P7\nWIDTH (\d+)\nHEIGHT (\d+)\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n/.exec(
       stdout?.toString("ascii", 0, 128) ?? "",

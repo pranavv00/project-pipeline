@@ -1,3 +1,4 @@
+import { failure, type Diagnostics } from "../pipeline/failure";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -122,9 +123,11 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
     input: ReviewInput,
     reason: HoldReason,
     detail: string,
+    { stack, service }: Diagnostics = {},
   ): Promise<ReviewResult> {
     if (reason === "budget_exceeded") await markVideoFlagged(tx, input.videoId);
-    const state = await move(tx, input, { type: "escalated", reason }, detail);
+    const action = { type: "escalated" as const, reason, stack, service };
+    const state = await move(tx, input, action, detail);
     return { state, hold: reason, detail };
   }
   async function assess({ videoId, packageId }: Packaged, dir: string): Promise<Assessment> {
@@ -206,7 +209,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           if ((await latestEvent(tx, videoId)) !== eventId) return current(tx, videoId);
           const { state } = await getVideoPosition(tx, videoId);
           if (state !== "rendered" && state !== "packaged") return current(tx, videoId);
-          return hold(tx, input, "stage_failed", detail);
+          return hold(tx, input, "stage_failed", detail, input);
         });
       }
       const video = await getVideo(db, videoId);
@@ -236,10 +239,10 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       }
       if (video?.state !== "rendered" || eventId !== (await latestEvent(db, videoId)))
         return current(db, videoId);
-      const stop = (reason: HoldReason, detail: string) =>
+      const stop = (reason: HoldReason, detail: string, diagnostics?: Diagnostics) =>
         atomic(db, videoId, async (tx) =>
           (await latestEvent(tx, videoId)) === eventId
-            ? hold(tx, input, reason, detail)
+            ? hold(tx, input, reason, detail, diagnostics)
             : current(tx, videoId),
         );
       try {
@@ -314,19 +317,22 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           return { videoId, eventId: await latestEvent(tx, videoId), packageId: artifact.id };
         });
       } catch (e) {
-        // The hold says what failed; --verbose shows why.
+        const stopped = (reason: HoldReason, sentence: string) => {
+          const problem = failure(e, sentence);
+          return stop(reason, problem.detail, problem);
+        };
         rt.log.info("packaging failed", {
           videoId,
-          error: e instanceof Error ? e.message : String(e),
+          error: failure(e).detail,
         });
         if (e instanceof OverBudgetError)
-          return stop("budget_exceeded", "Packaging budget exceeded.");
+          return stopped("budget_exceeded", "Packaging budget exceeded.");
         if (
           e instanceof AgentOutputError ||
           e instanceof z.ZodError ||
           e instanceof AgentUnavailableError
         )
-          return stop("stage_failed", "Unable to build a valid package.");
+          return stopped("stage_failed", "Unable to build a valid package.");
         throw e;
       }
     },
@@ -347,14 +353,20 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       } catch (e) {
         rt.log.info("review failed", {
           videoId: input.videoId,
-          error: e instanceof Error ? e.message : String(e),
+          error: failure(e).detail,
         });
         if (e instanceof OverBudgetError)
-          result = { hold: "budget_exceeded", detail: "Reviewer budget exceeded." };
+          result = { hold: "budget_exceeded", ...failure(e, "Reviewer budget exceeded.") };
         else if (e instanceof AgentUnavailableError)
-          result = { hold: "reviewer_unavailable", detail: "Independent reviewer unavailable." };
+          result = {
+            hold: "reviewer_unavailable",
+            ...failure(e, "Independent reviewer unavailable."),
+          };
         else if (e instanceof AgentOutputError || e instanceof z.ZodError)
-          result = { hold: "reviewer_unsure", detail: "Incomplete or invalid review evidence." };
+          result = {
+            hold: "reviewer_unsure",
+            ...failure(e, "Incomplete or invalid review evidence."),
+          };
         else throw e;
       }
       await db.query(
@@ -377,7 +389,8 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         );
         if (!checkpoint.rows.length)
           return hold(tx, input, "stage_failed", "Missing or mismatched independent assessment.");
-        if ("hold" in assessment) return hold(tx, input, assessment.hold, assessment.detail);
+        if ("hold" in assessment)
+          return hold(tx, input, assessment.hold, assessment.detail, assessment);
         if (rt.config.publishMode === "live" && assessment.reviewer === "fixture")
           return hold(
             tx,
