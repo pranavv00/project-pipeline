@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./score": "./src/score.ts",
     ".": "./src/index.ts"
   },
   "scripts": {

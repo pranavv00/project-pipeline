@@ -1,3 +1,4 @@
+import { scoreDemoCommand } from "./score-demo";
 import { collectorsCommand } from "./collectors";
 import { scheduleCommand } from "./schedule";
 import type { Command } from "../command";
@@ -30,6 +31,7 @@ export const COMMANDS: readonly Command[] = [
   editCommand,
   reviewCommand,
   reviewDemoCommand,
+  scoreDemoCommand,
   inboxCommand,
   approveCommand,
   rejectCommand,
