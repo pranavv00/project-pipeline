@@ -39,6 +39,7 @@ export const NO_USAGE: AgentUsage = { inputTokens: 0, outputTokens: 0, costUsd: 
 
 const addUsage = (a: AgentUsage, b: AgentUsage): AgentUsage => ({
   inputTokens: a.inputTokens + b.inputTokens,
+  cachedInputTokens: (a.cachedInputTokens ?? 0) + (b.cachedInputTokens ?? 0),
   outputTokens: a.outputTokens + b.outputTokens,
   costUsd: a.costUsd + b.costUsd,
 });
@@ -85,6 +86,7 @@ export async function runAttempts<T>(
       output: fields.output,
       error: fields.error ?? null,
       inputTokens: fields.usage?.inputTokens ?? 0,
+      cachedInputTokens: fields.usage?.cachedInputTokens,
       outputTokens: fields.usage?.outputTokens ?? 0,
       costUsd: fields.usage?.costUsd ?? 0,
       durationMs: fields.durationMs ?? 0,

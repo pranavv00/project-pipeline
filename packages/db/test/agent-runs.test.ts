@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DEMO_BRAND_ID,
+  DOCUMENTARY_STYLE_ID,
+  listAgentUsage,
   recordAgentRun,
   sumBrandAgentUsage,
   sumVideoAgentUsage,
@@ -42,6 +44,28 @@ describe("agent run log", () => {
     const day = { from: new Date("2026-11-01T00:00:00Z"), to: new Date("2026-11-02T00:00:00Z") };
     await recordAgentRun(db, { ...base, startedAt: new Date("2026-11-01T23:59:00Z") });
     await recordAgentRun(db, { ...base, startedAt: new Date("2026-11-02T00:00:00Z") });
+    expect((await sumBrandAgentUsage(db, DEMO_BRAND_ID, day)).tokens).toBe(150);
+  });
+
+  it("reports a day by role and by video, and keeps a film out of the brand's budget", async () => {
+    const day = { from: new Date("2026-10-01T00:00:00Z"), to: new Date("2026-10-02T00:00:00Z") };
+    const startedAt = new Date("2026-10-01T09:00:00Z");
+    const film = await createVideoAt(db, "approved");
+    await db.query("UPDATE videos SET style_id = $1 WHERE id = $2", [DOCUMENTARY_STYLE_ID, film]);
+    await recordAgentRun(db, { ...base, startedAt });
+    await recordAgentRun(db, {
+      ...base,
+      startedAt,
+      videoId: film,
+      role: "writer",
+      costUsd: 2,
+      cachedInputTokens: 80,
+    });
+    expect(await listAgentUsage(db, DEMO_BRAND_ID, day, "role")).toMatchObject([
+      { name: "writer", runs: 1, inputTokens: 100, cachedInputTokens: 80 },
+      { name: "analyst", cachedInputTokens: 0 },
+    ]);
+    expect(await listAgentUsage(db, DEMO_BRAND_ID, day, "video")).toHaveLength(2);
     expect((await sumBrandAgentUsage(db, DEMO_BRAND_ID, day)).tokens).toBe(150);
   });
 

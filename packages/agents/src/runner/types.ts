@@ -42,7 +42,12 @@ export interface AgentRequest<T> {
   /** Local image files to show the agent, for the frame check and the reviewer. */
   images?: readonly string[];
   /** What the run is charged to. Budgets are per video, or per brand and day when there is no video yet. */
-  scope: { brandId?: BrandId; videoId?: VideoId };
+  scope: {
+    brandId?: BrandId;
+    videoId?: VideoId;
+    /** Set for a film: its budget grows with its chapters and is kept apart from the brand's day. */
+    chapters?: number;
+  };
   /**
    * Names the recording to replay in offline mode, such as a candidate's
    * source item id. It must be stable across runs and safe as a file name.
@@ -59,6 +64,8 @@ export interface AgentRequest<T> {
 
 export interface AgentUsage {
   inputTokens: number;
+  /** The part of the input read from a prompt cache, when the provider says. */
+  cachedInputTokens?: number;
   outputTokens: number;
   costUsd: number;
 }

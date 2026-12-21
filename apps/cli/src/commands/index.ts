@@ -19,6 +19,7 @@ import { editCommand } from "./edit";
 import { rejectCommand } from "./reject";
 import { releaseCommand } from "./release";
 import { reportCommand } from "./report";
+import { usageCommand } from "./usage";
 import { resultsCommand } from "./results";
 import { researchCommand } from "./research";
 import { runDayCommand } from "./run-day";
@@ -54,5 +55,6 @@ export const COMMANDS: readonly Command[] = [
   lookSheetsCommand,
   demoWorldCommand,
   reportCommand,
+  usageCommand,
   resultsCommand,
 ];

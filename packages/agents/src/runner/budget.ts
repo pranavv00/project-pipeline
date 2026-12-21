@@ -29,15 +29,18 @@ export async function overBudgetReason(
   startedAt: Date,
 ): Promise<string | undefined> {
   if (scope.videoId) {
+    const share = scope.chapters ?? 1;
+    const maxTokens = policy.maxTokensPerVideo * share;
+    const maxMillis = policy.maxMillisPerVideo * share;
     const used = await sumVideoAgentUsage(db, scope.videoId);
-    if (used.tokens >= policy.maxTokensPerVideo) {
-      return `video ${scope.videoId} has used ${used.tokens} of ${policy.maxTokensPerVideo} tokens`;
+    if (used.tokens >= maxTokens) {
+      return `video ${scope.videoId} has used ${used.tokens} of ${maxTokens} tokens`;
     }
-    if (used.durationMs >= policy.maxMillisPerVideo) {
-      return `video ${scope.videoId} has used ${used.durationMs} of ${policy.maxMillisPerVideo} ms`;
+    if (used.durationMs >= maxMillis) {
+      return `video ${scope.videoId} has used ${used.durationMs} of ${maxMillis} ms`;
     }
   }
-  if (scope.brandId) {
+  if (scope.brandId && !scope.chapters) {
     const now = startedAt.getTime();
     const from = new Date(now - (now % DAY));
     const used = await sumBrandAgentUsage(db, scope.brandId, {

@@ -188,7 +188,7 @@ export function createFilmActivities(
     const seconds = options.minutes ? options.minutes * 60 : undefined;
     const outline = await outlineFilm(agents, {
       brand,
-      scope,
+      scope: { ...scope, chapters: 1 },
       topic: video.topic,
       angle: video.angle ?? video.topic,
       brief: brief ? FormatBrief.parse(brief.content) : undefined,
@@ -207,6 +207,12 @@ export function createFilmActivities(
     });
     done(`Outlined ${outline.chapters.length} chapters: ${outline.title}`);
     return outline;
+  }
+
+  /** Where a film's calls are charged: a video's budget for each chapter, and one for the outline. */
+  async function chargeTo(videoId: VideoId) {
+    const [{ scope }, outline] = await Promise.all([context(videoId), outlineOf(videoId)]);
+    return { ...scope, chapters: outline.chapters.length + 1 };
   }
 
   /** The renderer's inputs for one revision, on the voice's clock. */
@@ -237,7 +243,8 @@ export function createFilmActivities(
   }
 
   async function firstPlan(videoId: VideoId) {
-    const { brand, style, scope } = await context(videoId);
+    const { brand, style } = await context(videoId);
+    const scope = await chargeTo(videoId);
     const script = await scriptOf(videoId);
     const { ruler } = await outlineOf(videoId);
     const notes = await notesForRole("scene_planner", brand.slug);
@@ -298,7 +305,8 @@ export function createFilmActivities(
 
   /** Redraw only the scenes that failed. The second time, say the line in plain type instead. */
   async function repair(videoId: VideoId, revision: number, problems: readonly Problem[]) {
-    const { brand, style, scope } = await context(videoId);
+    const { brand, style } = await context(videoId);
+    const scope = await chargeTo(videoId);
     const script = await scriptOf(videoId);
     const before = await saved(videoId, "plan:" + (revision - 1));
     const { scenes } = ScenePlan.parse(before?.content);
@@ -355,7 +363,8 @@ export function createFilmActivities(
       if (stage.reuseScript) return { ok: true };
       const result = await agent(async () => {
         if (await saved(videoId, "script")) return {};
-        const { brand, style, scope } = await context(videoId);
+        const { brand, style } = await context(videoId);
+        const scope = await chargeTo(videoId);
         const outline = await outlineOf(videoId);
         const chapters = outlineChapters(outline);
         const notes = await notesForRole("writer", brand.slug);
@@ -483,7 +492,8 @@ export function createFilmActivities(
 
     async check({ videoId, revision }) {
       const { film, voice, tokens, script, spec, plan } = await filmOf(videoId, revision);
-      const { brand, scope } = await context(videoId);
+      const { brand } = await context(videoId);
+      const scope = await chargeTo(videoId);
       return agent(async () => {
         const problems: Problem[] = [];
         for (const aspect of new Set(spec.aspects)) {

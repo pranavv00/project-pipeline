@@ -34,6 +34,7 @@ function usage(value: unknown, fallback: AgentUsage) {
       tokens(u.input_tokens ?? u.prompt_tokens) +
         tokens(u.cache_read_input_tokens ?? u.cache_read_tokens) +
         tokens(u.cache_creation_input_tokens) || fallback.inputTokens,
+    cachedInputTokens: tokens(u.cache_read_input_tokens ?? u.cache_read_tokens),
     outputTokens: tokens(u.output_tokens ?? u.completion_tokens) || fallback.outputTokens,
     costUsd: fallback.costUsd,
   };

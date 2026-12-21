@@ -244,6 +244,16 @@ describe("budgets", () => {
     ]);
   });
 
+  it("grow with a film's chapters", async () => {
+    const videoId = await createVideoAt(db, "approved");
+    await recordAgentRun(db, { ...big, videoId, inputTokens: 1_300_000, durationMs: 0 });
+    const runner = createOfflineRunner({ db });
+    const ask = (chapters: number) =>
+      runner.run(request({ scope: { videoId, chapters }, offline: () => ({ score: 1 }) }));
+    await expect(ask(3)).resolves.toMatchObject({ output: { score: 1 } });
+    await expect(ask(2)).rejects.toBeInstanceOf(OverBudgetError);
+  });
+
   it("stop a video over its time budget", async () => {
     const videoId = await createVideoAt(db, "approved");
     await recordAgentRun(db, { ...big, videoId, inputTokens: 0, durationMs: 31 * 60_000 });

@@ -1755,8 +1755,12 @@ describe("migration preserves every pre-migration row", () => {
         "WHERE key LIKE 'publisher_heartbeat:%'",
       );
 
-      // Apply 0023_mu1_workspaces.sql.
-      const applied = await migrate(db, MIGRATIONS_DIR);
+      // Apply 0023_mu1_workspaces.sql alone: later migrations may change what a row holds.
+      await copyFile(
+        join(MIGRATIONS_DIR, "0023_mu1_workspaces.sql"),
+        join(preDir, "0023_mu1_workspaces.sql"),
+      );
+      const applied = await migrate(db, preDir);
       expect(applied).toEqual(["0023_mu1_workspaces.sql"]);
 
       for (const tbl of preTables) {

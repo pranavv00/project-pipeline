@@ -43,7 +43,7 @@ function layout(p: Props, { stage, tokens, language }: SceneContext) {
       {
         key: "years",
         spec: {
-          text: p.years ? p.years.from + " – " + p.years.to : "",
+          text: p.years ? [...new Set([p.years.from, p.years.to])].join(" – ") : "",
           role: "serif",
           size: 70,
           minSize: 30,

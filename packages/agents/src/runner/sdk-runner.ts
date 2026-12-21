@@ -53,7 +53,7 @@ export interface LiveRunnerOptions {
   cwd?: string;
 }
 
-export const DEFAULT_MODEL = "claude-opus-5-5";
+export const DEFAULT_MODEL = "claude-opus-5-6";
 
 /** Runs agents through the Claude Agent SDK. Each attempt is one fresh, single-shot query. */
 export function createLiveRunner(
@@ -194,13 +194,15 @@ async function* withImages(text: string, paths: readonly string[]): AsyncGenerat
 
 function usageOf(result: SDKResultMessage): AgentUsage {
   let inputTokens = 0;
+  let cachedInputTokens = 0;
   let outputTokens = 0;
   // modelUsage covers every model call in the query; `usage` covers only the main loop.
   for (const m of Object.values(result.modelUsage ?? {})) {
     inputTokens += m.inputTokens + m.cacheReadInputTokens + m.cacheCreationInputTokens;
+    cachedInputTokens += m.cacheReadInputTokens;
     outputTokens += m.outputTokens;
   }
-  return { inputTokens, outputTokens, costUsd: result.total_cost_usd ?? 0 };
+  return { inputTokens, cachedInputTokens, outputTokens, costUsd: result.total_cost_usd ?? 0 };
 }
 
 function toAttempt(
