@@ -9,6 +9,7 @@ import { createTestDb } from "@studio/db/testing";
 import { measureLoudness, probe } from "../../media/src/index";
 import { temporary } from "../../media/src/ffmpeg/run";
 import { DiskStore } from "../../storage/src/index";
+import { allowRehearsalScripts } from "../../agents/src/index";
 import { createRuntime } from "../../workflows/src/runtime";
 import { runProduction } from "../../workflows/src/production/local";
 
@@ -22,6 +23,9 @@ it("produces both demo MP4s from an operator topic and checks their actual media
     try {
       const store = new DiskStore(join(dir, "objects"));
       const rt = await createRuntime({}, { db, store });
+      // This test is about the media, not the words: the topic has no recorded script, so it
+      // opts in to the rehearsal script that a real offline run refuses to use.
+      allowRehearsalScripts(rt.agents);
       const result = await runProduction(rt, {
         brandSlug: "demo",
         topic: "Testing a new coding assistant",
