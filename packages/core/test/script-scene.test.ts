@@ -136,8 +136,8 @@ describe("Script", () => {
 });
 
 describe("the component registry", () => {
-  it("has props and a note for each of the 15 components", () => {
-    expect(COMPONENT_IDS).toHaveLength(15);
+  it("has props and a note for each of the 19 components", () => {
+    expect(COMPONENT_IDS).toHaveLength(19);
     expect(Object.keys(COMPONENT_PROPS).sort()).toEqual([...COMPONENT_IDS].sort());
     expect(Object.keys(COMPONENT_NOTES).sort()).toEqual([...COMPONENT_IDS].sort());
   });

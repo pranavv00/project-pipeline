@@ -9,7 +9,7 @@ import type { Rect } from "./safe-area";
  * is drawn on its own with no wrapping, so what was measured is what is shown.
  */
 
-export type FontRole = "display" | "body" | "mono";
+export type FontRole = "display" | "body" | "mono" | "serif";
 
 /** Devanagari, Vedic Extensions and Devanagari Extended. */
 const DEVANAGARI_RANGES: Array<[number, number]> = [
@@ -17,11 +17,11 @@ const DEVANAGARI_RANGES: Array<[number, number]> = [
   [0x1cd0, 0x1cff],
   [0xa8e0, 0xa8ff],
 ];
+const isDevanagariCp = (cp: number) =>
+  DEVANAGARI_RANGES.some(([from, to]) => cp >= from && cp <= to);
+
 export function hasDevanagari(text: string): boolean {
-  for (const ch of text) {
-    const cp = ch.codePointAt(0)!;
-    if (DEVANAGARI_RANGES.some(([from, to]) => cp >= from && cp <= to)) return true;
-  }
+  for (const ch of text) if (isDevanagariCp(ch.codePointAt(0)!)) return true;
   return false;
 }
 
@@ -31,19 +31,41 @@ const MEASURE_MARGIN = 1.04;
 export interface FontChoice {
   family: string;
   weight: number;
-  /** The brand's Devanagari face, for stray Devanagari inside a Latin run (a string in a code block). */
+  /**
+   * The brand's Devanagari face. The browser takes any glyph the main face
+   * lacks from it, so a Hinglish line keeps its Latin face for Latin words.
+   */
   fallback?: string;
 }
 
-/** Any text with Devanagari in it is set in the brand's Devanagari face. */
+/** True when the family has a glyph for every Devanagari letter Hindi uses. */
+export function coversDevanagari(family: string): boolean {
+  const entry = FONTS[family];
+  if (!entry) return false;
+  const weight = Object.values(entry.weights)[0]!;
+  // क, the virama, the vowel sign aa and the danda: a face with these has the script.
+  return [0x915, 0x94d, 0x93e, 0x964].every((cp) => weight.advances[cp] !== undefined);
+}
+
+/**
+ * The face for one role. A role face that has Devanagari keeps it for Hindi
+ * too; one that does not falls back, glyph by glyph, to the brand's
+ * Devanagari face (the headline Devanagari face for display and serif text).
+ */
 export function chooseFont(
-  text: string,
+  _text: string,
   role: FontRole,
   weight: number,
   fonts: DesignTokens["fonts"],
 ): FontChoice {
-  const family = hasDevanagari(text) ? fonts.devanagari : fonts[role];
-  return { family, weight: nearestWeight(family, weight), fallback: fonts.devanagari };
+  const family = role === "serif" ? (fonts.serif ?? fonts.display) : fonts[role];
+  const headline = role === "display" || role === "serif";
+  const devanagari = coversDevanagari(family)
+    ? family
+    : headline
+      ? (fonts.devanagariDisplay ?? fonts.devanagari)
+      : fonts.devanagari;
+  return { family, weight: nearestWeight(family, weight), fallback: devanagari };
 }
 
 export function nearestWeight(family: string, wanted: number): number {
@@ -57,22 +79,50 @@ export function isBundledFamily(family: string): boolean {
   return FONTS[family] !== undefined;
 }
 
-/** Width in pixels of one run of text. */
-export function measure(text: string, font: FontChoice, size: number, letterSpacingEm = 0): number {
-  const metrics = FONTS[font.family]?.weights[String(font.weight)];
-  if (!metrics) throw new Error(`no metrics for ${font.family} ${font.weight}`);
+function metricsOf(family: string, weight: number) {
+  const metrics = FONTS[family]?.weights[String(nearestWeight(family, weight))];
+  if (!metrics) throw new Error(`no metrics for ${family} ${weight}`);
+  return metrics;
+}
+
+/** The slot a digit takes in a tabular number, in em: the face's widest digit. */
+export function digitSlot(font: FontChoice): number {
+  return metricsOf(font.family, font.weight).digitWidth;
+}
+
+const isDigit = (cp: number) => cp >= 0x30 && cp <= 0x39;
+
+/**
+ * Width in pixels of one run of text. A glyph the face lacks is measured in
+ * the fallback face, as the browser draws it. With `tabular`, every digit takes
+ * the widest digit's slot, which is how TextBlock sets tabular numbers.
+ */
+export function measure(
+  text: string,
+  font: FontChoice,
+  size: number,
+  letterSpacingEm = 0,
+  tabular = false,
+): number {
+  const metrics = metricsOf(font.family, font.weight);
+  const fallback = font.fallback ? metricsOf(font.fallback, font.weight) : undefined;
   let em = 0;
   let count = 0;
   for (const ch of text) {
-    em += metrics.advances[ch.codePointAt(0)!] ?? metrics.fallback;
+    const cp = ch.codePointAt(0)!;
+    if (tabular && isDigit(cp)) em += metrics.digitWidth;
+    else em += metrics.advances[cp] ?? fallback?.advances[cp] ?? metrics.fallback;
     count++;
   }
   return (em + letterSpacingEm * count) * size * MEASURE_MARGIN;
 }
 
+const graphemes = new Intl.Segmenter("hi", { granularity: "grapheme" });
+
 /**
  * Greedy line breaking on spaces. A word wider than the line is broken
- * between characters, so nothing ever runs past the box.
+ * between grapheme clusters, so a Devanagari syllable is never split from its
+ * vowel sign, and nothing ever runs past the box.
  */
 export function wrap(
   text: string,
@@ -80,10 +130,11 @@ export function wrap(
   size: number,
   width: number,
   letterSpacingEm = 0,
+  tabular = false,
 ): string[] {
   const lines: string[] = [];
   let line = "";
-  const fits = (s: string) => measure(s, font, size, letterSpacingEm) <= width;
+  const fits = (s: string) => measure(s, font, size, letterSpacingEm, tabular) <= width;
   for (const word of text.split(/\s+/).filter(Boolean)) {
     const candidate = line ? `${line} ${word}` : word;
     if (fits(candidate)) {
@@ -96,16 +147,58 @@ export function wrap(
       line = word;
       continue;
     }
-    for (const ch of word) {
-      if (line && !fits(line + ch)) {
+    for (const { segment } of graphemes.segment(word)) {
+      if (line && !fits(line + segment)) {
         lines.push(line);
         line = "";
       }
-      line += ch;
+      line += segment;
     }
   }
   if (line) lines.push(line);
   return lines;
+}
+
+/**
+ * Line breaks with no single word left alone on the last line, and, with
+ * `balance`, lines of even length (CSS's text-wrap: balance): the narrowest
+ * width that keeps the same number of lines.
+ */
+export function breakLines(
+  text: string,
+  font: FontChoice,
+  size: number,
+  width: number,
+  options: { letterSpacing?: number; tabular?: boolean; balance?: boolean } = {},
+): string[] {
+  const { letterSpacing = 0, tabular = false, balance = false } = options;
+  const at = (w: number) => wrap(text, font, size, w, letterSpacing, tabular);
+  const lines = at(width);
+  if (lines.length < 2) return lines;
+  const allWords = (ls: string[]) => ls.every((l) => l.length > 0);
+  if (balance) {
+    let lo = width * 0.5;
+    let hi = width;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      if (at(mid).length <= lines.length) hi = mid;
+      else lo = mid;
+    }
+    const balanced = at(hi);
+    if (balanced.length === lines.length && allWords(balanced)) return fixOrphan(balanced);
+  }
+  return fixOrphan(lines);
+
+  function fixOrphan(ls: string[]): string[] {
+    const last = ls.at(-1)!;
+    if (ls.length < 2 || last.includes(" ")) return ls;
+    const prev = ls.at(-2)!.split(" ");
+    if (prev.length < 3) return ls;
+    const moved = prev.pop()!;
+    const candidate = `${moved} ${last}`;
+    if (measure(candidate, font, size, letterSpacing, tabular) > width) return ls;
+    return [...ls.slice(0, -2), prev.join(" "), candidate];
+  }
 }
 
 export interface TextSpec {
@@ -121,7 +214,10 @@ export interface TextSpec {
   letterSpacing?: number;
   uppercase?: boolean;
   align?: "left" | "center" | "right";
+  /** Digits set in equal slots, so a counting number does not jitter. */
   tabular?: boolean;
+  /** Even line lengths. On by default for display and serif text. */
+  balance?: boolean;
 }
 
 export interface FittedText {
@@ -146,16 +242,23 @@ export interface PlacedText extends FittedText {
 
 /** Devanagari matras reach above and below the Latin line, so its lines need more room. */
 function leadingFor(spec: TextSpec, devanagari: boolean): number {
-  return devanagari ? Math.max(spec.lineHeight, 1.45) : spec.lineHeight;
+  return devanagari ? Math.max(spec.lineHeight, spec.weight >= 700 ? 1.5 : 1.45) : spec.lineHeight;
+}
+
+/** Shown text after the spec's case rule. Devanagari has no case, so only Latin changes. */
+export function shownText(spec: Pick<TextSpec, "text" | "uppercase">): string {
+  return spec.uppercase ? spec.text.toLocaleUpperCase("en-IN") : spec.text;
 }
 
 /** The largest size from `spec.size` down to `spec.minSize` at which the text fits in `maxLines` lines of `width`. */
 export function fitText(spec: TextSpec, width: number, fonts: DesignTokens["fonts"]): FittedText {
-  const text = spec.uppercase ? spec.text.toLocaleUpperCase("en-IN") : spec.text;
+  const text = shownText(spec);
   const font = chooseFont(text, spec.role, spec.weight, fonts);
   const devanagari = hasDevanagari(text);
   const lineHeight = leadingFor(spec, devanagari);
   const letterSpacing = devanagari ? 0 : (spec.letterSpacing ?? 0);
+  const tabular = spec.tabular ?? false;
+  const balance = spec.balance ?? (spec.role === "display" || spec.role === "serif");
   const result = (size: number, lines: string[], overflow: boolean): FittedText => ({
     spec,
     font,
@@ -163,7 +266,7 @@ export function fitText(spec: TextSpec, width: number, fonts: DesignTokens["font
     letterSpacing,
     leading: Math.round(size * lineHeight),
     lines,
-    width: Math.max(0, ...lines.map((l) => measure(l, font, size, letterSpacing))),
+    width: Math.max(0, ...lines.map((l) => measure(l, font, size, letterSpacing, tabular))),
     height: Math.round(size * lineHeight) * lines.length,
     overflow,
   });
@@ -171,10 +274,13 @@ export function fitText(spec: TextSpec, width: number, fonts: DesignTokens["font
   for (let size = spec.size; size > spec.minSize; size = Math.floor(size * 0.95)) sizes.push(size);
   sizes.push(spec.minSize);
   for (const size of sizes) {
-    const lines = wrap(text, font, size, width, letterSpacing);
-    if (lines.length <= spec.maxLines) return result(size, lines, false);
+    const lines = wrap(text, font, size, width, letterSpacing, tabular);
+    if (lines.length <= spec.maxLines) {
+      const broken = breakLines(text, font, size, width, { letterSpacing, tabular, balance });
+      return result(size, broken.length <= spec.maxLines ? broken : lines, false);
+    }
   }
-  const lines = wrap(text, font, spec.minSize, width, letterSpacing);
+  const lines = wrap(text, font, spec.minSize, width, letterSpacing, tabular);
   return result(spec.minSize, lines, true);
 }
 
@@ -251,4 +357,9 @@ export function stack(
     }
     scale *= 0.94;
   }
+}
+
+/** Moves placed text by an offset. */
+export function shift(t: PlacedText, dx: number, dy: number): PlacedText {
+  return { ...t, rect: { ...t.rect, x: t.rect.x + dx, y: t.rect.y + dy } };
 }

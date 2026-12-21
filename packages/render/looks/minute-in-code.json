@@ -1,0 +1,45 @@
+{
+  "colors": {
+    "background": "#101418",
+    "surface": "#181E27",
+    "text": "#E6EDF3",
+    "muted": "#8B96A5",
+    "accent": "#34D399",
+    "accentAlt": "#38BDF8",
+    "positive": "#34D399",
+    "negative": "#F87171",
+    "captionText": "#E6EDF3",
+    "captionHighlight": "#34D399",
+    "captionBackground": "#0B0E12"
+  },
+  "fonts": {
+    "display": "Space Grotesk",
+    "body": "Space Grotesk",
+    "mono": "IBM Plex Mono",
+    "devanagari": "IBM Plex Sans Devanagari"
+  },
+  "radius": 10,
+  "motion": {
+    "easing": [0.16, 1, 0.3, 1],
+    "enterMs": 240,
+    "staggerMs": 50,
+    "exitMs": 160,
+    "transitionMs": 240
+  },
+  "captions": {
+    "position": "bottom",
+    "maxWordsPerLine": 3,
+    "uppercase": false,
+    "treatment": "plain",
+    "activeWord": "box"
+  },
+  "look": {
+    "background": "editor",
+    "grain": 0,
+    "card": "flat",
+    "emphasis": "color",
+    "uppercaseHeadlines": false,
+    "progress": false,
+    "anchor": "top"
+  }
+}

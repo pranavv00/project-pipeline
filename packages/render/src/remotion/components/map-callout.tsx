@@ -3,7 +3,8 @@ import type { ComponentProps } from "@studio/core";
 import type { Rect } from "../../layout/safe-area";
 import { stack, type StackItem } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
-import { enter, riseStyle, TextBlock } from "../ui";
+import { enter, sceneFrame } from "../motion";
+import { Card, riseStyle, TextBlock } from "../ui";
 import { pinFor, projection, REGIONS } from "./geo";
 
 type Props = ComponentProps["map_callout"];
@@ -20,12 +21,14 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: props.place,
         role: "display",
         weight: 800,
-        size: portrait ? 64 : 60,
-        minSize: 36,
+        size: portrait ? 84 : 76,
+        minSize: 40,
         maxLines: 2,
-        lineHeight: 1.05,
+        lineHeight: 1.04,
+        letterSpacing: -0.015,
+        uppercase: tokens.look.uppercaseHeadlines,
       },
-      gapAfter: 16,
+      gapAfter: 18,
     },
   ];
   if (props.note) {
@@ -34,9 +37,9 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
       spec: {
         text: props.note,
         role: "body",
-        weight: 400,
-        size: portrait ? 38 : 36,
-        minSize: 26,
+        weight: 500,
+        size: portrait ? 44 : 40,
+        minSize: 28,
         maxLines: 3,
         lineHeight: 1.3,
       },
@@ -79,10 +82,14 @@ function finish(
 }
 
 function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
-  const frame = useCurrentFrame();
+  const frame = sceneFrame(useCurrentFrame(), ctx);
   const { texts, card, polys, pin, frame: box } = layout(props, ctx);
-  const { colors, motion, radius } = ctx.tokens;
+  const { tokens } = ctx;
+  const { colors, motion } = tokens;
   const p = (i: number) => enter(frame, ctx.fps, motion, i);
+  // The outline draws itself first, then fills, then the pin drops.
+  const outline = enter(frame, ctx.fps, motion, 0, 0, motion.enterMs * 2.2);
+  const filled = enter(frame, ctx.fps, motion, 2);
   const pulse = (frame % Math.round(ctx.fps * 1.4)) / (ctx.fps * 1.4);
   const drop = p(3);
   const id = `dots-${props.region}`;
@@ -91,7 +98,7 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
       <svg
         width={ctx.stage.width}
         height={ctx.stage.height}
-        style={{ position: "absolute", left: 0, top: 0, opacity: p(0) }}
+        style={{ position: "absolute", left: 0, top: 0 }}
       >
         <defs>
           <pattern id={id} width={14} height={14} patternUnits="userSpaceOnUse" x={box.x} y={box.y}>
@@ -109,15 +116,19 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
                 .join(" ") + " Z";
             return (
               <g key={i}>
+                <path d={d} fill={`${colors.accentAlt}14`} opacity={filled} />
+                <path d={d} fill={`url(#${id})`} opacity={0.55 * filled} />
                 <path
                   d={d}
-                  fill={`${colors.accentAlt}14`}
+                  fill="none"
                   stroke={colors.accentAlt}
-                  strokeOpacity={0.45}
-                  strokeWidth={2}
+                  strokeOpacity={0.7}
+                  strokeWidth={3}
                   strokeLinejoin="round"
+                  pathLength={1}
+                  strokeDasharray="1 1"
+                  strokeDashoffset={1 - outline}
                 />
-                <path d={d} fill={`url(#${id})`} opacity={0.55} />
               </g>
             );
           })}
@@ -142,17 +153,10 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
         </g>
       </svg>
       <div style={riseStyle(p(2), 30)}>
-        <div
-          style={{
-            position: "absolute",
-            left: card.x,
-            top: card.y,
-            width: card.w,
-            height: card.h,
-            borderRadius: radius,
-            background: colors.surface,
-            borderLeft: `10px solid ${colors.accent}`,
-          }}
+        <Card
+          {...card}
+          tokens={tokens}
+          accentEdge={{ side: "left", color: colors.accent, size: 12 }}
         />
         <TextBlock t={texts.place!} color={colors.text} />
         {texts.note && <TextBlock t={texts.note} color={colors.muted} />}

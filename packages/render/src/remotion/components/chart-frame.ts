@@ -3,15 +3,19 @@ import { labels } from "../ui";
 import type { Rect, Stage } from "../../layout/safe-area";
 import { fitText, place, stack, type PlacedText, type StackItem } from "../../layout/text";
 
+/** Smallest axis or label text, by aspect. Under this it does not read on a phone. */
+export const CHART_TEXT_MIN = { portrait: 28, landscape: 24 } as const;
+
 /**
  * The parts every chart shares: a title (with the unit under it) at the top,
- * the source at the bottom, and the plot rect between them.
+ * the source pinned at the bottom, and the plot rect between them.
  */
 export function chartFrame(
   stage: Stage,
   tokens: DesignTokens,
   language: Language,
   head: { title: string; source?: string; unit?: string },
+  reserveBottom = 0,
 ): { texts: Record<string, PlacedText>; plot: Rect } {
   const portrait = stage.aspect === "9:16";
   const c = stage.content;
@@ -22,12 +26,15 @@ export function chartFrame(
         text: head.title,
         role: "display",
         weight: 800,
-        size: portrait ? 68 : 60,
-        minSize: 38,
-        maxLines: 2,
-        lineHeight: 1.06,
+        size: portrait ? 72 : 64,
+        minSize: 34,
+        maxLines: portrait ? 3 : 2,
+        lineHeight: 1.04,
+        letterSpacing: -0.015,
+        uppercase: tokens.look.uppercaseHeadlines,
       },
-      gapAfter: 12,
+      width: portrait ? c.w : Math.min(c.w, 1400),
+      gapAfter: 14,
     },
   ];
   // "%" is shown on each value instead.
@@ -37,15 +44,15 @@ export function chartFrame(
       spec: {
         text: labels(language).unit(head.unit),
         role: "body",
-        weight: 400,
-        size: 30,
-        minSize: 24,
+        weight: 500,
+        size: portrait ? 32 : 30,
+        minSize: 26,
         maxLines: 1,
         lineHeight: 1.3,
       },
     });
   }
-  const top = stack(items, { ...c, h: Math.round(c.h * 0.3) }, tokens.fonts, "top");
+  const top = stack(items, { ...c, h: Math.round(c.h * 0.32) }, tokens.fonts, "top");
   const texts: Record<string, PlacedText> = { ...top.texts };
   let bottom = c.y + c.h;
   if (head.source) {
@@ -53,9 +60,9 @@ export function chartFrame(
       {
         text: `${labels(language).source}: ${head.source}`,
         role: "body",
-        weight: 400,
+        weight: 500,
         size: portrait ? 28 : 26,
-        minSize: 20,
+        minSize: portrait ? CHART_TEXT_MIN.portrait - 4 : 22,
         maxLines: 1,
         lineHeight: 1.3,
       },
@@ -64,9 +71,10 @@ export function chartFrame(
     );
     bottom -= source.height;
     texts.source = place(source, { x: c.x, y: bottom, w: c.w, h: source.height });
-    bottom -= 28;
+    bottom -= portrait ? 36 : 24;
   }
-  const plotTop = c.y + top.height + (portrait ? 56 : 44);
+  bottom -= reserveBottom;
+  const plotTop = c.y + top.height + (portrait ? 64 : 40);
   return { texts, plot: { x: c.x, y: plotTop, w: c.w, h: bottom - plotTop } };
 }
 

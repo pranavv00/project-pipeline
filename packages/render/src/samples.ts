@@ -5,13 +5,15 @@ import {
   type AspectRatio,
   type CaptionToken,
   type ComponentId,
-  type ComponentProps,
+  type ComponentInput,
   type DesignTokens,
   type Language,
   type StyleSpec,
   type TimedScene,
   type VoicedLine,
 } from "@studio/core";
+import { previewScript, type PreviewScene } from "./style-previews";
+import { tokensForStyle } from "./tokens";
 
 /**
  * Sample content written for this project: a made-up day of tech news, so a
@@ -19,7 +21,7 @@ import {
  * invented for the demo and every name is generic.
  */
 
-type Sample<K extends ComponentId> = { props: ComponentProps[K]; narration: string };
+type Sample<K extends ComponentId> = { props: ComponentInput[K]; narration: string };
 type Samples = { [K in ComponentId]: Sample<K> };
 
 const ENGLISH: Samples = {
@@ -159,6 +161,49 @@ const ENGLISH: Samples = {
     },
     narration: "Follow for tomorrow's update. See you then.",
   },
+  flow_chain: {
+    props: {
+      title: "How a fee cut reaches you",
+      steps: [
+        { label: "Fee cut", detail: "2% to 1% on card payments", icon: "policy" },
+        { label: "Shops save", detail: "₹10 on every ₹1,000", icon: "store" },
+        { label: "You pay less", detail: "If shops pass it on", icon: "wallet" },
+      ],
+    },
+    narration: "The fee is cut, shops save, and you may pay less.",
+  },
+  worked_math: {
+    props: {
+      title: "A ₹1,000 order",
+      rows: [
+        { label: "Order value", value: "₹1,000" },
+        { label: "Old card fee at 2%", value: "₹20", op: "+" },
+        { label: "New fee at 1%", value: "₹10", op: "-" },
+      ],
+      result: { label: "You save", value: "₹10" },
+      note: "If the shop passes the whole cut on",
+    },
+    narration: "On a ₹1,000 order, the fee falls from ₹20 to ₹10.",
+  },
+  verdict_stamp: {
+    props: {
+      claim: "Your phone's camera is always recording you for ads",
+      verdict: "false",
+      basis: "Studio demo tests found no recording without the camera light on",
+    },
+    narration: "Is your camera always recording you? False.",
+  },
+  document_highlight: {
+    props: {
+      document: "Demo Pay Terms of Service",
+      section: "§ 7.2, p. 14",
+      excerpt:
+        "We may use transaction data, including merchant names and amounts, to personalise offers shown to you and to our partners.",
+      highlight: "shown to you and to our partners",
+      plain: "What you buy can shape the ads partners show",
+    },
+    narration: "The terms say offers can be shown to you and to our partners.",
+  },
 };
 
 const HINDI: Samples = {
@@ -285,6 +330,49 @@ const HINDI: Samples = {
     },
     narration: "कल फिर मिलते हैं, फ़ॉलो करना न भूलें।",
   },
+  flow_chain: {
+    props: {
+      title: "फ़ीस घटी तो आप तक कैसे पहुँचेगी",
+      steps: [
+        { label: "फ़ीस में कटौती", detail: "कार्ड पेमेंट पर 2% से 1%", icon: "policy" },
+        { label: "दुकान की बचत", detail: "हर ₹1,000 पर ₹10", icon: "store" },
+        { label: "आपका बिल घटा", detail: "अगर दुकान फ़ायदा दे", icon: "wallet" },
+      ],
+    },
+    narration: "फ़ीस घटी, दुकान ने बचाया, और आपका बिल घट सकता है।",
+  },
+  worked_math: {
+    props: {
+      title: "₹1,000 का ऑर्डर",
+      rows: [
+        { label: "ऑर्डर की क़ीमत", value: "₹1,000" },
+        { label: "पुरानी फ़ीस 2%", value: "₹20", op: "+" },
+        { label: "नई फ़ीस 1%", value: "₹10", op: "-" },
+      ],
+      result: { label: "आपकी बचत", value: "₹10" },
+      note: "अगर दुकान पूरी कटौती आगे बढ़ाए",
+    },
+    narration: "₹1,000 के ऑर्डर पर फ़ीस ₹20 से घटकर ₹10 हो जाती है।",
+  },
+  verdict_stamp: {
+    props: {
+      claim: "आपके फ़ोन का कैमरा विज्ञापनों के लिए हमेशा रिकॉर्ड करता है",
+      verdict: "false",
+      basis: "स्टूडियो के डेमो टेस्ट में कैमरा लाइट के बिना कोई रिकॉर्डिंग नहीं मिली",
+    },
+    narration: "क्या कैमरा हमेशा रिकॉर्ड करता है? ग़लत।",
+  },
+  document_highlight: {
+    props: {
+      document: "डेमो पे की सेवा शर्तें",
+      section: "§ 7.2, पेज 14",
+      excerpt:
+        "हम लेन-देन की जानकारी, जिसमें दुकानों के नाम और रकम शामिल हैं, आपको और हमारे साझेदारों को दिखाए जाने वाले ऑफ़र के लिए इस्तेमाल कर सकते हैं।",
+      highlight: "आपको और हमारे साझेदारों को दिखाए जाने वाले ऑफ़र",
+      plain: "आपकी ख़रीदारी से साझेदारों के विज्ञापन तय हो सकते हैं",
+    },
+    narration: "शर्तों के मुताबिक़ ऑफ़र आपको और हमारे साझेदारों को दिखाए जा सकते हैं।",
+  },
 };
 
 export function sampleFor<K extends ComponentId>(component: K, language: Language): Sample<K> {
@@ -372,28 +460,89 @@ export function sampleInput(options: {
 }
 
 /**
- * What a style looks like, from our own demo text: its components in order,
- * ending on the end card, with its caption treatment.
+ * How long a preview scene holds for its narration: the reading pace of an
+ * explainer voice (about 2.5 words a second in English, 2.2 in Hindi), with
+ * room to land and breathe, and never under 2.4 seconds.
+ */
+export function previewSceneMs(narration: string, language: Language): number {
+  const words = narration.split(/\s+/).filter(Boolean).length;
+  const pace = language === "hi" ? 2.2 : 2.5;
+  return Math.max(2400, Math.round(((words / pace) * 1000 + 900) / 100) * 100);
+}
+
+/** A render input from a written script: each scene holds for its narration. */
+export function scriptInput(options: {
+  scenes: readonly PreviewScene[];
+  aspect: AspectRatio;
+  tokens: DesignTokens;
+  language: Language;
+  captionStyle: RenderInput["captionStyle"];
+}): RenderInput {
+  const scenes: TimedScene[] = [];
+  const lines: VoicedLine[] = [];
+  let at = 0;
+  options.scenes.forEach((s, i) => {
+    const length = previewSceneMs(s.narration, options.language);
+    const lineId = `L${i + 1}`;
+    lines.push(sampleVoicedLine(lineId, s.narration, at + 200, at + length - 500));
+    scenes.push({
+      id: `S${i + 1}`,
+      component: s.component,
+      props: s.props,
+      transition: s.transition,
+      lineIds: [lineId],
+      startMs: at,
+      endMs: at + length,
+    });
+    at += length;
+  });
+  return RenderInput.parse({
+    aspect: options.aspect,
+    fps: RENDER_FPS,
+    durationMs: at,
+    language: options.language,
+    tokens: options.tokens,
+    captionStyle: options.captionStyle,
+    scenes,
+    lines,
+  });
+}
+
+/**
+ * What a style looks like, from our own demo text. A style with a look plays
+ * its scripted preview in the look, wearing the brand's name and handle;
+ * any other style plays its components in order, ending on the end card,
+ * in the brand's own tokens.
  */
 export function stylePreview(
-  style: Pick<StyleSpec, "components" | "captionStyle">,
+  style: Pick<StyleSpec, "components" | "captionStyle" | "look">,
   tokens: DesignTokens,
   aspect: AspectRatio,
   language: Language = "en",
 ): RenderInput {
+  const script = style.look ? previewScript(style.look, language) : undefined;
+  if (style.look && script) {
+    return scriptInput({
+      scenes: script,
+      aspect,
+      tokens: tokensForStyle(tokens, style),
+      language,
+      captionStyle: style.captionStyle,
+    });
+  }
   const body = style.components.filter((c) => c !== "end_card");
   const components = style.components.includes("end_card") ? [...body, "end_card" as const] : body;
   return sampleInput({
     components,
     aspect,
-    tokens,
+    tokens: style.look ? tokensForStyle(tokens, style) : tokens,
     language,
     captionStyle: style.captionStyle,
     sceneMs: 2500,
   });
 }
 
-/** All 15 components back to back, for Remotion Studio. */
+/** Every component back to back, for Remotion Studio. */
 export function showcaseInput(
   tokens: DesignTokens,
   aspect: AspectRatio,

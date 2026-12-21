@@ -1,19 +1,29 @@
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { ComponentProps } from "@studio/core";
-import { stack, type StackItem } from "../../layout/text";
+import { measure, stack, type StackItem } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
-import { enter, riseStyle, TextBlock } from "../ui";
+import {
+  countProgress,
+  countUp,
+  enter,
+  holdDrift,
+  landPop,
+  msToFrames,
+  sceneFrame,
+} from "../motion";
+import { inkOn, riseStyle, TextBlock } from "../ui";
+import { driftStyle, untabular } from "./kit";
 
 type Props = ComponentProps["stat_callout"];
 
 /** Room for the arrow and padding on the left of the delta pill. */
-const PILL_LEAD = 76;
-const PILL_PAD = 26;
+const PILL_LEAD = 72;
+const PILL_PAD = 28;
 
 function layout(props: Props, { stage, tokens }: SceneContext) {
   const portrait = stage.aspect === "9:16";
   const c = stage.content;
-  const w = portrait ? c.w : Math.min(c.w, 1500);
+  const w = portrait ? c.w : Math.min(c.w, 1560);
   const items: StackItem[] = [
     {
       key: "value",
@@ -21,14 +31,14 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: props.value,
         role: "display",
         weight: 800,
-        size: portrait ? 300 : 280,
+        size: portrait ? 300 : 290,
         minSize: 96,
         maxLines: 1,
-        lineHeight: 1,
-        letterSpacing: -0.03,
+        lineHeight: 1.02,
+        letterSpacing: -0.035,
         tabular: true,
       },
-      gapAfter: 30,
+      gapAfter: portrait ? 44 : 34,
     },
   ];
   if (props.delta) {
@@ -38,14 +48,14 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: props.delta,
         role: "body",
         weight: 700,
-        size: 44,
+        size: portrait ? 44 : 40,
         minSize: 30,
         maxLines: 1,
-        lineHeight: 1.75,
+        lineHeight: 1.7,
         tabular: true,
       },
-      width: w - PILL_LEAD - PILL_PAD,
-      gapAfter: 40,
+      width: Math.min(w, 760) - PILL_LEAD - PILL_PAD,
+      gapAfter: portrait ? 44 : 36,
     });
   }
   items.push({
@@ -53,58 +63,78 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
     spec: {
       text: props.label,
       role: "body",
-      weight: 700,
-      size: portrait ? 58 : 52,
-      minSize: 32,
+      weight: 600,
+      size: portrait ? 60 : 54,
+      minSize: 34,
       maxLines: 3,
-      lineHeight: 1.2,
+      lineHeight: 1.18,
     },
+    width: Math.min(w, portrait ? w : 1180),
   });
-  const { texts } = stack(items, { x: c.x, y: c.y, w, h: c.h }, tokens.fonts, "center");
+  const anchor =
+    tokens.look.anchor === "top" ? "top" : tokens.look.anchor === "bottom" ? "bottom" : "center";
+  const { texts } = stack(items, { x: c.x, y: c.y, w, h: c.h }, tokens.fonts, anchor);
   const delta = texts.delta;
   if (delta) texts.delta = { ...delta, rect: { ...delta.rect, x: delta.rect.x + PILL_LEAD } };
   return { texts };
 }
 
-/** Counts the number in a value like "₹1,240 Cr" or "42%" up from zero, keeping its prefix, suffix and grouping. */
-function countUp(value: string, progress: number): string {
-  const match = /^(\D*?)(\d[\d,]*(?:\.\d+)?)(.*)$/.exec(value);
-  if (!match || progress >= 1) return value;
-  const [, prefix, number, suffix] = match as unknown as [string, string, string, string];
-  const target = Number(number.replace(/,/g, ""));
-  const decimals = number.split(".")[1]?.length ?? 0;
-  const indian = /\d,\d\d,\d{3}/.test(number);
-  const grouped = number.includes(",");
-  const current = target * progress;
-  const formatted = grouped
-    ? new Intl.NumberFormat(indian ? "en-IN" : "en-US", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      }).format(current)
-    : current.toFixed(decimals);
-  return `${prefix}${formatted}${suffix}`;
-}
-
 function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
-  const frame = useCurrentFrame();
+  const raw = useCurrentFrame();
+  const frame = sceneFrame(raw, ctx);
   const { texts } = layout(props, ctx);
-  const { colors, motion, radius } = ctx.tokens;
-  const p = (i: number) => enter(frame, ctx.fps, motion, i);
-  const counting = enter(frame, ctx.fps, { ...motion, enterMs: motion.enterMs * 2.2 }, 0);
+  const { tokens, fps } = ctx;
+  const { colors, motion, radius } = tokens;
   const value = texts.value!;
+  const { progress, landMs } = countProgress(frame, ctx, props.value, motion.enterMs + 900, 0);
+  const landed = frame >= msToFrames(landMs, fps);
+  const pop = landPop(frame, fps, landMs, 0.05);
+  const after = (i: number) => enter(frame, fps, motion, i, landMs - 120);
   const direction = props.direction ?? "flat";
   const tone =
     direction === "up" ? colors.positive : direction === "down" ? colors.negative : colors.muted;
   const delta = texts.delta;
+  const label = texts.label!;
+  const shownValue = countUp(value.lines.join(" "), progress);
+  // Digits count in equal slots so the number does not jitter, then settle to the face's own spacing.
+  const settled = progress >= 1;
+  const valueWidth = measure(
+    value.lines[0]!,
+    value.font,
+    value.fontSize,
+    value.letterSpacing,
+    !settled,
+  );
+  const valueShown = settled ? untabular(value) : value;
+  const marker = tokens.look.emphasis === "marker";
+  const drift = holdDrift(Math.max(0, raw - msToFrames(landMs, fps)), fps);
   return (
-    <AbsoluteFill>
+    <AbsoluteFill style={driftStyle(drift, value.rect.x, value.rect.y + value.rect.h)}>
+      {/* A rule under the number grows as it counts, and is full when the number lands. */}
+      <div
+        style={{
+          position: "absolute",
+          left: value.rect.x,
+          top: marker ? value.rect.y + value.rect.h * 0.52 : value.rect.y + value.rect.h + 6,
+          width: valueWidth * (marker ? after(0) : progress),
+          height: marker ? value.rect.h * 0.4 : 10,
+          borderRadius: marker ? 4 : 5,
+          background: marker ? colors.captionHighlight : colors.accent,
+          opacity: marker ? 0.9 : 0.35 + 0.65 * (landed ? 1 : 0),
+        }}
+      />
       <TextBlock
-        t={{ ...value, lines: [countUp(value.lines.join(" "), counting)] }}
-        color={colors.accent}
-        style={riseStyle(p(0), 30)}
+        t={valueShown}
+        lines={[shownValue]}
+        color={marker ? colors.text : colors.accent}
+        style={{
+          ...riseStyle(enter(frame, fps, motion, 0), 30),
+          transform: `${riseStyle(enter(frame, fps, motion, 0), 30).transform} scale(${pop})`,
+          transformOrigin: `0px ${value.rect.h}px`,
+        }}
       />
       {delta && (
-        <>
+        <div style={{ opacity: after(1), transform: `translateY(${(1 - after(1)) * 16}px)` }}>
           <div
             style={{
               position: "absolute",
@@ -112,44 +142,35 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
               top: delta.rect.y,
               width: PILL_LEAD + delta.width + PILL_PAD,
               height: delta.rect.h,
-              borderRadius: delta.rect.h / 2,
-              background: `${tone}26`,
-              border: `3px solid ${tone}`,
-              opacity: p(2),
+              borderRadius: Math.min(delta.rect.h / 2, radius * 2 + 8),
+              background: tone,
             }}
           >
             <svg
-              width={36}
-              height={36}
+              width={34}
+              height={34}
               viewBox="0 0 24 24"
-              style={{ position: "absolute", left: 26, top: (delta.rect.h - 36) / 2 - 3 }}
+              style={{ position: "absolute", left: 24, top: (delta.rect.h - 34) / 2 }}
             >
               {direction === "flat" ? (
-                <rect x={3} y={10} width={18} height={4} rx={2} fill={tone} />
+                <rect x={3} y={10} width={18} height={4} rx={2} fill={inkOn(tone)} />
               ) : (
                 <path
-                  d="M12 3 L21 15 H15 V21 H9 V15 H3 Z"
-                  fill={tone}
+                  d="M12 3 L21 14 H15.5 V21 H8.5 V14 H3 Z"
+                  fill={inkOn(tone)}
                   transform={direction === "down" ? "rotate(180 12 12)" : undefined}
                 />
               )}
             </svg>
           </div>
-          <TextBlock t={delta} color={tone} style={{ opacity: p(2) }} />
-        </>
+          <TextBlock t={delta} color={inkOn(tone)} />
+        </div>
       )}
-      <div
-        style={{
-          position: "absolute",
-          left: texts.label!.rect.x,
-          top: texts.label!.rect.y - 22,
-          width: 96 * p(3),
-          height: 6,
-          borderRadius: radius,
-          background: colors.muted,
-        }}
+      <TextBlock
+        t={label}
+        color={colors.text}
+        reveal={(i) => enter(frame, fps, motion, i + 1, 80)}
       />
-      <TextBlock t={texts.label!} color={colors.text} style={riseStyle(p(3), 20)} />
     </AbsoluteFill>
   );
 }

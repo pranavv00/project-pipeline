@@ -17,18 +17,31 @@
     "display": "Bricolage Grotesque",
     "body": "Inter",
     "mono": "IBM Plex Mono",
-    "devanagari": "Noto Sans Devanagari"
+    "devanagari": "IBM Plex Sans Devanagari"
   },
   "radius": 14,
   "motion": {
     "easing": [0.16, 1, 0.3, 1],
     "enterMs": 420,
-    "staggerMs": 70
+    "staggerMs": 70,
+    "exitMs": 220,
+    "transitionMs": 360
   },
   "captions": {
     "position": "bottom",
     "maxWordsPerLine": 3,
-    "uppercase": true
+    "uppercase": true,
+    "treatment": "pill",
+    "activeWord": "box"
   },
-  "handle": "@techin24"
+  "handle": "@techin24",
+  "look": {
+    "background": "glow",
+    "grain": 0,
+    "card": "surface",
+    "emphasis": "color",
+    "uppercaseHeadlines": false,
+    "progress": false,
+    "anchor": "center"
+  }
 }

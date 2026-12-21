@@ -2,7 +2,8 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { ComponentProps } from "@studio/core";
 import { stack, type StackItem } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
-import { enter, labels, riseStyle, TextBlock } from "../ui";
+import { enter, sceneFrame } from "../motion";
+import { Card, labels, riseStyle, TextBlock } from "../ui";
 
 type Props = ComponentProps["source_card"];
 
@@ -35,8 +36,8 @@ function layout(props: Props, { stage, tokens, language }: SceneContext) {
         text: props.publisher,
         role: "display",
         weight: 800,
-        size: portrait ? 56 : 52,
-        minSize: 32,
+        size: portrait ? 64 : 60,
+        minSize: 34,
         maxLines: 2,
         lineHeight: 1.08,
       },
@@ -46,12 +47,12 @@ function layout(props: Props, { stage, tokens, language }: SceneContext) {
       key: "headline",
       spec: {
         text: props.headline,
-        role: "body",
-        weight: 700,
-        size: portrait ? 50 : 46,
-        minSize: 28,
+        weight: tokens.fonts.serif ? 600 : 700,
+        role: tokens.fonts.serif ? "serif" : "body",
+        size: portrait ? 56 : 52,
+        minSize: 30,
         maxLines: 5,
-        lineHeight: 1.25,
+        lineHeight: 1.24,
       },
       gapAfter: 30,
     },
@@ -82,26 +83,19 @@ function layout(props: Props, { stage, tokens, language }: SceneContext) {
 }
 
 function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
-  const frame = useCurrentFrame();
+  const frame = sceneFrame(useCurrentFrame(), ctx);
   const { texts, card } = layout(props, ctx);
-  const { colors, motion, radius } = ctx.tokens;
+  const { tokens } = ctx;
+  const { colors, motion } = tokens;
   const p = (i: number) => enter(frame, ctx.fps, motion, i);
   const divider = texts.headline!.rect.y - 15;
   return (
     <AbsoluteFill>
       <div style={{ ...riseStyle(p(0), 50), position: "absolute", inset: 0 }}>
-        <div
-          style={{
-            position: "absolute",
-            left: card.x,
-            top: card.y,
-            width: card.w,
-            height: card.h,
-            borderRadius: radius,
-            background: colors.surface,
-            border: `2px solid ${colors.text}14`,
-            boxShadow: `0 30px 90px ${colors.background}`,
-          }}
+        <Card
+          {...card}
+          tokens={tokens}
+          accentEdge={{ side: "top", color: colors.accent, size: 10 }}
         />
         <div
           style={{
@@ -115,11 +109,7 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
         />
         <TextBlock t={texts.label!} color={colors.accent} />
         <TextBlock t={texts.publisher!} color={colors.text} style={riseStyle(p(1), 16)} />
-        <TextBlock
-          t={texts.headline!}
-          color={colors.text}
-          style={{ ...riseStyle(p(2), 16), opacity: 0.92 * p(2) }}
-        />
+        <TextBlock t={texts.headline!} color={colors.text} reveal={(i) => p(i + 2)} />
         {texts.date && (
           <TextBlock t={texts.date} color={colors.muted} style={riseStyle(p(3), 12)} />
         )}

@@ -2,11 +2,12 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { ComponentProps } from "@studio/core";
 import { fitText, place, stack, type StackItem } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
-import { enter, riseStyle, TextBlock } from "../ui";
+import { enter, msToFrames, revealTimes, sceneFrame } from "../motion";
+import { inkOn, riseStyle, TextBlock } from "../ui";
 
 type Props = ComponentProps["bullet_list"];
 
-const NUMBER_W = 96;
+const NUMBER_W = 104;
 
 function layout(props: Props, { stage, tokens }: SceneContext) {
   const portrait = stage.aspect === "9:16";
@@ -20,12 +21,14 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: props.title,
         role: "display",
         weight: 800,
-        size: portrait ? 76 : 66,
-        minSize: 40,
-        maxLines: 2,
-        lineHeight: 1.05,
+        size: portrait ? 80 : 84,
+        minSize: 36,
+        maxLines: portrait ? 3 : 2,
+        lineHeight: 1.03,
+        letterSpacing: -0.015,
+        uppercase: tokens.look.uppercaseHeadlines,
       },
-      gapAfter: portrait ? 60 : 44,
+      gapAfter: portrait ? 64 : 44,
     });
   }
   props.items.forEach((item, i) => {
@@ -35,94 +38,102 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: item,
         role: "body",
         weight: 700,
-        size: portrait ? 50 : 44,
-        minSize: 28,
+        size: portrait ? 54 : 58,
+        minSize: 30,
         maxLines: 3,
-        lineHeight: 1.22,
+        lineHeight: 1.2,
         align: "right",
       },
       width: w - NUMBER_W,
-      gapAfter: portrait ? 44 : 30,
+      gapAfter: portrait ? 48 : 36,
     });
   });
-  const { texts } = stack(items, { x: c.x, y: c.y, w, h: c.h }, tokens.fonts, "center");
+  const anchor =
+    tokens.look.anchor === "bottom" ? "bottom" : tokens.look.anchor === "top" ? "top" : "center";
+  const { texts } = stack(items, { x: c.x, y: c.y, w, h: c.h }, tokens.fonts, anchor);
   props.items.forEach((_, i) => {
     const item = texts[`item${i}`]!;
     const n = fitText(
       {
         text: String(i + 1).padStart(2, "0"),
-        role: "mono",
-        weight: 500,
-        size: Math.round(item.fontSize * 0.8),
-        minSize: 20,
+        role: "display",
+        weight: 800,
+        size: Math.round(item.fontSize * 0.86),
+        minSize: 24,
         maxLines: 1,
-        lineHeight: 1.22,
+        lineHeight: 1.2,
         tabular: true,
+        align: "center",
       },
-      NUMBER_W - 34,
+      NUMBER_W - 32,
       tokens.fonts,
     );
-    // The first 22 px of the number column holds the accent bar.
     texts[`number${i}`] = place(n, {
-      x: c.x + 22,
+      x: c.x,
       y: item.rect.y + (item.leading - n.leading) / 2,
-      w: NUMBER_W - 34,
+      w: NUMBER_W - 32,
       h: n.height,
     });
   });
   return { texts };
 }
 
-/** Items build one at a time across the first 70 percent of the scene. */
-export function revealFrame(index: number, count: number, durationInFrames: number): number {
-  return Math.round((durationInFrames * 0.7 * index) / count);
-}
-
 function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
-  const frame = useCurrentFrame();
+  const frame = sceneFrame(useCurrentFrame(), ctx);
   const { texts } = layout(props, ctx);
-  const { colors, motion } = ctx.tokens;
-  const n = props.items.length;
-  const shown = props.items.map((_, i) =>
-    enter(frame - revealFrame(i, n, ctx.durationInFrames), ctx.fps, motion),
-  );
-  const latest = shown.reduce((last, p, i) => (p > 0 ? i : last), 0);
+  const { tokens, fps } = ctx;
+  const { colors, motion } = tokens;
+  const times = revealTimes(ctx, props.items).map((t) => Math.max(t, motion.enterMs * 0.6));
+  const shown = times.map((t) => enter(frame, fps, motion, 0, t));
+  const latest = times.reduce((last, t, i) => (frame >= msToFrames(t, fps) ? i : last), 0);
   return (
     <AbsoluteFill>
       {texts.title && (
         <TextBlock
           t={texts.title}
           color={colors.text}
-          style={riseStyle(enter(frame, ctx.fps, motion))}
+          reveal={(i) => enter(frame, fps, motion, i)}
         />
       )}
       {props.items.map((_, i) => {
         const item = texts[`item${i}`]!;
+        const number = texts[`number${i}`]!;
         const p = shown[i]!;
+        const active = i === latest;
+        const size = number.rect.w;
         return (
-          <div key={i} style={riseStyle(p, 28)}>
+          <div key={i} style={riseStyle(p, 30)}>
             <div
               style={{
                 position: "absolute",
-                left: item.rect.x - NUMBER_W,
-                top: item.rect.y,
-                width: 6,
-                height: item.rect.h,
-                borderRadius: 3,
-                background: i === latest ? colors.accent : "transparent",
+                left: number.rect.x,
+                top: number.rect.y + number.rect.h / 2 - size / 2,
+                width: size,
+                height: size,
+                borderRadius: Math.min(tokens.radius, size / 2),
+                background: active ? colors.accent : "transparent",
+                border: active ? undefined : `3px solid ${colors.muted}66`,
               }}
             />
-            <TextBlock t={texts[`number${i}`]!} color={colors.accent} />
+            <TextBlock
+              t={{ ...number, rect: { ...number.rect, y: number.rect.y } }}
+              color={active ? inkOn(colors.accent) : colors.muted}
+            />
             <TextBlock
               t={item}
               color={colors.text}
-              style={{ textAlign: "left", opacity: i === latest ? 1 : 0.62 }}
+              style={{ textAlign: "left", opacity: active ? 1 : 0.55 }}
             />
           </div>
         );
       })}
     </AbsoluteFill>
   );
+}
+
+/** Kept for callers that still spread items evenly: the frame item `index` of `count` appears on. */
+export function revealFrame(index: number, count: number, durationInFrames: number): number {
+  return Math.round((durationInFrames * 0.7 * index) / count);
 }
 
 export const bulletList: ComponentDef<"bullet_list"> = { layout, View };

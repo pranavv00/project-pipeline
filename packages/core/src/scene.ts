@@ -7,20 +7,48 @@ import { words } from "./text";
  * The scene JSON the scene planner writes and the renderer draws.
  *
  * The planner picks a component for each stretch of narration and fills its
- * props. It cannot invent a layout: a scene names one of the 15 components
+ * props. It cannot invent a layout: a scene names one of the components
  * below, the style says which of them it may use, and the props must pass the
  * component's schema. The length limits are what keeps text from overflowing.
  */
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
+/** Drawn icons a flow_chain step may carry. */
+export const FLOW_ICONS = [
+  "policy",
+  "bank",
+  "factory",
+  "store",
+  "wallet",
+  "rupee",
+  "phone",
+  "chip",
+  "cloud",
+  "code",
+  "truck",
+  "user",
+  "users",
+  "shield",
+  "globe",
+  "receipt",
+] as const;
+export type FlowIcon = (typeof FLOW_ICONS)[number];
+
 export const COMPONENT_PROPS = {
   /** A full-screen headline with an optional kicker above and subhead below. */
-  headline_card: z.strictObject({
-    kicker: text(24).optional(),
-    headline: text(70),
-    subhead: text(90).optional(),
-  }),
+  headline_card: z
+    .strictObject({
+      kicker: text(24).optional(),
+      headline: text(70),
+      subhead: text(90).optional(),
+      /** Words copied from the headline to set apart in the accent. Numbers are set apart anyway. */
+      emphasis: text(30).optional(),
+    })
+    .refine((card) => !card.emphasis || card.headline.includes(card.emphasis), {
+      message: "emphasis must be copied exactly from the headline",
+      path: ["emphasis"],
+    }),
   /** The narration itself as the visual, set large and animated word by word. */
   kinetic_captions: z.strictObject({
     /** Words from the line to set in the accent colour. */
@@ -58,6 +86,8 @@ export const COMPONENT_PROPS = {
       // All zero leaves nothing to scale the bars against.
       .refine((bars) => bars.some((bar) => bar.value !== 0), "at least one bar must be non-zero"),
     source: text(40).optional(),
+    /** A short call-out drawn beside the highlighted bar: what the outlier means. */
+    note: text(40).optional(),
   }),
   line_chart: z
     .strictObject({
@@ -69,9 +99,15 @@ export const COMPONENT_PROPS = {
         .min(1)
         .max(3),
       source: text(40).optional(),
+      /** Marks one point of the first series with a short label, such as the month a policy began. */
+      annotation: z.strictObject({ at: z.int().min(0).max(11), text: text(32) }).optional(),
     })
     .refine((chart) => chart.series.every((s) => s.values.length === chart.xLabels.length), {
       message: "every series needs one value per x label",
+    })
+    .refine((chart) => !chart.annotation || chart.annotation.at < chart.xLabels.length, {
+      message: "annotation.at must point at one of the x labels",
+      path: ["annotation", "at"],
     }),
   /** Two columns set against each other. */
   comparison: z.strictObject({
@@ -100,10 +136,25 @@ export const COMPONENT_PROPS = {
         .refine((code) => code.split("\n").length <= 12, "at most 12 lines"),
       caption: text(60).optional(),
       highlightLines: z.array(z.int().min(1).max(12)).max(4).default([]),
+      /** Lines shown as added or removed, for a diff. */
+      added: z.array(z.int().min(1).max(12)).max(6).default([]),
+      removed: z.array(z.int().min(1).max(12)).max(6).default([]),
+      /** An editor window, or a terminal with a prompt and its output. */
+      variant: z.enum(["editor", "terminal"]).default("editor"),
     })
-    .refine((block) => block.highlightLines.every((n) => n <= block.code.split("\n").length), {
-      message: "highlightLines must point at lines the code has",
-      path: ["highlightLines"],
+    .refine(
+      (block) =>
+        [...block.highlightLines, ...block.added, ...block.removed].every(
+          (n) => n <= block.code.split("\n").length,
+        ),
+      {
+        message: "highlightLines, added and removed must point at lines the code has",
+        path: ["highlightLines"],
+      },
+    )
+    .refine((block) => !block.added.some((n) => block.removed.includes(n)), {
+      message: "a line cannot be both added and removed",
+      path: ["added"],
     }),
   /** A drawn phone or browser frame holding our own text. Never a screenshot of someone's content. */
   device_mockup: z.strictObject({
@@ -136,9 +187,61 @@ export const COMPONENT_PROPS = {
     handle: text(30).optional(),
     nextTease: text(70).optional(),
   }),
+  /** Cause and effect in 2 to 4 steps: a rule, who it hits, what changes for the viewer. */
+  flow_chain: z.strictObject({
+    title: text(50).optional(),
+    steps: z
+      .array(
+        z.strictObject({
+          label: text(28),
+          detail: text(40).optional(),
+          icon: z.enum(FLOW_ICONS).optional(),
+        }),
+      )
+      .min(2)
+      .max(4),
+  }),
+  /** A worked example in rupees: a few lines that add up to one highlighted result. */
+  worked_math: z.strictObject({
+    title: text(50),
+    rows: z
+      .array(
+        z.strictObject({
+          label: text(32),
+          value: text(16),
+          op: z.enum(["+", "-", "×", "÷"]).optional(),
+        }),
+      )
+      .min(1)
+      .max(4),
+    result: z.strictObject({ label: text(32), value: text(16) }),
+    note: text(60).optional(),
+  }),
+  /** A claim people repeat, stamped with what the evidence says. */
+  verdict_stamp: z.strictObject({
+    claim: text(110),
+    verdict: z.enum(["false", "misleading", "partly_true", "true", "unproven"]),
+    basis: text(90).optional(),
+  }),
+  /** One passage of a primary document with the words that matter marked as the voice reads them. */
+  document_highlight: z
+    .strictObject({
+      document: text(50),
+      section: text(20).optional(),
+      excerpt: text(260),
+      /** Words copied exactly from the excerpt. */
+      highlight: text(120),
+      plain: text(90).optional(),
+    })
+    .refine((doc) => doc.excerpt.includes(doc.highlight), {
+      message: "highlight must be copied exactly from the excerpt",
+      path: ["highlight"],
+    }),
 } as const satisfies Record<ComponentId, z.ZodType>;
 
 export type ComponentProps = { [K in ComponentId]: z.infer<(typeof COMPONENT_PROPS)[K]> };
+/** Props as written, before defaults are filled in. */
+export type ComponentInput = { [K in ComponentId]: z.input<(typeof COMPONENT_PROPS)[K]> };
 
 /** One line per component for prompts and for the Styles screen. */
 export const COMPONENT_NOTES: Record<ComponentId, string> = {
@@ -157,6 +260,10 @@ export const COMPONENT_NOTES: Record<ComponentId, string> = {
   map_callout: "Where something happened.",
   source_card: "Shows where a claim comes from.",
   end_card: "The sign-off and the ask. Always last.",
+  flow_chain: "2 to 4 steps of cause and effect, such as rule, then cost, then your bill.",
+  worked_math: "A worked rupee example that adds up to one result. Label it as an example.",
+  verdict_stamp: "A popular claim and the verdict the evidence gives, with its basis.",
+  document_highlight: "A passage from a primary document with the key words marked.",
 };
 
 export const SceneTransition = z.enum(["cut", "fade", "slide", "wipe"]);

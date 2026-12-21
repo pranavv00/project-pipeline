@@ -4,7 +4,9 @@ import { bulletList } from "./bullet-list";
 import { codeBlock } from "./code-block";
 import { comparison } from "./comparison";
 import { deviceMockup } from "./device-mockup";
+import { documentHighlight } from "./document-highlight";
 import { endCard } from "./end-card";
+import { flowChain } from "./flow-chain";
 import { headlineCard } from "./headline-card";
 import { kineticCaptions } from "./kinetic-captions";
 import { lineChart } from "./line-chart";
@@ -14,6 +16,8 @@ import { quoteCard } from "./quote-card";
 import { sourceCard } from "./source-card";
 import { statCallout } from "./stat-callout";
 import { timeline } from "./timeline";
+import { verdictStamp } from "./verdict-stamp";
+import { workedMath } from "./worked-math";
 
 /** One entry per ComponentId. A missing or extra key is a type error. */
 export const COMPONENTS: Registry = {
@@ -32,4 +36,8 @@ export const COMPONENTS: Registry = {
   map_callout: mapCallout,
   source_card: sourceCard,
   end_card: endCard,
+  flow_chain: flowChain,
+  worked_math: workedMath,
+  verdict_stamp: verdictStamp,
+  document_highlight: documentHighlight,
 };

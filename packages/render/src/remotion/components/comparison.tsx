@@ -3,14 +3,26 @@ import type { ComponentProps } from "@studio/core";
 import type { Rect } from "../../layout/safe-area";
 import { fitText, place, stack, type PlacedText, type StackItem } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
-import { enter, riseStyle, TextBlock } from "../ui";
+import { enter, revealTimes, sceneFrame } from "../motion";
+import { Card, fontCss, inkOn, riseStyle, TextBlock } from "../ui";
 
 type Props = ComponentProps["comparison"];
 
-const PAD = 30;
-const BULLET = 30;
+const PAD = 36;
+const BULLET = 34;
+const SIDES = ["left", "right"] as const;
 
-function layout(props: Props, { stage, tokens }: SceneContext) {
+/** 9:16 stacks the cards; when a long pair cannot fit stacked, it sets them side by side instead. */
+function layout(props: Props, ctx: SceneContext) {
+  const portrait = ctx.stage.aspect === "9:16";
+  if (portrait) {
+    const stacked = build(props, ctx, true);
+    if (!Object.values(stacked.texts).some((t) => t.overflow)) return stacked;
+  }
+  return build(props, ctx, false);
+}
+
+function build(props: Props, { stage, tokens }: SceneContext, stacked: boolean) {
   const portrait = stage.aspect === "9:16";
   const c = stage.content;
   const texts: Record<string, PlacedText> = {};
@@ -23,16 +35,18 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: props.title,
         role: "display",
         weight: 800,
-        size: portrait ? 64 : 58,
-        minSize: 36,
+        size: portrait ? 68 : 60,
+        minSize: 34,
         maxLines: 2,
-        lineHeight: 1.06,
+        lineHeight: 1.04,
+        letterSpacing: -0.015,
+        uppercase: tokens.look.uppercaseHeadlines,
       },
-      c.w,
+      portrait ? c.w : Math.min(c.w, 1400),
       tokens.fonts,
     );
-    texts.title = place(t, { x: c.x, y: top, w: c.w, h: t.height });
-    top += t.height + 40;
+    texts.title = place(t, { x: c.x, y: top, w: t.width + 1, h: t.height });
+    top += t.height + (portrait ? 44 : 32);
   }
   let verdictBox: Rect | null = null;
   if (props.verdict) {
@@ -41,8 +55,8 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: props.verdict,
         role: "body",
         weight: 700,
-        size: portrait ? 40 : 38,
-        minSize: 26,
+        size: portrait ? 42 : 38,
+        minSize: 28,
         maxLines: 2,
         lineHeight: 1.25,
         align: "center",
@@ -57,16 +71,19 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
       w: c.w - PAD * 2,
       h: t.height,
     });
-    bottom = verdictBox.y - 36;
+    bottom = verdictBox.y - (portrait ? 32 : 28);
   }
 
-  const gap = portrait ? 28 : 64;
-  const colW = (c.w - gap) / 2;
-  const columns: Rect[] = [];
-  (["left", "right"] as const).forEach((side, i) => {
+  // 9:16 stacks the two options, so each gets the full width; 16:9 sets them side by side.
+  // Cards are as tall as their content (the taller of the two), and the pair is centred.
+  const pad = stacked ? 30 : portrait ? 22 : PAD;
+  const gap = stacked ? 48 : portrait ? 36 : 80;
+  const cardW = stacked ? c.w : (c.w - gap) / 2;
+  const maxCardH = stacked ? (bottom - top - gap) / 2 : bottom - top;
+  const fitted = SIDES.map((side, i) => {
     const col = props[side];
-    const x = c.x + i * (colW + gap);
-    const inner = { x: x + PAD, y: top + PAD, w: colW - PAD * 2, h: bottom - top - PAD * 2 };
+    const x = stacked ? c.x : c.x + i * (cardW + gap);
+    const inner = { x: x + pad + 10, y: 0, w: cardW - pad * 2 - 10, h: maxCardH - pad * 2 };
     const items: StackItem[] = [
       {
         key: `${side}Heading`,
@@ -74,79 +91,111 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
           text: col.heading,
           role: "display",
           weight: 800,
-          size: portrait ? 48 : 50,
-          minSize: 28,
+          size: stacked ? 62 : portrait ? 48 : 64,
+          minSize: 32,
           maxLines: 2,
-          lineHeight: 1.08,
+          lineHeight: 1.06,
         },
-        gapAfter: 34,
+        gapAfter: portrait ? 16 : 30,
       },
       ...col.points.map((point, j): StackItem => ({
         key: `${side}Point${j}`,
         spec: {
           text: point,
           role: "body",
-          weight: 400,
-          size: portrait ? 34 : 36,
-          minSize: 22,
-          maxLines: 3,
-          lineHeight: 1.28,
+          weight: 500,
+          size: stacked ? 44 : portrait ? 36 : 44,
+          minSize: stacked ? 28 : 26,
+          maxLines: stacked ? 2 : 4,
+          lineHeight: 1.22,
           align: "right",
         },
         width: inner.w - BULLET,
-        gapAfter: 24,
+        gapAfter: stacked ? 10 : portrait ? 8 : 22,
       })),
     ];
-    const fitted = stack(items, inner, tokens.fonts, "top");
-    Object.assign(texts, fitted.texts);
-    columns.push({ x, y: top, w: colW, h: bottom - top });
+    return { x, result: stack(items, inner, tokens.fonts, "top") };
   });
-  return { texts, columns, verdictBox };
+  const cardH = Math.max(...fitted.map((f) => f.result.height)) + pad * 2;
+  const groupH = stacked ? cardH * 2 + gap : cardH;
+  // The verdict follows the cards; cards and verdict together are centred under the title.
+  const verdictGap = portrait ? 32 : 28;
+  const below = verdictBox ? verdictGap + verdictBox.h : 0;
+  const groupY = top + Math.max(0, (c.y + c.h - top - groupH - below) / 2);
+  if (verdictBox && texts.verdict) {
+    const dy = groupY + groupH + verdictGap - verdictBox.y;
+    verdictBox = { ...verdictBox, y: verdictBox.y + dy };
+    texts.verdict = {
+      ...texts.verdict,
+      rect: { ...texts.verdict.rect, y: texts.verdict.rect.y + dy },
+    };
+  }
+  const cards: Rect[] = [];
+  fitted.forEach(({ x, result }, i) => {
+    const y = stacked ? groupY + i * (cardH + gap) : groupY;
+    for (const [k, t] of Object.entries(result.texts))
+      texts[k] = {
+        ...t,
+        rect: { ...t.rect, y: t.rect.y + y + pad + (cardH - pad * 2 - result.height) / 2 },
+      };
+    cards.push({ x, y, w: cardW, h: cardH });
+  });
+  return { texts, cards, verdictBox, stacked };
 }
 
 function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
-  const frame = useCurrentFrame();
-  const { texts, columns, verdictBox } = layout(props, ctx);
-  const { colors, motion, radius } = ctx.tokens;
-  const p = (i: number) => enter(frame, ctx.fps, motion, i);
-  const sides = [
-    { side: "left" as const, tone: colors.accentAlt },
-    { side: "right" as const, tone: colors.accent },
-  ];
-  const mid = columns[0]!.x + columns[0]!.w + (columns[1]!.x - columns[0]!.x - columns[0]!.w) / 2;
+  const frame = sceneFrame(useCurrentFrame(), ctx);
+  const { texts, cards, verdictBox, stacked } = layout(props, ctx);
+  const { tokens, fps } = ctx;
+  const { colors, motion, radius } = tokens;
+  const p = (i: number, delay = 0) => enter(frame, fps, motion, i, delay);
+  const tones = [colors.accentAlt, colors.accent];
+  const order = SIDES.flatMap((side) => [props[side].heading, ...props[side].points]);
+  const times = revealTimes(ctx, order);
+  let k = 0;
+  const sideTimes = SIDES.map((side) => {
+    const heading = times[k++]!;
+    const points = props[side].points.map(() => times[k++]!);
+    return { heading, points };
+  });
+  const verdictAt = Math.max(...times) + 500;
+  const [a, b] = cards as [Rect, Rect];
+  const vsX = stacked ? a.x + a.w / 2 : a.x + a.w + (b.x - a.x - a.w) / 2;
+  const vsY = stacked ? a.y + a.h + (b.y - a.y - a.h) / 2 : a.y + a.h / 2;
+  const vs = p(0, sideTimes[1]!.heading);
   return (
     <AbsoluteFill>
-      {texts.title && <TextBlock t={texts.title} color={colors.text} style={riseStyle(p(0))} />}
-      {sides.map(({ side, tone }, i) => {
-        const col = columns[i]!;
-        const base = 1 + i * 2;
+      {texts.title && <TextBlock t={texts.title} color={colors.text} reveal={(i) => p(i)} />}
+      {SIDES.map((side, i) => {
+        const card = cards[i]!;
+        const tone = tones[i]!;
+        const inAt = sideTimes[i]!.heading;
+        const shown = enter(frame, fps, motion, 0, inAt);
+        const fromX = stacked ? 0 : (i === 0 ? -1 : 1) * 60 * (1 - shown);
+        const fromY = stacked ? (1 - shown) * 50 : 0;
         return (
-          <div key={side} style={riseStyle(p(base), 30)}>
-            <div
-              style={{
-                position: "absolute",
-                left: col.x,
-                top: col.y,
-                width: col.w,
-                height: col.h,
-                borderRadius: radius,
-                background: colors.surface,
-                borderTop: `10px solid ${tone}`,
-              }}
-            />
+          <div
+            key={side}
+            style={{
+              opacity: Math.min(1, shown * 1.5),
+              transform: `translate(${fromX}px, ${fromY}px)`,
+            }}
+          >
+            <Card {...card} tokens={tokens} accentEdge={{ side: "left", color: tone, size: 12 }} />
             <TextBlock t={texts[`${side}Heading`]!} color={tone} />
             {props[side].points.map((_, j) => {
               const t = texts[`${side}Point${j}`]!;
+              const q = enter(frame, fps, motion, 0, sideTimes[i]!.points[j]);
               return (
-                <div key={j} style={{ opacity: p(base + 1 + j) }}>
+                <div key={j} style={riseStyle(q, 14)}>
                   <div
                     style={{
                       position: "absolute",
                       left: t.rect.x - BULLET,
-                      top: t.rect.y + t.leading / 2 - 6,
-                      width: 12,
-                      height: 12,
-                      borderRadius: 6,
+                      top: t.rect.y + t.leading / 2 - 7,
+                      width: 14,
+                      height: 14,
+                      borderRadius: 7,
                       background: tone,
                     }}
                   />
@@ -160,27 +209,26 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
       <div
         style={{
           position: "absolute",
-          left: mid - 36,
-          // Straddles the cards' bottom edge, below where their stacked text ends.
-          top: columns[0]!.y + columns[0]!.h - 36,
-          width: 72,
-          height: 72,
-          borderRadius: 36,
+          left: vsX - 44,
+          top: vsY - 44,
+          width: 88,
+          height: 88,
+          borderRadius: 44,
           background: colors.text,
           color: colors.background,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontFamily: `"${ctx.tokens.fonts.display}"`,
-          fontWeight: 800,
-          fontSize: 28,
-          transform: `scale(${p(2)})`,
+          ...fontCss({ family: tokens.fonts.display, weight: 800 }),
+          fontSize: 34,
+          transform: `scale(${vs}) rotate(${(1 - vs) * -40}deg)`,
+          border: `6px solid ${colors.background}`,
         }}
       >
         VS
       </div>
       {verdictBox && texts.verdict && (
-        <div style={riseStyle(p(6), 20)}>
+        <div style={riseStyle(enter(frame, fps, motion, 0, verdictAt), 20)}>
           <div
             style={{
               position: "absolute",
@@ -189,10 +237,10 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
               width: verdictBox.w,
               height: verdictBox.h,
               borderRadius: radius,
-              border: `3px solid ${colors.accent}`,
+              background: colors.accent,
             }}
           />
-          <TextBlock t={texts.verdict} color={colors.text} />
+          <TextBlock t={texts.verdict} color={inkOn(colors.accent)} />
         </div>
       )}
     </AbsoluteFill>
