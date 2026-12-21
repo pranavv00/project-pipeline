@@ -3,10 +3,10 @@ import Link from "next/link";
 import { readResearch, type Brand } from "@studio/db";
 import { brands as readBrands } from "../../reads";
 import { runtime } from "../../runtime";
-import { BrandTabs } from "../../ui/brand-tabs";
 import { age, count, label, sourceWords, stamp } from "../../ui/format";
-import { EmptyState, PageHeader, Section, Status } from "../../ui/parts";
-import { Snapshot, UpdatedAgo } from "../../ui/shell-client";
+import { EmptyState, Status } from "../../ui/parts";
+import { ScreenHeader } from "../../ui/screen-header";
+import { Snapshot } from "../../ui/shell-client";
 import type { Tone } from "../../ui/tone";
 
 type Query = Record<string, string | undefined>;
@@ -14,7 +14,7 @@ type Query = Record<string, string | undefined>;
 const VERDICT: Record<string, [Tone, string]> = {
   approved: ["done", "Approved"],
   shortlisted: ["pending", "Shortlisted"],
-  pending: ["neutral", "Waiting"],
+  pending: ["neutral", "With the editor"],
   rejected: ["neutral", "Passed on"],
 };
 const SOURCE_TONE: Record<string, Tone> = {
@@ -35,27 +35,12 @@ function runWords(run: Research["run"]): [Tone, string] {
   return ["working", "Running"];
 }
 
-/** The sources that did not answer, named; or that all of them did. */
-function sourceHealth(sources: Research["sources"]): [Tone, string] {
-  const used = sources.filter((s) => s.status !== "Not configured");
-  const down = used.filter((s) => s.status === "Unavailable");
-  const silent = used.filter((s) => s.status === "No successful check today");
-  if (!down.length && !silent.length) return ["done", `All ${used.length} answered`];
-  // Name up to two sources; past that, count them so the line stays one line.
-  const say = (list: typeof used, what: string) =>
-    list.length > 2
-      ? `${list.length} sources ${what}`
-      : list.map((s) => sourceWords(s.source) + " " + what);
-  const parts = [
-    ...[say(down, "unavailable")].flat(),
-    ...[say(silent, "not checked yet")].flat(),
-  ].filter(Boolean);
-  return [down.length ? "danger" : "pending", parts.join(", ")];
-}
+const RANK = ["approved", "shortlisted", "pending", "rejected"];
+const PAGE = 10;
 
 /**
- * Autopilot: is research reading its sources and finding ideas, per brand. All brands read as one
- * table; one brand opens its sources and every idea found so far with the editor's verdict.
+ * Autopilot: what research found today, best first, with the editor's verdict. Whether every
+ * source answered is one line, and the counts behind it open on demand.
  */
 export async function AutopilotScreen({ query }: { query: Query }) {
   const rt = await runtime();
@@ -66,183 +51,154 @@ export async function AutopilotScreen({ query }: { query: Query }) {
   const data = await Promise.all(
     brands.map(async (b) => ({ brand: b, ...(await readResearch(rt.db, b, now)) })),
   );
-  const read = data.reduce((n, d) => n + d.sources.reduce((m, s) => m + s.read, 0), 0);
-  const fresh = data.reduce((n, d) => n + d.sources.reduce((m, s) => m + s.fresh, 0), 0);
+  const sources = data.flatMap((d) => d.sources);
+  const read = sources.reduce((n, s) => n + s.read, 0);
+  const fresh = sources.reduce((n, s) => n + s.fresh, 0);
   const ran = data.filter((d) => d.run).length;
   const waiting = brands.length - ran;
+  const down = data.flatMap((d) =>
+    d.sources
+      .filter((s) => s.status === "Unavailable")
+      .map((s) => ({ brand: d.brand, source: s.source, last: s.last })),
+  );
+
+  const ideas = data
+    .flatMap((d) => {
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: d.brand.profile.timezone });
+      return d.ideas.map((i) => ({ ...i, brand: d.brand, today: day.format(i.seen) === d.day }));
+    })
+    .sort(
+      (a, b) =>
+        Number(b.today) - Number(a.today) ||
+        RANK.indexOf(a.verdict) - RANK.indexOf(b.verdict) ||
+        (b.score ?? 0) - (a.score ?? 0),
+    );
+  const show = Math.max(PAGE, Math.floor(Number(query.show)) || 0);
+  const more = new URLSearchParams({
+    ...(selected && { brand: selected.slug }),
+    show: String(show + PAGE * 2),
+  });
 
   return (
     <div className="screen autopilot">
       <Snapshot at={now.toISOString()} />
-      <PageHeader
-        title="Autopilot"
-        summary={
-          <>
-            Research read <b className="figure">{count(read)}</b> items today and found{" "}
-            <b className="figure">{count(fresh)}</b> new.{" "}
-            {waiting === 0
-              ? brands.length === 1
-                ? "It has run today."
-                : "Every brand has run today."
-              : brands.length === 1
-                ? "It has not run yet today."
-                : `${ran} of ${brands.length} brands have run today.`}
-          </>
+      <ScreenHeader
+        name="Autopilot"
+        path="/autopilot"
+        brands={all}
+        selected={selected?.slug}
+        title={
+          fresh
+            ? `${count(fresh)} new ${fresh === 1 ? "idea" : "ideas"} today`
+            : ran
+              ? "No new ideas today"
+              : "Research has not run today"
         }
-        meta={
-          <>
-            {rt.sources === "fixture" && <span className="faint">Reading recorded samples</span>}
-            <UpdatedAgo />
-          </>
-        }
-      />
-      <BrandTabs path="/autopilot" brands={all} selected={selected?.slug} />
-      {waiting > 0 && (
-        <p className="autopilot-when">
-          Research runs by itself once a day for each brand while the worker is on, and new ideas go
-          to the editor, then to Today. Nothing here needs you unless a source stays unavailable.
-        </p>
+      >
+        {read > 0 && `From ${count(read)} items read. `}
+        {waiting > 0 &&
+          (brands.length === 1
+            ? "It runs once a day by itself while the worker is on. "
+            : `${waiting} of ${brands.length} brands still to come; research runs once a day by itself. `)}
+        {rt.sources === "fixture" && "Reading recorded samples, not the live web."}
+      </ScreenHeader>
+
+      {down.length > 0 && (
+        <ul className="down" role="list" aria-label="Sources that did not answer">
+          {down.map((d) => (
+            <li key={d.brand.id + d.source}>
+              <Status tone="danger">
+                {sourceWords(d.source)} did not answer for {d.brand.name}. Last answer:{" "}
+                {age(d.last, now)}.
+              </Status>
+            </li>
+          ))}
+        </ul>
       )}
-      {selected ? (
-        data.map((d) => <BrandResearch key={d.brand.id} {...d} now={now} />)
+
+      {ideas.length ? (
+        <section aria-labelledby="ideas">
+          <h2 id="ideas" className="ideas-title">
+            {ideas[0]!.today ? "Best first" : "Latest ideas"}
+          </h2>
+          <ol className="ideas" role="list">
+            {ideas.slice(0, show).map((i) => {
+              const [tone, said] = VERDICT[i.verdict] ?? ["neutral", label(i.verdict)];
+              return (
+                <li key={i.id}>
+                  <div>
+                    <h3>{i.title}</h3>
+                    {i.reason && <p>{i.reason}</p>}
+                    <small>
+                      {!selected && i.brand.name + " · "}
+                      {sourceWords(i.source)}
+                      {!i.today && " · " + stamp(i.seen, i.brand.profile.timezone)}
+                    </small>
+                  </div>
+                  <Status tone={tone}>{said}</Status>
+                </li>
+              );
+            })}
+          </ol>
+          {ideas.length > show && (
+            <Link className="btn" href={`/autopilot?${more.toString()}`} scroll={false}>
+              Show more
+            </Link>
+          )}
+        </section>
       ) : (
-        <div className="table-wrap">
-          <table className="table research">
-            <thead>
-              <tr>
-                <th>Brand</th>
-                <th>Research today</th>
-                <th className="num wide-only">Read</th>
-                <th className="num wide-only">New</th>
-                <th>Sources</th>
-                <th className="num wide-only">Ideas so far</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map(({ brand: b, sources, ideas, run }) => {
-                const [runTone, runText] = runWords(run);
-                const [srcTone, srcText] = sourceHealth(sources);
-                return (
-                  <tr key={b.id}>
-                    <th scope="row">
-                      <Link
-                        className="link-quiet"
-                        href={"/autopilot?brand=" + encodeURIComponent(b.slug)}
-                      >
-                        {b.name}
-                      </Link>
-                    </th>
-                    <td>
-                      <Status tone={runTone}>{runText}</Status>
-                    </td>
-                    <td className="num wide-only">
-                      {count(sources.reduce((m, s) => m + s.read, 0))}
-                    </td>
-                    <td className="num wide-only">
-                      {count(sources.reduce((m, s) => m + s.fresh, 0))}
-                    </td>
-                    <td>
-                      <Status tone={srcTone}>{srcText}</Status>
-                    </td>
-                    <td className="num wide-only">{count(ideas.length)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <EmptyState title="No ideas yet">
+          They appear here after the first research run. The editor picks the good ones, and only
+          those that need you reach Today.
+        </EmptyState>
       )}
+
+      <details className="disclosure">
+        <summary>What each source gave</summary>
+        <div className="sources">
+          {data.map((d) => (
+            <BrandSources key={d.brand.id} {...d} now={now} />
+          ))}
+        </div>
+      </details>
     </div>
   );
 }
 
-/** One brand: each source's day, then every idea found so far. */
-function BrandResearch({
-  brand: b,
-  sources,
-  ideas,
-  run,
-  now,
-}: Research & { brand: Brand; now: Date }) {
-  const [runTone, runText] = runWords(run);
+/** One brand's sources today: answered or not, and how much each gave. */
+function BrandSources({ brand: b, sources, run, now }: Research & { brand: Brand; now: Date }) {
+  const [tone, words] = runWords(run);
   return (
-    <>
-      <Section
-        title={<h2>Sources today</h2>}
-        aside={<Status tone={runTone}>Research {runText.toLowerCase()}</Status>}
-      >
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Today</th>
-                <th className="num">Read</th>
-                <th className="num">New</th>
-                <th className="num">Seen before</th>
-                <th>Last answered</th>
+    <div>
+      <h3>
+        {b.name} <Status tone={tone}>{words}</Status>
+      </h3>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Source</th>
+              <th>Today</th>
+              <th className="num">Read</th>
+              <th className="num">New</th>
+              <th className="wide-only">Last answered</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sources.map((p) => (
+              <tr key={p.source}>
+                <th scope="row">{sourceWords(p.source)}</th>
+                <td>
+                  <Status tone={SOURCE_TONE[p.status] ?? "neutral"}>{p.status}</Status>
+                </td>
+                <td className="num">{count(p.read)}</td>
+                <td className="num">{count(p.fresh)}</td>
+                <td className="muted wide-only">{age(p.last, now)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {sources.map((p) => (
-                <tr key={p.source}>
-                  <th scope="row">{sourceWords(p.source)}</th>
-                  <td>
-                    <Status tone={SOURCE_TONE[p.status] ?? "neutral"}>{p.status}</Status>
-                  </td>
-                  <td className="num">{count(p.read)}</td>
-                  <td className="num">{count(p.fresh)}</td>
-                  <td className="num">{count(p.refreshed)}</td>
-                  <td className="muted">{age(p.last, now)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Section>
-      <Section
-        title={<h2>Every idea so far</h2>}
-        aside={<span className="figure">{count(ideas.length)}</span>}
-      >
-        {ideas.length ? (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>First seen</th>
-                  <th>Headline</th>
-                  <th>Source</th>
-                  <th className="num">Score</th>
-                  <th>Editor</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ideas.map((i) => {
-                  const [tone, said] = VERDICT[i.verdict] ?? ["neutral", label(i.verdict)];
-                  return (
-                    <tr key={i.id}>
-                      <td className="figure nowrap muted">{stamp(i.seen, b.profile.timezone)}</td>
-                      <th scope="row">
-                        {i.title}
-                        <small>{i.reason || "No reason recorded"}</small>
-                      </th>
-                      <td className="nowrap muted">{sourceWords(i.source)}</td>
-                      <td className="num">{i.score?.toFixed(2) ?? "—"}</td>
-                      <td className="nowrap">
-                        <Status tone={tone}>{said}</Status>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState title="No ideas yet">
-            They appear here after the first research run for {b.name}.
-          </EmptyState>
-        )}
-      </Section>
-    </>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

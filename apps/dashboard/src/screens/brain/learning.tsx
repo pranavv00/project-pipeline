@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { PublishMode } from "@studio/core";
-import { observations, readLearning, type Brand, type Db } from "@studio/db";
+import { listStyles, observations, readLearning, type Brand, type Db } from "@studio/db";
 // Imported by path so the Next bundle does not pull in the Temporal worker.
 import { noteFolder } from "@studio/workflows/brain";
 import { slotAdvice } from "@studio/workflows/report";
@@ -9,6 +9,7 @@ import { root } from "../../runtime";
 import { count, stamp, words } from "../../ui/format";
 import { platformName } from "../../ui/icons";
 import { Dot } from "../../ui/parts";
+import { Prose } from "../../ui/prose";
 
 const checkpoints = ["24h", "72h", "7d"] as const;
 
@@ -25,9 +26,20 @@ async function latestReport(slug: string, mode: PublishMode) {
     : undefined;
 }
 
+/** A lesson as a sentence for people: style and platform names spelled right, figures grouped. */
+const plain = (statement: string, styles: Map<string, string>) =>
+  statement
+    .replace(/\(([a-z0-9-]+)\)/g, (whole, id: string) =>
+      styles.has(id) ? `(${styles.get(id)})` : whole,
+    )
+    .replace(/\byoutube\b/g, "YouTube")
+    .replace(/\binstagram\b/g, "Instagram")
+    .replace(/\d{4,}/g, (n) => count(Number(n)));
+
 /**
  * What measuring and learning stored for each brand, read in the server's publish mode only.
- * In dry run every heading says so, and nothing here is ever called live performance.
+ * Each brand says what holds now, its newest lesson per platform; everything behind it opens on
+ * demand. In dry run the first line says so, and nothing here is ever called live performance.
  */
 export async function Learning({
   brands,
@@ -41,6 +53,7 @@ export async function Learning({
   now: Date;
 }) {
   const live = mode === "live";
+  const styles = new Map((await listStyles(db)).map((s) => [s.id, s.name]));
   return (
     <>
       {!live && (
@@ -71,149 +84,150 @@ export async function Learning({
           );
           const open = data.experiments.filter((e) => !e.finished_at);
           const done = data.experiments.filter((e) => e.finished_at);
+          const heard = new Set<string | null>();
+          const current = data.lessons.filter(
+            (l) => !heard.has(l.platform) && heard.add(l.platform),
+          );
+          const earlier = data.lessons.filter((l) => !current.includes(l));
           return (
-            <details
-              className={"learning" + (live ? "" : " simulated")}
-              key={brand.id}
-              open={brands.length === 1}
-            >
-              <summary>
-                <span className="learning-title">{brand.name}</span>
-                <span className="learning-counts">
-                  {summaryWords([
-                    [data.lessons.length, "lesson", "lessons"],
-                    [data.posts.length, "measured post", "measured posts"],
-                    [open.length, "open experiment", "open experiments"],
-                  ]) ?? "Nothing measured yet"}
-                  {report && " · report " + report.week}
-                </span>
-              </summary>
-              <div className="learning-body">
-                <div className="learning-col">
-                  <h3>Lessons</h3>
-                  {!data.lessons.length && (
-                    <p className="faint">
-                      None yet. A lesson needs ten measured videos of evidence.
-                    </p>
-                  )}
-                  <ul className="learning-list" role="list">
-                    {data.lessons.map((l) => (
-                      <li key={l.id}>
-                        {l.statement}
-                        <small>
-                          {l.evidence_count} videos of evidence · {stamp(l.created_at, zone)}
-                        </small>
-                      </li>
-                    ))}
-                  </ul>
-                  <h3>Posting-time advice</h3>
-                  <ul className="learning-list" role="list">
-                    {advice.map((a) => (
-                      <li key={a}>{a}</li>
-                    ))}
-                  </ul>
-                  <h3>Experiments</h3>
-                  {!data.experiments.length && <p className="faint">No experiments started.</p>}
-                  <ul className="learning-list" role="list">
-                    {[...open, ...done].map((e) => (
-                      <li key={e.id}>
-                        {platformName(e.platform)} · {words(e.variable)} on {e.metric} ·{" "}
-                        {e.arms.map((a) => `${a.label} (${a.videos.length})`).join(" vs ")}
-                        <small>
-                          {e.finished_at
-                            ? `Finished ${stamp(e.finished_at, zone)} · ${e.result?.winner ?? "tied"}${e.result?.winner ? " led" : ""}`
-                            : `Open since ${stamp(e.started_at, zone)}`}
-                        </small>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="learning-col">
-                  <h3>Weekly report {report && "· " + report.week}</h3>
-                  {report ? (
-                    <details className="disclosure">
-                      <summary>Read the report</summary>
-                      <pre className="learning-report">{report.body}</pre>
-                    </details>
-                  ) : (
-                    <p className="faint">No weekly report saved for {brand.name} yet.</p>
-                  )}
-                  <h3>
-                    Measurements · {data.posts.length} confirmed{" "}
-                    {data.posts.length === 1 ? "post" : "posts"}
-                  </h3>
-                  {data.posts.length ? (
-                    <details className="disclosure">
-                      <summary>Views, likes and comments at 24 hours, 72 hours and 7 days</summary>
-                      <div className="table-wrap">
-                        <table className="table">
-                          <thead>
-                            <tr>
-                              <th>Video</th>
-                              {checkpoints.map((c) => (
-                                <th key={c} className="num">
-                                  {c}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {data.posts.map((p) => (
-                              <tr key={p.id}>
-                                <th scope="row">
-                                  {p.topic}
-                                  <small>
-                                    {platformName(p.platform)} · {stamp(p.published_at, zone)} ·{" "}
-                                    {p.style_version ?? "version unknown"}
-                                  </small>
-                                </th>
-                                {checkpoints.map((c) => {
-                                  const r = p.readings[c];
-                                  return (
-                                    <td key={c} className="num">
-                                      {r ? (
-                                        r.stats.views != null ? (
-                                          count(r.stats.views)
-                                        ) : (
-                                          "—"
-                                        )
-                                      ) : (
-                                        <span className="faint">Not yet</span>
-                                      )}
-                                      {r && (
-                                        <small>
-                                          {r.stats.likes ?? "—"} likes · {r.stats.comments ?? "—"}{" "}
-                                          comments
-                                        </small>
-                                      )}
-                                    </td>
-                                  );
-                                })}
+            <section className="learning" key={brand.id}>
+              <h2>{brand.name}</h2>
+              {!current.length && (
+                <p className="faint">
+                  Nothing yet. A lesson needs ten measured videos behind it
+                  {data.posts.length > 0 && `; ${data.posts.length} posts are measured so far`}.
+                </p>
+              )}
+              <ul className="lessons" role="list">
+                {current.map((l) => (
+                  <li key={l.id}>
+                    {plain(l.statement, styles)}
+                    <small>
+                      {l.evidence_count} videos of evidence · {stamp(l.created_at, zone)}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+              <details className="disclosure">
+                <summary>Everything behind it</summary>
+                <div className="learning-body">
+                  <div className="learning-col">
+                    {earlier.length > 0 && (
+                      <>
+                        <h3>Earlier lessons</h3>
+                        <ul className="learning-list" role="list">
+                          {earlier.map((l) => (
+                            <li key={l.id}>
+                              {plain(l.statement, styles)}
+                              <small>{stamp(l.created_at, zone)}</small>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                    <h3>Posting-time advice</h3>
+                    <ul className="learning-list" role="list">
+                      {advice.map((a) => (
+                        <li key={a}>{plain(a, styles)}</li>
+                      ))}
+                    </ul>
+                    <h3>Experiments</h3>
+                    {!data.experiments.length && <p className="faint">No experiments started.</p>}
+                    <ul className="learning-list" role="list">
+                      {[...open, ...done].map((e) => (
+                        <li key={e.id}>
+                          {platformName(e.platform)} · {words(e.variable)} on {e.metric} ·{" "}
+                          {e.arms.map((a) => `${a.label} (${a.videos.length})`).join(" vs ")}
+                          <small>
+                            {e.finished_at
+                              ? `Finished ${stamp(e.finished_at, zone)} · ${e.result?.winner ?? "tied"}${e.result?.winner ? " led" : ""}`
+                              : `Open since ${stamp(e.started_at, zone)}`}
+                          </small>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="learning-col">
+                    <h3>Weekly report {report && "· " + report.week}</h3>
+                    {report ? (
+                      <details className="disclosure">
+                        <summary>Read the report</summary>
+                        <Prose text={report.body} skipTitle />
+                      </details>
+                    ) : (
+                      <p className="faint">No weekly report saved for {brand.name} yet.</p>
+                    )}
+                    <h3>
+                      Measurements · {data.posts.length} confirmed{" "}
+                      {data.posts.length === 1 ? "post" : "posts"}
+                    </h3>
+                    {data.posts.length ? (
+                      <details className="disclosure">
+                        <summary>
+                          Views, likes and comments at 24 hours, 72 hours and 7 days
+                        </summary>
+                        <div className="table-wrap">
+                          <table className="table">
+                            <thead>
+                              <tr>
+                                <th>Video</th>
+                                {checkpoints.map((c) => (
+                                  <th key={c} className="num">
+                                    {c}
+                                  </th>
+                                ))}
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </details>
-                  ) : (
-                    <p className="faint">
-                      No confirmed posts yet. Readings start 24 hours after a post goes public.
-                    </p>
-                  )}
+                            </thead>
+                            <tbody>
+                              {data.posts.map((p) => (
+                                <tr key={p.id}>
+                                  <th scope="row">
+                                    {p.topic}
+                                    <small>
+                                      {platformName(p.platform)} · {stamp(p.published_at, zone)} ·{" "}
+                                      {p.style_version ?? "version unknown"}
+                                    </small>
+                                  </th>
+                                  {checkpoints.map((c) => {
+                                    const r = p.readings[c];
+                                    return (
+                                      <td key={c} className="num">
+                                        {r ? (
+                                          r.stats.views != null ? (
+                                            count(r.stats.views)
+                                          ) : (
+                                            "—"
+                                          )
+                                        ) : (
+                                          <span className="faint">Not yet</span>
+                                        )}
+                                        {r && (
+                                          <small>
+                                            {r.stats.likes ?? "—"} likes · {r.stats.comments ?? "—"}{" "}
+                                            comments
+                                          </small>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </details>
+                    ) : (
+                      <p className="faint">
+                        No confirmed posts yet. Readings start 24 hours after a post goes public.
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </details>
+              </details>
+            </section>
           );
         }),
       )}
     </>
   );
-}
-
-/** "2 lessons · 5 measured posts", leaving out what is zero; undefined when everything is. */
-function summaryWords(parts: [number, string, string][]) {
-  const said = parts
-    .filter(([n]) => n > 0)
-    .map(([n, one, many]) => n + " " + (n === 1 ? one : many));
-  return said.length ? said.join(" · ") : undefined;
 }

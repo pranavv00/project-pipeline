@@ -398,9 +398,15 @@ export async function readLearning(db: Queryable, brandId: BrandId, mode: Publis
     )
   ).rows;
   const lessons = (
-    await db.query<{ id: string; statement: string; evidence_count: number; created_at: Date }>(
+    await db.query<{
+      id: string;
+      statement: string;
+      platform: string | null;
+      evidence_count: number;
+      created_at: Date;
+    }>(
       `
- SELECT id,statement,evidence_count,created_at FROM lessons
+ SELECT id,statement,evidence->>'platform' AS platform,evidence_count,created_at FROM lessons
  WHERE brand_id=$1 AND created_at<=$3 AND (CASE WHEN $2='live'
    THEN coalesce(mode,'live')='live' AND status='active' ELSE mode='dry_run' END)
  ORDER BY created_at DESC,id`,
