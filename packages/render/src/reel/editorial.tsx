@@ -1,0 +1,529 @@
+import { Fragment } from "react";
+import type { Beat, EditPlan, TranscriptWord } from "@studio/core";
+import { measureReelText, reelFontCss } from "./fonts";
+import { frameToCutMs, type PixelRect } from "./footage";
+import { FootageLayer } from "./footage-layer";
+import type { LookRenderProps } from "./minimal";
+
+/** Deterministic integer hash matching `reelkit.py`'s `pick`. */
+function pick(salt: string, key: string, modulo: number): number {
+  let h = 2166136261;
+  const s = `${salt}|${key}`;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h) % Math.max(1, modulo);
+}
+
+/**
+ * The four non-overlapping `(card, type)` layouts from `kit/scripts/styles/editorial.py`.
+ * Text stays clear of the tilted rounded footage card in every layout.
+ */
+export const EDITORIAL_LAYOUTS = [
+  { card: { x: 600, y: 380, rot: 3, scale: 1 }, type: { x: 120, y: 400, w: 450, h: 760 } },
+  { card: { x: 325, y: 330, rot: -2, scale: 0.86 }, type: { x: 120, y: 900, w: 660, h: 340 } },
+  { card: { x: 590, y: 930, rot: 4, scale: 1 }, type: { x: 120, y: 390, w: 760, h: 440 } },
+  { card: { x: 70, y: 910, rot: -3, scale: 1 }, type: { x: 120, y: 390, w: 760, h: 440 } },
+] as const;
+
+const CARD_W = 430;
+const CARD_H = 560;
+const SIZES = [120, 112, 104, 96, 88, 80, 74, 68, 62, 56] as const;
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+const stripTrailPunct = (s: string) => s.replace(/[.,!?;:]+$/u, "");
+
+interface BeatWindow {
+  beat: Beat;
+  index: number;
+  startMs: number;
+  endMs: number;
+  words: Array<{ index: number; word: TranscriptWord }>;
+  emphasisIndex: number | null;
+  markerIndex: number | null;
+  leadCount: number;
+  layoutIndex: number;
+  cardPose: { x: number; y: number; rot: number; scale: number };
+  typeBox: PixelRect;
+  fontSize: number;
+  lines: Array<Array<{ index: number; word: TranscriptWord }>>;
+}
+
+/** Greedy line wrapping using measured advance widths from `layout/text.ts` (never character counting). */
+function wrapMeasuredWords(
+  words: ReadonlyArray<{ index: number; word: TranscriptWord }>,
+  size: number,
+  maxWidth: number,
+  emphasisIndex: number | null,
+): Array<Array<{ index: number; word: TranscriptWord }>> | null {
+  const spaceW = measureReelText(" ", "sans", 800, size, -0.035);
+  const lines: Array<Array<{ index: number; word: TranscriptWord }>> = [];
+  let line: Array<{ index: number; word: TranscriptWord }> = [];
+  let lineW = 0;
+  for (const entry of words) {
+    const isEm = entry.index === emphasisIndex;
+    const text = isEm ? stripTrailPunct(entry.word.roman) : entry.word.roman;
+    const ww = isEm
+      ? measureReelText(text, "serifItalic", 400, Math.round(size * 1.18), -0.01)
+      : measureReelText(text, "sans", 800, size, -0.035);
+    if (ww > maxWidth + spaceW * 0.5) return null;
+    if (line.length > 0 && lineW + spaceW + ww > maxWidth) {
+      lines.push(line);
+      line = [entry];
+      lineW = ww;
+    } else {
+      lineW = line.length > 0 ? lineW + spaceW + ww : ww;
+      line.push(entry);
+    }
+  }
+  if (line.length > 0) lines.push(line);
+  return lines;
+}
+
+/** Fits `mainWords` into `(maxW, maxH)` stepping down from 120 px to 56 px floor. */
+function fitMeasuredBlock(
+  mainWords: ReadonlyArray<{ index: number; word: TranscriptWord }>,
+  leadWords: ReadonlyArray<{ index: number; word: TranscriptWord }>,
+  maxW: number,
+  maxH: number,
+  emphasisIndex: number | null,
+) {
+  const leadH = leadWords.length > 0 ? Math.round(36 * 1.25) + 22 : 0;
+  for (const size of SIZES) {
+    const lines = wrapMeasuredWords(mainWords, size, maxW, emphasisIndex);
+    if (lines && leadH + lines.length * Math.round(size * 1.05) + 16 <= maxH) {
+      return { size, lines };
+    }
+  }
+  const fallbackLines = wrapMeasuredWords(mainWords, 56, maxW, null) ?? [
+    [...mainWords],
+  ];
+  return { size: 56, lines: fallbackLines };
+}
+
+/**
+ * Computes deterministic layout, pose, emphasis, marker and line wrapping for
+ * every beat in an `editorial` plan. Exported for geometry tests.
+ */
+export function buildEditorialWindows(plan: EditPlan): BeatWindow[] {
+  const allWords = plan.transcript.words;
+  const seedKey = allWords[0]?.roman ?? "reel";
+  const step = 1 + pick("ed-step", seedKey, 2) * 2;
+  const startOffset = pick("ed-layout", seedKey, 4);
+  const order = [0, 1, 2, 3].map((k) => (startOffset + k * step) % 4);
+  let prevLayout = -1;
+
+  const beatBounds = plan.beats.map((beat, i) => {
+    const startMs =
+      i === 0
+        ? 0
+        : Math.min(
+            Math.max(
+              allWords[beat.words.first]!.cutStartMs - 80,
+              allWords[plan.beats[i - 1]!.words.last]!.cutEndMs + 120,
+            ),
+            allWords[beat.words.first]!.cutStartMs + 250,
+          );
+    return startMs;
+  });
+
+  return plan.beats.map((beat, i) => {
+    const words = allWords
+      .slice(beat.words.first, beat.words.last + 1)
+      .map((word, offset) => ({ index: beat.words.first + offset, word }));
+    const emphasisIndex = beat.emphasis;
+    // Marker: first spoken number word or concept word distinct from emphasis.
+    let markerIndex: number | null = null;
+    const candidates = [
+      ...beat.numbers.map((n) => n.words.first),
+      ...beat.concepts.map((c) => c.word),
+    ];
+    for (const c of candidates) {
+      if (c >= beat.words.first && c <= beat.words.last && c !== emphasisIndex) {
+        markerIndex = c;
+        break;
+      }
+    }
+    // Optional lead-in phrase (2..4 words) on longer beats when neither emphasis nor marker sits in it.
+    let leadCount = 0;
+    if (words.length >= 5) {
+      for (const w of words) {
+        if (leadCount >= 4 || w.index === emphasisIndex || w.index === markerIndex) break;
+        leadCount++;
+      }
+      if (leadCount < 2 || leadCount > words.length - 2) leadCount = 0;
+    }
+    const mainWords = words.slice(leadCount);
+    const leadWords = words.slice(0, leadCount);
+
+    let chosen: {
+      layoutIndex: number;
+      size: number;
+      lines: Array<Array<{ index: number; word: TranscriptWord }>>;
+    } | null = null;
+    for (let k = 0; k < 4; k++) {
+      const li = order[(i + k) % 4]!;
+      if (li === prevLayout) continue;
+      const box = EDITORIAL_LAYOUTS[li]!.type;
+      const fit = fitMeasuredBlock(mainWords, leadWords, box.w, box.h, emphasisIndex);
+      if (!chosen || fit.size > chosen.size) {
+        chosen = { layoutIndex: li, size: fit.size, lines: fit.lines };
+      }
+      if (chosen.size >= 74) break;
+    }
+    if (!chosen) throw new Error("no editorial layout differs from the previous one");
+    prevLayout = chosen.layoutIndex;
+    const layout = EDITORIAL_LAYOUTS[chosen.layoutIndex]!;
+    const tiltNudge = (pick("ed-tilt", beat.id, 2) ? 1 : -1) * (layout.card.rot > 0 ? 1 : -1);
+    const cardPose = {
+      x: layout.card.x,
+      y: layout.card.y,
+      rot: Math.max(-4, Math.min(4, layout.card.rot + tiltNudge)),
+      scale: layout.card.scale,
+    };
+    const startMs = beatBounds[i]!;
+    const endMs = i === plan.beats.length - 1 ? plan.cut.cutDurationMs : beatBounds[i + 1]!;
+    return {
+      beat,
+      index: i,
+      startMs,
+      endMs,
+      words,
+      emphasisIndex,
+      markerIndex,
+      leadCount,
+      layoutIndex: chosen.layoutIndex,
+      cardPose,
+      typeBox: { ...layout.type },
+      fontSize: chosen.size,
+      lines: chosen.lines,
+    };
+  });
+}
+
+function UnderlineSvg({ progress }: { progress: number }) {
+  return (
+    <svg
+      viewBox="0 0 200 20"
+      preserveAspectRatio="none"
+      style={{
+        position: "absolute",
+        left: "-4%",
+        width: "108%",
+        bottom: -16,
+        height: 24,
+        pointerEvents: "none",
+        overflow: "visible",
+        clipPath: `inset(-20% ${Math.round((1 - progress) * 100)}% -20% 0%)`,
+      }}
+    >
+      <path
+        d="M3 12 C 38 3, 74 18, 112 9 S 172 5, 197 11"
+        fill="none"
+        stroke="#d9694a"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+function RingSvg({ progress }: { progress: number }) {
+  return (
+    <svg
+      viewBox="0 0 200 100"
+      preserveAspectRatio="none"
+      style={{
+        position: "absolute",
+        left: "-12%",
+        width: "124%",
+        top: "-6%",
+        height: "120%",
+        pointerEvents: "none",
+        overflow: "visible",
+        clipPath: `inset(-20% ${Math.round((1 - progress) * 100)}% -20% 0%)`,
+      }}
+    >
+      <path
+        d="M36 22 C 82 2, 158 6, 184 36 C 204 62, 172 92, 108 95 C 48 98, 6 80, 12 48 C 16 28, 44 14, 78 12"
+        fill="none"
+        stroke="#d9694a"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+/**
+ * The `editorial` look (`docs/research/kinoedits-skills-inventory.md` §2.14 and
+ * `kit/scripts/styles/editorial.py`):
+ * - Cream vignetted page `#f6f1e7`, ink `#1a1613`, coral `#d9694a`/`#c2553a`, yellow marker `#f5cf6b`.
+ * - Rounded tilted footage card (`430x560`) moving once per beat (`500 ms`, cubic in-out),
+ *   no camera punches.
+ * - Every spoken word set large as it is spoken (replaces separate caption track).
+ * - Coral `Newsreader` italic emphasis with clip-wiped SVG ring or underline, yellow marker sweep.
+ */
+export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height }: LookRenderProps) {
+  const cutMs = frameToCutMs(frame, fps, plan.cut.cutDurationMs);
+  const totalFrames = Math.max(1, Math.round((plan.cut.cutDurationMs * fps) / 1000));
+  const isFinalFrame = frame >= totalFrames - 1;
+  const windows = buildEditorialWindows(plan);
+  const active =
+    windows.find((w) => cutMs >= w.startMs && cutMs < w.endMs) ?? windows.at(-1)!;
+  const prev = active.index > 0 ? windows[active.index - 1]! : active;
+
+  // Card glides once per beat over 500 ms with cubic in-out easing.
+  const glideT =
+    active.index === 0
+      ? 1
+      : easeInOutCubic(Math.max(0, Math.min(1, (cutMs - active.startMs) / 500)));
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const cardX = lerp(prev.cardPose.x, active.cardPose.x, glideT);
+  const cardY = lerp(prev.cardPose.y, active.cardPose.y, glideT);
+  const cardRot = lerp(prev.cardPose.rot, active.cardPose.rot, glideT);
+  const cardScale = lerp(prev.cardPose.scale, active.cardPose.scale, glideT);
+
+  const ruleProgress = easeOutCubic(Math.max(0, Math.min(1, cutMs / 900)));
+  const footProgress = Math.max(0, Math.min(1, cutMs / Math.max(1, plan.cut.cutDurationMs)));
+  const topicLabel =
+    active.beat.concepts[0]?.name ?? plan.beats[0]?.concepts[0]?.name ?? active.beat.id;
+  const leadWords = active.words.slice(0, active.leadCount);
+  const beatExitOpacity =
+    active.index < windows.length - 1 && cutMs > active.endMs - 200
+      ? Math.max(0, (active.endMs - cutMs) / 200)
+      : 1;
+  const isQuestion = active.beat.kinds.includes("question");
+  const useRing = isQuestion || active.index % 2 === 1;
+
+  const renderWord = (
+    entry: { index: number; word: TranscriptWord },
+    allowEmphasis: boolean,
+    isLastInBeat: boolean,
+  ) => {
+    const isEm = allowEmphasis && entry.index === active.emphasisIndex;
+    const isMk = allowEmphasis && !isEm && entry.index === active.markerIndex;
+    const rawAppear = (cutMs - (entry.word.cutStartMs - 20)) / 180;
+    const appear =
+      isFinalFrame || (active.index === 0 && entry.word.cutStartMs < 120)
+        ? 1
+        : easeOutCubic(Math.max(0, Math.min(1, rawAppear)));
+    const markProgress = isFinalFrame
+      ? 1
+      : easeOutCubic(Math.max(0, Math.min(1, (cutMs - (entry.word.cutStartMs + 60)) / 220)));
+    const strokeProgress = isFinalFrame
+      ? 1
+      : easeOutCubic(Math.max(0, Math.min(1, (cutMs - (entry.word.cutStartMs + 100)) / 300)));
+    let text = isEm || isMk ? stripTrailPunct(entry.word.roman) : entry.word.roman;
+    if (isQuestion && isLastInBeat && !text.endsWith("?")) {
+      text = `${stripTrailPunct(text)}?`;
+    }
+    return (
+      <span
+        key={entry.index}
+        data-reel-word={entry.index}
+        data-reel-word-emphasis={isEm ? "true" : "false"}
+        data-reel-word-marker={isMk ? "true" : "false"}
+        style={{
+          display: "inline-block",
+          position: "relative",
+          opacity: appear,
+          transform: `translateY(${Math.round((1 - appear) * 18)}px)`,
+          ...(isEm
+            ? {
+                ...reelFontCss("serifItalic", 400),
+                fontSize: "1.18em",
+                letterSpacing: "-0.01em",
+                lineHeight: 0.88,
+                color: "#c2553a",
+                paddingRight: "0.06em",
+              }
+            : {}),
+          ...(isMk
+            ? {
+                padding: "0 0.1em",
+                marginLeft: "-0.1em",
+                borderRadius: 8,
+                backgroundImage: "linear-gradient(#f5cf6b, #f5cf6b)",
+                backgroundRepeat: "no-repeat",
+                backgroundPosition: "0 62%",
+                backgroundSize: `${Math.round(markProgress * 100)}% 66%`,
+              }
+            : {}),
+        }}
+      >
+        {text}
+        {isEm ? (useRing ? <RingSvg progress={strokeProgress} /> : <UnderlineSvg progress={strokeProgress} />) : null}
+      </span>
+    );
+  };
+
+  return (
+    <div
+      data-reel-look="editorial"
+      data-reel-beat={active.beat.id}
+      data-reel-cut-ms={cutMs}
+      style={{
+        position: "relative",
+        width,
+        height,
+        overflow: "hidden",
+        backgroundImage:
+          "radial-gradient(120% 80% at 50% 42%, #fbf7ef 0%, #f6f1e7 55%, #ece5d6 100%)",
+        color: "#1a1613",
+      }}
+    >
+      {/* Header strip */}
+      <div
+        style={{
+          position: "absolute",
+          left: 120,
+          top: 300,
+          width: 768,
+          height: 40,
+          display: "flex",
+          alignItems: "center",
+          gap: 22,
+          ...reelFontCss("mono", 500),
+          fontSize: 28,
+          letterSpacing: "0.12em",
+          textTransform: "uppercase",
+          color: "rgba(26, 22, 19, 0.66)",
+        }}
+      >
+        <span>{topicLabel}</span>
+        <i
+          style={{
+            flex: 1,
+            height: 2,
+            background: "rgba(26, 22, 19, 0.22)",
+            transform: `scaleX(${ruleProgress})`,
+            transformOrigin: "0 50%",
+          }}
+        />
+        <span style={{ width: 58, textAlign: "right" }}>
+          {String(active.index + 1).padStart(2, "0")}
+        </span>
+      </div>
+
+      {/* Tilted rounded footage card — no camera punches */}
+      <div
+        data-reel-editorial-card
+        data-reel-card-box={`${Math.round(cardX)},${Math.round(cardY)},${Math.round(CARD_W * cardScale)},${Math.round(CARD_H * cardScale)}`}
+        style={{
+          position: "absolute",
+          left: cardX,
+          top: cardY,
+          width: CARD_W,
+          height: CARD_H,
+          borderRadius: 28,
+          overflow: "hidden",
+          background: "#1b1a18",
+          boxShadow: "0 2px 4px rgba(40,28,16,0.18), 0 28px 60px rgba(40,28,16,0.28)",
+          transform: `rotate(${cardRot.toFixed(2)}deg) scale(${cardScale.toFixed(3)})`,
+          transformOrigin: "50% 50%",
+        }}
+      >
+        <FootageLayer
+          plan={plan}
+          aspect={aspect}
+          cutSrc={cutSrc}
+          frame={frame}
+          fps={fps}
+          width={CARD_W}
+          height={CARD_H}
+        />
+      </div>
+
+      {/* Sentence typography (replaces separate caption track) */}
+      <div
+        data-reel-caption-box={`${active.typeBox.x},${active.typeBox.y},${active.typeBox.w},${active.typeBox.h}`}
+        data-reel-font-size={active.fontSize}
+        style={{
+          position: "absolute",
+          left: active.typeBox.x,
+          top: active.typeBox.y,
+          width: active.typeBox.w,
+          opacity: beatExitOpacity,
+          transform: `translateY(${Math.round((1 - beatExitOpacity) * -28)}px)`,
+        }}
+      >
+        {leadWords.length > 0 ? (
+          <div
+            style={{
+              ...reelFontCss("lead", 600),
+              fontSize: 34,
+              lineHeight: 1.24,
+              color: "rgba(26, 22, 19, 0.62)",
+              marginBottom: 22,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {leadWords.map((entry, idx) => (
+              <Fragment key={entry.index}>
+                {idx > 0 ? " " : null}
+                {renderWord(entry, false, false)}
+              </Fragment>
+            ))}
+          </div>
+        ) : null}
+        <div
+          style={{
+            ...reelFontCss("sans", 800),
+            fontSize: active.fontSize,
+            lineHeight: 1.05,
+            letterSpacing: "-0.035em",
+            color: "#1a1613",
+          }}
+        >
+          {active.lines.map((line, lineIdx) => (
+            <div key={lineIdx} style={{ whiteSpace: "nowrap" }}>
+              {line.map((entry, wordIdx) => (
+                <Fragment key={entry.index}>
+                  {wordIdx > 0 ? " " : null}
+                  {renderWord(
+                    entry,
+                    true,
+                    entry.index === active.words.at(-1)!.index,
+                  )}
+                </Fragment>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Footer progress bar */}
+      <div
+        style={{
+          position: "absolute",
+          left: 120,
+          top: 1700,
+          width: 840,
+          height: 2,
+          background: "rgba(26, 22, 19, 0.16)",
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            top: -2,
+            width: 840,
+            height: 6,
+            borderRadius: 3,
+            background: "#d9694a",
+            transform: `scaleX(${footProgress})`,
+            transformOrigin: "0 50%",
+          }}
+        />
+      </div>
+    </div>
+  );
+}

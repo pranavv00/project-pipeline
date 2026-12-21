@@ -22,6 +22,7 @@ export { loadTokens, TOKEN_NAMES } from "./tokens";
 export { stylePreview, showcaseInput, sampleInput, sampleVoicedLine } from "./samples";
 export { SAFE_AREA, safeRect } from "./layout/safe-area";
 export { sceneFrames, videoFrames } from "./remotion/scene";
+export { REEL_COMPOSITION_ID, type ReelProps } from "./reel";
 export type { StillProps };
 
 /** Input props for the Video composition. */
