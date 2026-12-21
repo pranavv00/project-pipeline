@@ -16,9 +16,9 @@ import {
   setBrandAutonomy,
   setPublishingPaused,
 } from "@studio/db";
-// Imported by path so the Next bundle does not pull in the Temporal worker.
-import { decideVideo } from "../../../packages/workflows/src/publishing/operator";
-import { slots } from "../../../packages/publisher/src/scheduler";
+// The operator entry point keeps the Temporal worker out of Next.
+import { decideVideo } from "@studio/workflows/operator";
+import { slots } from "@studio/publisher/scheduler";
 import { publisher, runtime } from "./runtime";
 
 export interface Decision {

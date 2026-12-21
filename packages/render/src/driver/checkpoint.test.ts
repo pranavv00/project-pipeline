@@ -1,7 +1,8 @@
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mkdir, writeFile, readdir } from "node:fs/promises";
 import { it, expect, vi } from "vitest";
-import { temporary } from "../../../media/src/ffmpeg/run";
+import { temporary } from "@studio/media/ffmpeg";
 import { sampleInput, loadTokens } from "../index";
 import { checkpoint, pictureHash } from "./checkpoint";
 import type { Renderer } from "./renderer";
@@ -23,12 +24,13 @@ it("resumes a crashed scene without using partial output or redoing finished wor
     let crash = true;
     const renderer: Renderer = {
       kill: vi.fn(),
-      async run(job) {
+      run(job) {
         if (job.kind === "video" || job.kind === "still") {
           calls.push(job.kind + job.index);
-          await writeFile(job.output, "frames");
-          if (job.index === 1 && crash) throw new Error("crash");
+          writeFileSync(job.output, "frames");
+          if (job.index === 1 && crash) return Promise.reject(new Error("crash"));
         }
+        return Promise.resolve();
       },
     };
     async function run() {

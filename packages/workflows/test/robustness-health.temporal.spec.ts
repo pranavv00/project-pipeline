@@ -16,8 +16,8 @@ import {
 
 import { listOpenAlerts, getVideo, listPublications } from "@studio/db";
 import { DiskStore } from "@studio/storage";
-import { temporary } from "../../media/src/ffmpeg/run";
-import { arrival, fixture } from "../../publisher/src/simulation";
+import { temporary } from "@studio/media/ffmpeg";
+import { arrival, fixture } from "@studio/publisher/simulation";
 import { temporalActivities } from "../src/temporal/activities";
 import { dispatchPublishing } from "../src/temporal/publishing-dispatch";
 

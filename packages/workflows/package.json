@@ -4,12 +4,22 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./temporal-activities": "./src/temporal/activities.ts",
+    "./brain": "./src/learning/brain.ts",
+    "./report": "./src/learning/report.ts",
+    "./testing": "./src/pipeline/fixture.ts",
+    "./operator": "./src/publishing/operator.ts",
+    "./review-demo": "./src/review/demo.ts",
+    "./runtime": "./src/runtime.ts",
     ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@studio/media": "workspace:*",
+    "@studio/render": "workspace:*",
+    "@studio/brands": "link:../../brain",
     "@studio/agents": "workspace:*",
     "@studio/core": "workspace:*",
     "@studio/db": "workspace:*",
@@ -23,6 +33,7 @@
     "@temporalio/workflow": "1.28.0"
   },
   "devDependencies": {
+    "vitest": "^5.1.2",
     "@temporalio/testing": "1.28.0"
   }
 }

@@ -4,12 +4,19 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./contracts": "./src/contracts.ts",
+    "./scheduler": "./src/scheduler.ts",
+    "./variants": "./src/variants.ts",
+    "./testing": "./test/reviewed.ts",
     "./policy": "./src/policy.ts",
     "./simulation": "./src/simulation.ts",
     ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@studio/core": "workspace:*",

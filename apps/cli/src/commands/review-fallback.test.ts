@@ -9,9 +9,9 @@ import {
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { createRuntime, packagedByFallback, runReview } from "@studio/workflows";
-import { temporary } from "../../../../packages/media/src/ffmpeg/run";
-import { DiskStore } from "../../../../packages/storage/src/index";
-import { demoOptions, demoRender } from "../../../../packages/workflows/src/review/demo";
+import { temporary } from "@studio/media/ffmpeg";
+import { DiskStore } from "@studio/storage";
+import { demoOptions, demoRender } from "@studio/workflows/review-demo";
 import { inboxCommand } from "./inbox";
 import { reviewCommand } from "./review";
 

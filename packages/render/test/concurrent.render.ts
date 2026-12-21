@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readFile, stat } from "node:fs/promises";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
 import { expect, it } from "vitest";
-import { temporary } from "../../media/src/ffmpeg/run";
+import { temporary } from "@studio/media/ffmpeg";
 import { browserOptions } from "../src/browser";
 import { bundleProject, COMPOSITION_IDS, loadTokens, sampleInput, stillProps } from "../src/index";
 import { remotionRenderer } from "../src/driver/renderer";

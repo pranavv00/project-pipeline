@@ -1,11 +1,11 @@
 import { BrandProfile, DesignTokens, StyleSpec } from "@studio/core";
 import { addBrand, DEMO_BRAND_ID, DEMO_STYLE_SPECS, getBrandBySlug, type Db } from "@studio/db";
-import { loadTokens } from "../../../render/src/tokens";
-import samjho from "../../../../brain/samjho/brand.json";
-import evalDaily from "../../../../brain/eval/brand.json";
-import raasta from "../../../../brain/raasta/brand.json";
-import socket from "../../../../brain/socket/brand.json";
-import orbit from "../../../../brain/orbit/brand.json";
+import { loadTokens } from "@studio/render/tokens";
+import samjho from "@studio/brands/samjho/brand.json";
+import evalDaily from "@studio/brands/eval/brand.json";
+import raasta from "@studio/brands/raasta/brand.json";
+import socket from "@studio/brands/socket/brand.json";
+import orbit from "@studio/brands/orbit/brand.json";
 
 export const desks = [samjho, evalDaily, raasta, socket, orbit];
 const days = [0, 1, 2, 3, 4, 5, 6];

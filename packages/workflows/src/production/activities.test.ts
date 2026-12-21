@@ -22,8 +22,8 @@ import {
   type AgentRequest,
 } from "@studio/agents";
 import { DiskStore } from "@studio/storage";
-import { temporary } from "../../../media/src/ffmpeg/run";
-import type { RenderRequest } from "../../../render/src/driver/index";
+import { temporary } from "@studio/media/ffmpeg";
+import type { RenderRequest } from "@studio/render/driver";
 import { createRuntime, type Runtime } from "../runtime";
 import { runProduction } from "./local";
 import { createProductionActivities } from "./activities";

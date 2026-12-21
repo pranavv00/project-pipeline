@@ -1,4 +1,4 @@
-import { reviewedVariants } from "../../../publisher/src/variants";
+import { reviewedVariants } from "@studio/publisher/variants";
 import { HOUR, MINUTE, type AccountId } from "@studio/core";
 import { getAccount, pauseAccount, type Db } from "@studio/db";
 import type { Runtime } from "../runtime";

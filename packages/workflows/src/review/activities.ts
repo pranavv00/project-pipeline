@@ -37,9 +37,9 @@ import {
   type Db,
   type Queryable,
 } from "@studio/db";
-import { marker, prepareDelivery } from "../../../publisher/src/contracts";
-import { temporary } from "../../../media/src/ffmpeg/run";
-import { loadTokens, renderThumbnails } from "../../../render/src/thumbnails";
+import { marker, prepareDelivery } from "@studio/publisher/contracts";
+import { temporary } from "@studio/media/ffmpeg";
+import { loadTokens, renderThumbnails } from "@studio/render/thumbnails";
 import { withRetries } from "../local";
 import type { Runtime } from "../runtime";
 import { checkEvidence, offlineSources, type SourceReader } from "./checks";

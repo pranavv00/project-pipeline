@@ -7,12 +7,12 @@ import {
 import { SOURCE_KINDS, HOUR, Script, ScenePlan, type Clock, type SourceItem } from "@studio/core";
 import { getLatestArtifact, type Db } from "@studio/db";
 import { edition, evidence, illustrate } from "./editions";
-import demo from "../../../agents/fixtures/http/world/demo.json";
-import samjho from "../../../agents/fixtures/http/world/samjho.json";
-import orbit from "../../../agents/fixtures/http/world/orbit.json";
-import raasta from "../../../agents/fixtures/http/world/raasta.json";
-import socket from "../../../agents/fixtures/http/world/socket.json";
-import evalDaily from "../../../agents/fixtures/http/world/eval.json";
+import demo from "@studio/agents/fixtures/world/demo.json";
+import samjho from "@studio/agents/fixtures/world/samjho.json";
+import orbit from "@studio/agents/fixtures/world/orbit.json";
+import raasta from "@studio/agents/fixtures/world/raasta.json";
+import socket from "@studio/agents/fixtures/world/socket.json";
+import evalDaily from "@studio/agents/fixtures/world/eval.json";
 
 const feeds: Record<string, typeof demo> = { demo, samjho, orbit, raasta, socket, eval: evalDaily };
 

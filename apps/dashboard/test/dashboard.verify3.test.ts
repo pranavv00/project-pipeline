@@ -25,20 +25,20 @@ import type * as Runtime from "../src/runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { Actions } from "../src/screens/today/card";
-import { inboxCommand } from "../../cli/src/commands/inbox";
-import { approveCommand } from "../../cli/src/commands/approve";
-import { releaseCommand } from "../../cli/src/commands/release";
+import { inboxCommand } from "@studio/cli/commands/inbox";
+import { approveCommand } from "@studio/cli/commands/approve";
+import { releaseCommand } from "@studio/cli/commands/release";
 import { decide } from "../src/actions";
-import { prepareDelivery, approved } from "../../../packages/publisher/src/contracts";
-import { createPublisher } from "../../../packages/publisher/src/index";
-import { arrival, fixture } from "../../../packages/publisher/src/simulation";
+import { prepareDelivery, approved } from "@studio/publisher/contracts";
+import { createPublisher } from "@studio/publisher";
+import { arrival, fixture } from "@studio/publisher/simulation";
 import {
   createRuntime,
   decideVideo,
   operatorActions,
   runPublishing,
   type Runtime as StudioRuntime,
-} from "../../../packages/workflows/src/index";
+} from "@studio/workflows";
 
 let db: Db, dir: string, size: number;
 const clock = new ManualClock("2026-12-01T00:00:00Z");

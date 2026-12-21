@@ -2,9 +2,8 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { TARGET_LUFS, type RenderedVideo } from "@studio/core";
 import type { ObjectStore } from "@studio/storage";
-import { measureLoudness } from "../../../media/src/ffmpeg";
-import { ffmpeg } from "../../../media/src/ffmpeg/run";
-import { preflight } from "../../../media/src/preflight";
+import { measureLoudness, preflight } from "@studio/media";
+import { ffmpeg } from "@studio/media/ffmpeg";
 
 /** Check the actual files, and sample the middle of each rendered scene. */
 export async function inspectMedia(store: ObjectStore, renders: RenderedVideo[], dir: string) {

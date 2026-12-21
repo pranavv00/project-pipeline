@@ -1,8 +1,8 @@
 import "./styles.css";
 import { listBrandStyles, listStyles, readPerformance } from "@studio/db";
 import { brands as readBrands } from "../../reads";
-import { stylePreview } from "../../../../../packages/render/src/samples";
-import { loadTokens } from "../../../../../packages/render/src/tokens";
+import { stylePreview } from "@studio/render/samples";
+import { loadTokens } from "@studio/render/tokens";
 import { runtime } from "../../runtime";
 import { BrandTabs } from "../../ui/brand-tabs";
 import { compact, label, words } from "../../ui/format";

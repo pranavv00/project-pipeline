@@ -21,14 +21,14 @@ import {
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { temporary } from "../../media/src/ffmpeg/run";
-import type { RenderRequest } from "../../render/src/driver/index";
-import packagerAnswer from "../../agents/fixtures/agents/packager/en_Kestrel_pricing-e8cfc0e419.json";
-import reviewerAnswer from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
+import { temporary } from "@studio/media/ffmpeg";
+import type { RenderRequest } from "@studio/render/driver";
+import packagerAnswer from "@studio/agents/fixtures/packager.json";
+import reviewerAnswer from "@studio/agents/fixtures/reviewer.json";
 import { createRuntime, type Runtime } from "../src/runtime";
 import { runProduction } from "../src/production/local";
 import { createReviewActivities, runReview, type ReviewOptions } from "../src/review/activities";
-import { approved } from "../../publisher/src/contracts";
+import { approved } from "@studio/publisher/contracts";
 import { demoOptions, demoRender } from "../src/review/demo";
 
 async function testRuntime(work: (rt: Runtime) => Promise<void>) {

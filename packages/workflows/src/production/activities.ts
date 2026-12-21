@@ -38,12 +38,12 @@ import {
   getVideoProgress,
   type Style,
 } from "@studio/db";
-import { buildVoiceTrack, FakeVoice, SayVoice, ElevenLabsVoice } from "../../../media/src/index";
-import { temporary } from "../../../media/src/ffmpeg/run";
-import { renderProduction, type Delivery } from "../../../render/src/driver/index";
-import { loadTokens } from "../../../render/src/tokens";
+import { buildVoiceTrack, FakeVoice, SayVoice, ElevenLabsVoice } from "@studio/media";
+import { temporary } from "@studio/media/ffmpeg";
+import { renderProduction, type Delivery } from "@studio/render/driver";
+import { loadTokens } from "@studio/render/tokens";
 import type { Runtime } from "../runtime";
-import { sceneTextMetrics } from "../../../render/src/text-metrics";
+import { sceneTextMetrics } from "@studio/render/text-metrics";
 import type { ProductionActivities, Outcome, Problem } from "./types";
 
 export interface ProductionOptions {

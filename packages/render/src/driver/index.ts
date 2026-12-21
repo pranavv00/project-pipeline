@@ -11,9 +11,9 @@ import {
   preflight,
   SynthMusic,
   type Destination,
-} from "../../../media/src/index";
-import { temporary } from "../../../media/src/ffmpeg/run";
-import type { ObjectStore } from "../../../storage/src/index";
+} from "@studio/media";
+import { temporary } from "@studio/media/ffmpeg";
+import type { ObjectStore } from "@studio/storage";
 import { pictureHash, checkpoint, timed, RenderTimeout } from "./checkpoint";
 import { remotionRenderer, type Renderer } from "./renderer";
 

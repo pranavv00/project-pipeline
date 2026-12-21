@@ -13,9 +13,9 @@ import {
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 
-import { temporary } from "../../media/src/ffmpeg/run";
-import { runDay } from "../../../apps/cli/src/commands/run-day";
-import { approveCommand } from "../../../apps/cli/src/commands/approve";
+import { temporary } from "@studio/media/ffmpeg";
+import { runDay } from "../src/commands/run-day";
+import { approveCommand } from "../src/commands/approve";
 import {
   createRuntime,
   createStudioWorker,
@@ -27,9 +27,9 @@ import {
   STUDIO_QUEUE,
   syncResearchSchedules,
   type Runtime,
-} from "../src/index";
-import { temporalActivities } from "../src/temporal/activities";
-import { setup } from "../src/pipeline/fixture";
+} from "@studio/workflows";
+import { temporalActivities } from "@studio/workflows/temporal-activities";
+import { setup } from "@studio/workflows/testing";
 
 let env: TestWorkflowEnvironment;
 const brand = { id: DEMO_BRAND_ID, paused: false };

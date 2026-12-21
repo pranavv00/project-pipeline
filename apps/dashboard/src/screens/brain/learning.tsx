@@ -3,8 +3,8 @@ import { join, resolve } from "node:path";
 import type { PublishMode } from "@studio/core";
 import { observations, readLearning, type Brand, type Db } from "@studio/db";
 // Imported by path so the Next bundle does not pull in the Temporal worker.
-import { noteFolder } from "../../../../../packages/workflows/src/learning/brain";
-import { slotAdvice } from "../../../../../packages/workflows/src/learning/report";
+import { noteFolder } from "@studio/workflows/brain";
+import { slotAdvice } from "@studio/workflows/report";
 import { root } from "../../runtime";
 import { count, stamp, words } from "../../ui/format";
 import { platformName } from "../../ui/icons";

@@ -1,8 +1,8 @@
 import { it, expect } from "vitest";
 import type { VideoId } from "@studio/core";
 import { listPublications, listReviews } from "@studio/db";
-import { temporary } from "../../../../packages/media/src/ffmpeg/run";
-import { setup } from "../../../../packages/workflows/src/pipeline/fixture";
+import { temporary } from "@studio/media/ffmpeg";
+import { setup } from "@studio/workflows/testing";
 import { runDay } from "./run-day";
 
 it("shows the gate, records both approvals and leaves a second dry day unchanged", () =>

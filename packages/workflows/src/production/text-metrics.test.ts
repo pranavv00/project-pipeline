@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { checkSceneText } from "@studio/agents";
 import { RENDER_FPS, RenderInput, type AspectRatio, type TimedScene } from "@studio/core";
-import { sampleVoicedLine } from "../../../render/src/samples";
-import { loadTokens } from "../../../render/src/tokens";
-import { sceneTextMetrics } from "../../../render/src/text-metrics";
+import { sampleVoicedLine } from "@studio/render/samples";
+import { loadTokens } from "@studio/render/tokens";
+import { sceneTextMetrics } from "@studio/render/text-metrics";
 
 // The two scenes the operator test found in a video the frame check had passed
 // (docs/audits/operator-test.md, defect 3): scene-1.png and scene-10.png.

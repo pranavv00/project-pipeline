@@ -2,7 +2,7 @@ import "./today.css";
 import { readBoard, readTodaySlots, readVideoDetail } from "@studio/db";
 import { brands as readBrands, paused as readPaused } from "../../reads";
 // Imported by path so the Next bundle does not pull in the Temporal worker.
-import { operatorActions } from "../../../../../packages/workflows/src/publishing/operator";
+import { operatorActions } from "@studio/workflows/operator";
 import { runtime } from "../../runtime";
 import { Snapshot } from "../../ui/shell-client";
 import { TodayBoard } from "./board";

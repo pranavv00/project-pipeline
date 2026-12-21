@@ -3,14 +3,15 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { ChildProcess } from "node:child_process";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { expect, it, vi } from "vitest";
 import { ManualClock, RENDER_SIZES } from "@studio/core";
 import { getVideo, getVideoProgress } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { ffmpeg, temporary } from "../../media/src/ffmpeg/run";
-import { renderProduction, type RenderRequest } from "../../render/src/driver/index";
-import { remotionRenderer } from "../../render/src/driver/renderer";
+import { ffmpeg, temporary } from "@studio/media/ffmpeg";
+import { renderProduction, type RenderRequest } from "@studio/render/driver";
+import { remotionRenderer } from "@studio/render/renderer";
 import { allowRehearsalScripts } from "@studio/agents";
 import { createRuntime, runProduction, type Runtime } from "../src/index";
 
@@ -33,25 +34,32 @@ async function studio(test: (rt: Runtime, cache: string) => Promise<void>) {
 
 it("resumes production at scene two after a crash without repeating the first clip or still", async () => {
   await studio(async (rt, cacheDir) => {
-    const attempts: string[][] = [];
-    const plans: RenderRequest["inputs"][number]["scenes"][] = [];
+    const beforeCrash: string[] = [];
+    const resumed: string[] = [];
+    const repaired: string[] = [];
+    let original: RenderRequest["inputs"][number]["scenes"] | undefined;
     const result = await runProduction(rt, {
       brandSlug: "demo",
       topic: "Testing a new coding assistant",
       cacheDir,
       retry: { attempts: 2, backoffMs: 0 },
       driver(request) {
-        const calls: string[] = [];
-        attempts.push(calls);
-        plans.push(request.inputs[0]!.scenes);
-        const first = request.inputs[0]!.aspect;
+        const { aspect, scenes } = request.inputs[0]!;
+        // Retries may happen on either plan. Only a changed plan should redo scene one.
+        const crash = !original;
+        original ??= scenes;
+        const calls = crash
+          ? beforeCrash
+          : isDeepStrictEqual(scenes, original)
+            ? resumed
+            : repaired;
         return renderProduction(request, {
           kill() {},
           async run(job) {
             if (job.kind === "bundle" || job.kind === "close") return;
             const { input, index, output } = job;
-            if (input.aspect === first) calls.push(job.kind + index);
-            if (attempts.length === 1 && index === 1) throw new Error("scene worker crashed");
+            if (input.aspect === aspect) calls.push(job.kind + index);
+            if (crash && index === 1) throw new Error("scene worker crashed");
             // Substitute only the pixel source. The driver joins, mixes and preflights real files.
             // https://ffmpeg.org/ffmpeg-filters.html#color
             const { width, height } = RENDER_SIZES[input.aspect];
@@ -75,15 +83,12 @@ it("resumes production at scene two after a crash without repeating the first cl
     });
     if (result.state === "needs_human") throw new Error(result.detail);
     expect(await readdir(cacheDir)).toEqual([]);
-    // Two attempts for the crashed plan. Only the frame repair starts a new render.
-    expect(attempts).toHaveLength(3);
-    expect(plans[1]).toEqual(plans[0]);
-    expect(plans[2]).not.toEqual(plans[0]);
-    expect(attempts[2]!.slice(0, 2)).toEqual(["video0", "still0"]);
-    expect(attempts[0]).toEqual(["video0", "still0", "video1"]);
-    expect(attempts[1]!.slice(0, 2)).toEqual(["video1", "still1"]);
-    expect(attempts[1]).not.toContain("video0");
-    expect(attempts[1]).not.toContain("still0");
+    expect(result.state).toBe("rendered");
+    expect(beforeCrash).toEqual(["video0", "still0", "video1"]);
+    expect(resumed.slice(0, 2)).toEqual(["video1", "still1"]);
+    expect(resumed).not.toContain("video0");
+    expect(resumed).not.toContain("still0");
+    expect(repaired.slice(0, 2)).toEqual(["video0", "still0"]);
   });
 }, 120000);
 

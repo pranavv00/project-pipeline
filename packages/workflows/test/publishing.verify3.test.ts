@@ -18,7 +18,7 @@ import {
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { reviewedVideo } from "../../publisher/test/reviewed";
+import { reviewedVideo } from "@studio/publisher/testing";
 import { arrival, fixture } from "@studio/publisher/simulation";
 import {
   createPublishingActivities,
