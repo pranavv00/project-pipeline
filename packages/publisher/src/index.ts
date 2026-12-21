@@ -10,7 +10,9 @@ import type { Context } from "./contracts";
 import type { Clients } from "./vault";
 import type { Http } from "./http";
 
-export { DeliveryPackage, prepareDelivery } from "./contracts";
+export * from "./policy";
+export * from "./settings";
+export { Fault, DeliveryPackage, prepareDelivery } from "./contracts";
 export { consent, type Clients } from "./vault";
 export { FakeChannel } from "./fake";
 
@@ -26,13 +28,14 @@ export interface Options {
   http?: Http;
   previousKeys?: string[];
   dryRun?: boolean;
+  mode?: Context["mode"];
+  env?: Record<string, string | undefined>;
 }
 
 /** Dry runs can be forced even on a live host. Only the process setting can opt in. */
 export function createPublisher(options: Options) {
-  const mode = options.dryRun
-    ? "dry_run"
-    : loadConfig({ PUBLISH_MODE: process.env.PUBLISH_MODE }).publishMode;
+  const env = options.env ?? process.env;
+  const mode = options.dryRun ? "dry_run" : (options.mode ?? loadConfig(env).publishMode);
   // https://developers.google.com/youtube/v3/determine_quota_cost
   // https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit/
   const c: Context = {
@@ -53,11 +56,21 @@ export function createPublisher(options: Options) {
       : undefined;
   const real = fake
     ? undefined
-    : live(c, options.http ?? fetch, options.clients ?? {}, options.previousKeys);
+    : live(
+        c,
+        options.http ?? fetch,
+        options.clients ?? {},
+        options.previousKeys,
+        env.VAULT_KEY ?? process.env.VAULT_KEY,
+      );
   const adapters = fake ?? real!;
+  const tickOne = (key: string) => publish(c, adapters, key, true);
   return {
     mode,
+    project: c.project,
     fake,
+    graphReader: real?.graphReader,
+    tickOne,
     connect: real?.connect,
     rotate: real?.rotate,
     changeVariant: (testId: string, phase: 0 | 1) =>
@@ -82,10 +95,23 @@ export function createPublisher(options: Options) {
       const outcomes = [];
       for (const p of await listPublications(c.db)) {
         if (p.mode === mode && !["confirmed", "cancelled", "failed"].includes(p.status))
-          outcomes.push(await publish(c, adapters, p.idempotency_key, true));
+          outcomes.push(await tickOne(p.idempotency_key));
       }
       return outcomes;
     },
   };
 }
+
+/** Bind only the read-only discovery capability, lazily, on the first connected account. */
+export function discoveryReader(
+  options: Pick<Options, "db" | "clock" | "store" | "project" | "previousKeys">,
+) {
+  let reader: ReturnType<typeof createPublisher>["graphReader"];
+  return (id: AccountId) => {
+    reader ??= createPublisher(options).graphReader;
+    if (!reader) throw new Error("Live discovery disabled");
+    return reader(id);
+  };
+}
+
 export { simulate } from "./simulation";

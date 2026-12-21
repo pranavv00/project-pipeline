@@ -1,4 +1,4 @@
-import { Fault } from "../../publisher/src/contracts";
+import { Fault } from "@studio/publisher";
 import { releasePublication } from "../src/publishing/operator";
 // https://vitest.dev/api/
 import { mkdtemp, rm } from "node:fs/promises";
@@ -20,7 +20,7 @@ import {
 } from "@studio/db";
 import { createTestDb, createVideoAt } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { arrival, fixture } from "../../publisher/src/simulation";
+import { arrival, fixture } from "@studio/publisher/simulation";
 import {
   createPublishingActivities,
   decideVideo,

@@ -133,7 +133,7 @@ async function choose(
         continue;
       if ((await remaining(c, tx, a, slot.at, occupant.id)) < 1) continue;
       const later = await choose(c, tx, a, slot.at, occupant.priority);
-      await shift(tx, occupant, later, "displaced by priority", c.clock.now());
+      await shift(tx, occupant, later, "displaced", c.clock.now());
     } else if ((await remaining(c, tx, a, slot.at, exclude)) < 1) continue;
     return {
       ...slot,
@@ -144,10 +144,16 @@ async function choose(
   throw new Error("No free slot with quota in the next year");
 }
 
-async function shift(tx: Db, p: Publication, slot: Slot, reason: string, at: Date) {
+async function shift(
+  tx: Db,
+  p: Publication,
+  slot: Slot,
+  reason: Publication["slot_kind"],
+  at: Date,
+) {
   await tx.query(
     `UPDATE publications
-     SET slot_at = $2, weekday = $3, slot_reason = $4,slot_rule=$6,slot_sample=$7, status = 'scheduled',
+     SET slot_at = $2, weekday = $3, slot_kind = $4,slot_rule=$6,slot_sample=$7, status = 'scheduled',
        status_reason = NULL, container_id = NULL, check_at = NULL, updated_at = $5
      WHERE id = $1`,
     [p.id, slot.at, slot.weekday, reason, at, slot.rule, slot.sample ?? null],
@@ -211,11 +217,11 @@ export async function schedule(c: Context, id: VideoId) {
       const slot = await choose(c, tx, a, at, video.priority);
       await tx.query(
         `INSERT INTO publications (video_id, account_id, platform, idempotency_key, slot_at, weekday,
-           slot_reason, style_version, mode, package_id, render_id, project, created_at, updated_at,media_digest,slot_rule,slot_sample,cover_digest)
+           slot_kind, style_version, mode, package_id, render_id, project, created_at, updated_at,media_digest,slot_rule,slot_sample,cover_digest)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13,$14,$15,$16,$17)
          ON CONFLICT (video_id, platform) DO UPDATE
          SET cover_digest=excluded.cover_digest,private_id=NULL,cover_set=false,media_digest=excluded.media_digest,status = 'scheduled', slot_at = excluded.slot_at, weekday = excluded.weekday,
-           slot_reason = excluded.slot_reason, slot_rule=excluded.slot_rule,slot_sample=excluded.slot_sample, style_version = excluded.style_version, package_id = excluded.package_id,
+           slot_kind = excluded.slot_kind, slot_rule=excluded.slot_rule,slot_sample=excluded.slot_sample, style_version = excluded.style_version, package_id = excluded.package_id,
            render_id = excluded.render_id, updated_at = excluded.updated_at, status_reason = NULL, check_at = NULL
          WHERE publications.status = 'cancelled'`,
         [
@@ -225,7 +231,7 @@ export async function schedule(c: Context, id: VideoId) {
           key,
           slot.at,
           slot.weekday,
-          video.priority > 0 ? "priority" : "next free with quota",
+          video.priority > 0 ? "priority" : "slot",
           pkg.data.styleVersion,
           c.mode,
           pkg.id,
@@ -277,7 +283,7 @@ export function move(c: Context, key: string, exact?: Date, attempt?: number) {
     const now = c.clock.now();
     const after = exact ? now : new Date(Math.max(+now, +p.slot_at));
     const slot = await choose(c, tx, await getAccount(tx, p.account_id), after, 0, p.id, exact);
-    await shift(tx, p, slot, attempt === undefined ? "operator" : "quota or rate limit", now);
+    await shift(tx, p, slot, attempt === undefined ? "operator" : "quota", now);
     return slot.at;
   });
 }

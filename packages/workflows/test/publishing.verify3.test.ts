@@ -19,7 +19,7 @@ import {
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { reviewedVideo } from "../../publisher/test/reviewed";
-import { arrival, fixture } from "../../publisher/src/simulation";
+import { arrival, fixture } from "@studio/publisher/simulation";
 import {
   createPublishingActivities,
   createRuntime,

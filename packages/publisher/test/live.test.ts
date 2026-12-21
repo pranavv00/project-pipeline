@@ -407,3 +407,31 @@ it("reports a definite metadata refusal without leaking the response", async () 
   expect(alert.rows[0]?.message).toContain("HTTP 400 invalidTitle");
   expect(alert.rows[0]?.message).not.toContain(access);
 });
+
+it("uses the previous vault key for the worker's actual upload and discovery reader", async () => {
+  const initial = await connect();
+  reply({ access_token: meta }, { access_token: meta, expires_in: 5184000 });
+  await initial.connect!(ig.id, "code", "state", "state", "321");
+  vi.stubEnv("VAULT_KEY", randomBytes(32).toString("base64"));
+  const worker = studio([master]);
+  const get = worker.graphReader!(ig.id);
+  reply({
+    id: "321",
+    paging: { next: "https://example.org/?access_token=" + meta, cursors: { after: "cursor" } },
+  });
+  const page = await get("", { fields: "id" });
+  expect(page.body).not.toContain(meta);
+  expect(page.body).toContain("cursor");
+  reply(Response.json({ error: { code: 190, message: meta } }, { status: 400 }));
+  const rejected = await get("", { fields: "id" });
+  expect(rejected.status).toBe(400);
+  expect(JSON.parse(rejected.body)).toEqual({ error: { code: 190 } });
+  await expect(get("me/accounts", {})).rejects.toThrow("Invalid discovery edge");
+  const [youtube] = await worker.schedule(await reviewedVideo(db, clock, size, "live"));
+  const session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=abc";
+  reply(new Response(null, { headers: { Location: session } }), { id: "post" }, {});
+  clock.advance(30 * MINUTE);
+  expect(await worker.tickOne(youtube!.idempotency_key)).toBe("processing");
+  const upload = http.mock.calls.find(([url]) => url === session);
+  expect(new Headers(upload?.[1]?.headers).get("authorization")).toBe("Bearer " + access);
+});

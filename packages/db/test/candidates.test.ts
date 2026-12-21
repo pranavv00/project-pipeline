@@ -30,19 +30,19 @@ afterAll(() => db.close());
 
 it("admits exactly one brand racing with a different key for the same embedding and expires stale locks", async () => {
   const lock = { now, embedding, expiresAt: new Date(now.getTime() + HOUR) };
-  const a = { ...lock, brandId, topicKey: "launch" };
-  const b = { ...lock, brandId: other, topicKey: "debut" };
+  const a = { ...lock, brandId, topic: "launch" };
+  const b = { ...lock, brandId: other, topic: "debut" };
   const winners = await Promise.all([tryLockTopic(db, a), tryLockTopic(db, b)]);
   expect(winners.filter((result) => result.acquired)).toHaveLength(1);
   const winner = winners[0].acquired ? a : b;
   const loser = winners[0].acquired ? b : a;
-  const holder = { brandId: winner.brandId, topicKey: winner.topicKey };
+  const holder = { brandId: winner.brandId, topicKey: winner.topic };
   expect(winners.find((result) => !result.acquired)).toEqual({
     acquired: false,
     holder: { ...holder, sameBrand: false },
   });
-  for (const topicKey of [winner.topicKey, "paraphrase"]) {
-    expect(await tryLockTopic(db, { ...winner, topicKey })).toEqual({
+  for (const topicKey of [winner.topic, "paraphrase"]) {
+    expect(await tryLockTopic(db, { ...winner, topic: topicKey })).toEqual({
       acquired: false,
       holder: { ...holder, sameBrand: true },
     });
@@ -50,7 +50,7 @@ it("admits exactly one brand racing with a different key for the same embedding 
   expect(
     await tryLockTopic(db, {
       ...loser,
-      topicKey: winner.topicKey,
+      topic: "  " + winner.topic.toUpperCase() + "!",
       embedding: embedding.toReversed(),
     }),
   ).toEqual({ acquired: false, holder: { ...holder, sameBrand: false } });

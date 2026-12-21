@@ -1,3 +1,4 @@
+import { resumable } from "@studio/publisher/policy";
 import {
   releaseTargets,
   type Platform,
@@ -119,33 +120,21 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
 
 /** Use the same eligibility check in the inbox and inside the release transaction. */
 export async function canReleasePublication(db: Queryable, p: Publication, mode: PublishMode) {
+  if (p.status !== "held") return false;
+  const account = await getAccount(db, p.account_id);
   if (
-    p.mode !== mode ||
-    p.status !== "held" ||
-    ![
-      "account",
-      "auth",
-      "preflight",
-      "brand",
-      "processing",
-      "unconfirmed",
-      "quota",
-      "refused",
-      "absent",
-      "lookup_failed",
-      "unpublished",
-    ].includes(p.status_reason ?? "") ||
-    Boolean(p.platform_post_id) !== (p.status_reason === "unconfirmed")
+    !resumable(p, account, {
+      mode,
+      project: process.env.GOOGLE_PROJECT_ID || "default",
+      paused: await publishingPaused(db),
+      operator: true,
+    })
   )
     return false;
   const video = await getVideo(db, p.video_id);
-  const account = await getAccount(db, p.account_id);
   return (
     !!video &&
     ["scheduled", "published", "measured"].includes(video.state) &&
-    account.status === "active" &&
-    account.mode === mode &&
-    !(await publishingPaused(db)) &&
     (await hasReviewOfCurrentPackage(db, video.id, { passing: true }))
   );
 }

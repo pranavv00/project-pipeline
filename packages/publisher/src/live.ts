@@ -66,10 +66,24 @@ async function health(c: Context, a: Account, remaining: number, limit: number) 
 }
 
 /** Only the package composition root can construct live adapters. */
-export function live(c: Context, http: Http, clients: Clients, previous?: string[]) {
-  if (c.mode !== "live" || process.env.PUBLISH_MODE !== "live")
-    throw new Error("Live publishing disabled");
-  const { authorized, connect, rotate } = vault(c, http, clients, previous);
+export function live(
+  c: Context,
+  transport: Http,
+  clients: Clients,
+  previous?: string[],
+  activeKey?: string,
+) {
+  // Recheck before every request so an already bound worker stops on a mode change.
+  function assertLive() {
+    if (process.env.PUBLISH_MODE !== "live") throw new Fault("paused");
+  }
+  if (c.mode !== "live") throw new Error("Live publishing disabled");
+  assertLive();
+  const http: Http = (input, init) => {
+    assertLive();
+    return transport(input, init);
+  };
+  const { authorized, connect, rotate, graphReader } = vault(c, http, clients, previous, activeKey);
 
   async function yt(a: Account, kind: keyof typeof costs, url: string, init?: RequestInit) {
     await recordSpend(c.db, budget(c, a), kind, randomUUID(), costs[kind], c.clock.now());
@@ -455,5 +469,5 @@ export function live(c: Context, http: Http, clients: Clients, previous?: string
       }
     },
   };
-  return { youtube, instagram, connect, rotate };
+  return { youtube, instagram, connect, rotate, graphReader };
 }

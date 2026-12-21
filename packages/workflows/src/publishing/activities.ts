@@ -9,7 +9,9 @@ import {
   publishingPaused,
   queueTransaction,
   raiseAlert,
+  type Publication,
 } from "@studio/db";
+import { resumable, wakeup } from "@studio/publisher/policy";
 import type { Runtime } from "../runtime";
 import type { PublishingActivities, PublishingResult } from "./types";
 
@@ -30,6 +32,17 @@ export function createPublishingActivities({
   clock,
   publisher,
 }: PublishingRuntime): PublishingActivities {
+  async function canResume(p: Publication, paused: boolean, now: number) {
+    return (
+      p.status === "held" &&
+      resumable(p, await getAccount(db, p.account_id), {
+        paused,
+        now,
+        mode: publisher.mode,
+        project: publisher.project,
+      })
+    );
+  }
   async function snapshot(id: VideoId, problem?: string): Promise<PublishingResult> {
     const rows = await listPublications(db, id);
     let video = await getVideo(db, id);
@@ -54,22 +67,27 @@ export function createPublishingActivities({
       });
       video = (await getVideo(db, id))!;
     }
+    const paused = await publishingPaused(db);
+    const now = +clock.now();
     return {
       videoId: id,
       state: video.state,
       detail: problem ?? video.stateDetail,
       ...(problem ? { blocked: true } : {}),
-      now: +clock.now(),
-      paused: await publishingPaused(db),
-      destinations: rows.map((p) => ({
-        platform: p.platform,
-        status: p.status,
-        reason: p.status_reason,
-        slot: +p.slot_at,
-        check: p.check_at ? +p.check_at : null,
-        updated: +p.updated_at,
-        slotReason: p.slot_reason,
-      })),
+      now,
+      paused,
+      destinations: await Promise.all(
+        rows.map(async (p) => ({
+          canResume: await canResume(p, paused, now),
+          platform: p.platform,
+          status: p.status,
+          reason: p.status_reason,
+          slot: +p.slot_at,
+          check: p.check_at ? +p.check_at : null,
+          updated: +p.updated_at,
+          slotReason: p.slot_kind,
+        })),
+      ),
     };
   }
   return {
@@ -110,15 +128,10 @@ export function createPublishingActivities({
           const restored = [];
           const paused = await publishingPaused(db);
           for (const p of rows) {
-            if (p.status !== "held") continue;
-            if (heldByPublisher && p.status_reason === "unknown")
-              await publisher.tickOne(p.idempotency_key);
-            if (
-              !paused &&
-              ["auth", "account"].includes(p.status_reason ?? "") &&
-              (await getAccount(db, p.account_id)).status === "active"
-            )
-              restored.push(p.idempotency_key);
+            if (!(await canResume(p, paused, +clock.now()))) continue;
+            const wake = wakeup(p.status_reason);
+            if (heldByPublisher && wake === "lookup") await publisher.tickOne(p.idempotency_key);
+            if (wake === "reconnect") restored.push(p.idempotency_key);
           }
           // Reopen only a publisher's own all-destinations hold. An editorial
           // hold must survive reconnects and late platform receipts.

@@ -4,11 +4,12 @@ import type { Publication } from "@studio/db";
 export interface Destination {
   platform: Platform;
   status: Publication["status"];
-  reason: string | null;
+  reason: Publication["status_reason"];
+  canResume: boolean;
   slot: number;
   check: number | null;
   updated: number;
-  slotReason: string;
+  slotReason: Publication["slot_kind"];
 }
 
 export interface PublishingResult {

@@ -11,7 +11,6 @@ const errorBody = z.object({
 
 /** Never propagate HTTP exceptions, response bodies, signed URLs or request objects. */
 export async function request(http: Http, url: string, options: RequestInit = {}, access?: string) {
-  if (process.env.PUBLISH_MODE !== "live") throw new Fault("paused");
   let response: Response;
   try {
     const headers = new Headers(options.headers);
@@ -22,7 +21,8 @@ export async function request(http: Http, url: string, options: RequestInit = {}
       redirect: "error",
       signal: AbortSignal.timeout(10 * 60_000),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Fault && error.kind === "paused") throw error;
     throw new Fault("unknown");
   }
   if (response.ok || (response.status === 308 && options.method === "PUT")) return response;

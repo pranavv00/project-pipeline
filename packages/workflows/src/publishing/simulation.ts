@@ -6,7 +6,7 @@ import { DAY, ManualClock, loadConfig, type Platform, type VideoId } from "@stud
 import { listPublications, setPublishingPaused } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import { arrival, fixture } from "../../../publisher/src/simulation";
+import { arrival, fixture } from "@studio/publisher/simulation";
 import { releasePublication } from "./operator";
 import { runPublishing } from "./local";
 import { bindPublisher } from "./publisher";
