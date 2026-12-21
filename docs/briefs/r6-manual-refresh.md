@@ -25,6 +25,8 @@ You are in a copy of the repo. Git does not work in your sandbox; do not try to 
 5. Update the guide pages the changes touch: `operating.md` (new commands, the exit code of `run-day`), `dashboard.md` (the new screens, signing in), `going-live.md` (the passphrase, the wider YouTube grant, key rotation, title tests refused, what an operator with an already connected account must do), `how-it-works.md` (the two-step YouTube publish, the review a live post needs), `brands.md` (adding a brand with `pnpm studio brand`, the five styles), `troubleshooting.md`, `data.md` (new tables), `development.md`.
 6. Update `docs/ROBUSTNESS.md`: for each robustness requirement, the test that proves it today. Requirements whose known gap was fixed are no longer listed as gaps.
 
+7. Three things the lead saw on 2026-12-21 and did not explain. Find out what each is, and list it under "Known problems" if it is a defect. After `pnpm studio run-day --brand demo --approve-held` ended with four videos at `measured`, `pnpm studio results --brand demo` printed "No confirmed posts." With `.env` pointing the object store at a MinIO that is not running, `DATABASE_URL= pnpm studio run-day ...` stops every video with "Voicing the script failed after retries." and no cause (a fix is in progress in `docs/briefs/e1-error-causes.md`; record what the command says when you run it). And `pnpm studio produce --help` fails with "Unknown option '--help'".
+
 ## Writing
 
 Plain, exact sentences. Every command in a code block exactly as typed, with what it printed when you ran it. Mark anything you did not run as "not run for this guide". No sentence that says the product is ready, safe or complete; say what was checked.

@@ -22,7 +22,9 @@ The "done when" results below were run by the worker that wrote the owner's manu
 - [x] **Known problem 3**, renders failing under load: fixed with a ten-line patch to the pinned `@remotion/renderer` 4.0.550 and a test that runs two renders at once (PR #55). The patch must be revisited on any upgrade.
 - [x] **Defects found by review** on the send path, the review gate, agent prompts and notes (PRs #50 to #52). On the merged tree: 975 tests pass with 3 expected failures, the Temporal suite passes, and the 14-day simulation shows zero missed and zero doubled posts with and without faults.
 - [x] **Review findings**: dashboard access control (PR #57) and the publisher boundary (PR #59), each reviewed again by an independent Opus 5.5 reviewer and fixed before merging.
-- [ ] **Still open**: imports that reach into another package's `src/`, the CLI ignoring `STUDIO_EMBEDDED_DIR` and `STUDIO_OBJECT_DIR`, and one render test that fails when the machine is busy (`q3-boundaries-and-settings`, running). The owner's manual refresh (`docs/briefs/r6-manual-refresh.md`, queued).
+- [x] **Package boundaries and settings** (PR #60): no package imports another's internals, the CLI and worker honour `STUDIO_EMBEDDED_DIR` and `STUDIO_OBJECT_DIR` like the dashboard, and the render-resume test no longer depends on machine load.
+- [ ] **Two defects found by running the product**: the same video's text wraps differently on a busy machine and fails the frame check (`r7-layout-under-load`); a stage that fails because a service is down says only that it failed (`e1-error-causes`). Both running.
+- [ ] **Footage mode**: editing the operator's own filmed clips, taking over the craft of their kinoedits project. Contracts first (`k0-footage-contracts`, running), then six units in parallel. See "Footage mode" below.
 
 ## How to run
 
@@ -54,12 +56,14 @@ What you should see:
 
 `scripts/status.sh` prints every worker, whether it is merged, how much it has changed and where its folder is. Each worker has its own git worktree in `../piepline-wt/<name>` on branch `wt/<name>`, a brief in `docs/briefs/<name>.md`, and, once finished, a report in `docs/reports/<name>.md`. Workers never commit; their work sits uncommitted until the lead has checked it. A worktree is removed once its work is merged.
 
-As of 17:34 IST on 2026-12-21:
+As of 18:05 IST on 2026-12-21:
 
 | Worker | Model | Builds | State |
 | --- | --- | --- | --- |
-| `q3-boundaries-and-settings` | Astra 6.3 | One resolver for the embedded database and object folders used by the dashboard, CLI and worker; a render test made independent of machine load; package entry points and a lint rule so no package imports another's internals | Running |
-| manual refresh | Gemini Helium | Re-runs every documented command and rewrites `README.md`, `docs/guide/` and `docs/ROBUSTNESS.md` to match (`docs/briefs/r6-manual-refresh.md`) | Queued behind a `run-day` in the main checkout that is regenerating the four demo videos |
+| `k0-footage-contracts` | Opus 5.5 | The contracts, the architecture note and six briefs for editing the operator's own footage (`docs/briefs/k0-footage-contracts.md`) | Running |
+| `r7-layout-under-load` | Astra 6.3 | Why the same video's text wraps differently on a busy machine, and the fix | Running |
+| `e1-error-causes` | Astra 6.3 | Stage failures that hide their cause: name the unreachable service, check at the door, write an alert | Running |
+| manual refresh | Gemini Helium | Re-runs every documented command and rewrites `README.md`, `docs/guide/` and `docs/ROBUSTNESS.md` (`docs/briefs/r6-manual-refresh.md`) | Queued behind the two fixes above |
 | `u1-console-design` | Opus 5.5 | The dashboard redesign | Merged (PR #53). Its worktree is kept only because the build at http://127.0.0.1:3210 runs from it; that build predates the access control |
 
 The OpenCode session stopped before finishing four jobs (demo world, video styles, collectors, end to end). Each was saved as a checkpoint commit on its own branch, `main` was merged in, and a worker finished it. The Codex workspace ran out of credits at 06:12 in the middle of three of them; the lead finished those from the workers' logs and its own checks, and each report says so.
@@ -103,6 +107,18 @@ Three independent passes read or tested everything on `main` on 2026-12-21: a th
 | OAuth client settings are parsed in two places | Quality 5 | Fixed, PR #59 |
 
 The five that were pinned in the suite as expected failures now pass and are un-pinned. Three older known gaps remain pinned.
+
+## Footage mode
+
+The operator has a second project, kinoedits (`/Users/apple/Developer/video-studio`): a Python engine that edits a raw talking-head clip into a finished reel, with silence cuts, Hinglish captions, a hook, fourteen kinetic looks, sound design and a quality pass, and 24 skills that describe the craft. On 2026-12-21 they asked for that to be built into Studio properly. Two read-only inventories are in `docs/research/kinoedits-engine-inventory.md` and `docs/research/kinoedits-skills-inventory.md`; the first lists 25 concrete gaps for unattended use.
+
+How it is being done:
+
+- The craft comes in; the engine does not. The kit writes HTML for another renderer, fetches scripts from a CDN while rendering, estimates text width by counting characters, and has sounds with no recorded origin. Its looks are ported to Remotion, its rules become checks in code, and the Python stays the reference for behaviour.
+- A filmed video is a row in the same state machine and passes the same review gate, schedule and publisher as a generated one.
+- Only the operator's own clips, from a local file, declared as theirs. Nothing is fetched from a URL.
+- Order: contracts (`k0`), then in parallel clip intake and cutting (`k1`), transcript and Hinglish (`k2`), meaning, hook and plan (`k3`), the reel kit and the first two looks (`k4`), sound (`k5`) and the pipeline with `pnpm studio edit` (`k6`). Later: the other four looks that need no cutout, the eight that need the speaker cut out, and using the looks on generated videos.
+- The proof at the end is the operator's own raw clip going through `pnpm studio edit` on this machine. That clip and its frames are never committed.
 
 ## The plan
 
@@ -253,6 +269,9 @@ Each of these has an offline implementation so the pipeline runs with no paid ke
 | 2026-12-21 | The dashboard needs no passphrase only on a loopback listener, in dry run, on the embedded database | Decided at start-up from the sockets the server really listens on. A header can be forged, and a dashboard on a shared Postgres approves what a live worker publishes |
 | 2026-12-21 | An account or authorization hold checks the project everywhere | The copies of the resume rule disagreed. The send gate already re-held a project mismatch, so the stricter rule is the one in force |
 | 2026-12-21 | Earlier vault keys are supplied through `VAULT_PREVIOUS_KEYS` | Key rotation was written but nothing supplied old keys in a real run. Old tokens are read with an earlier key; new ones are always sealed with the active key |
+| 2026-12-21 | The kinoedits craft is rebuilt inside Studio's own renderer and checks; the kinoedits engine is not called | Asked for by the operator, who said it is not built for a production system. It renders through a second renderer, fetches scripts from a CDN at render time, estimates text widths, and its models and sounds are unpinned or of unknown origin |
+| 2026-12-21 | Footage mode takes only the operator's own clips from a local file, with the declaration stored on the video | Rule 1 of the brief. No clip is fetched from a URL |
+| 2026-12-21 | The six looks that need no cutout come first; sound effects are synthesised, not copied from the kit | Eight looks need the speaker cut out from the background, which needs a pinned, licensed model. The kit's sound effects have no recorded source |
 
 ## Needs Pranav
 
@@ -268,6 +287,8 @@ Nothing blocks the build. These are needed before real publishing, or are decisi
 - [ ] Decide: should an unsure reviewer be approvable by you? Now: no. The code refuses it, and you release the video back through review instead. Say if you want to be able to sign off an unsure review yourself.
 - [ ] Look at the redesigned dashboard and say what is wrong with it. An older build with a seeded world is at http://127.0.0.1:3210; the current code is `pnpm --filter @studio/dashboard dev`.
 - [ ] If you run the dashboard against the compose Postgres, set `DASHBOARD_PASSPHRASE` (12 characters or more) in `.env`; it now refuses to start without one there.
+- [ ] Say where the sound effects in `video-studio/kit/assets/sfx` came from. Without a source they are not copied; Studio synthesises its own.
+- [ ] Watch the four finished demo videos in `.studio/proofs/end-to-end/` (vertical and wide for each) and say what is wrong with them.
 - [ ] Look at the five video styles and say which to keep: one contact sheet each in `packages/render/docs/styles/<style>/sheet.jpg`, and 20 preview clips in `.studio/proofs/styles/` on this machine.
 - [ ] The Codex workspace ran out of credits four times on 2026-12-21, each time stopping workers mid-run. Top it up before a long unattended run.
 - [ ] The collectors break the platforms' terms of service and a research session can be banned. They are off by default. Decide whether to turn any on, and never on a machine that holds publishing tokens.
