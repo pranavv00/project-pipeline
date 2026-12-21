@@ -48,6 +48,7 @@ export async function fixture(dir: string) {
     "0",
     file,
   ]);
+  await new DiskStore(dir).put("cover.jpg", Buffer.from([255, 216, 255, 217]));
   return (await stat(file)).size;
 }
 
@@ -140,6 +141,10 @@ export async function simulate(faults = false) {
         if (day === 5) fake.instagram.script.push("auth");
         if (day === 8) {
           fake.instagram.finishDelayedUploads();
+          // Simulate the operator releasing the delayed negative result.
+          await db.query(
+            "UPDATE publications SET status='scheduled',status_reason=NULL WHERE status='held' AND status_reason='absent'",
+          );
           await db.query(`UPDATE accounts
              SET status = 'active', status_reason = NULL
              WHERE platform = 'instagram'`);
@@ -155,14 +160,20 @@ export async function simulate(faults = false) {
       for (const minute of [0, 750, 780, 795, 900, 925, 930, 945]) {
         clock.set(new Date(start + day * DAY + minute * MINUTE));
         for (let i = 0; i < (faults ? 2 : 1); i++) {
+          const before = fake.instagram.calls.length;
           const results = await studio.tick();
+          const created = fake.instagram.calls.slice(before).includes("create");
+          if (minute === 900 && created)
+            throw new Error("Instagram prepared before the five-minute window");
+          if (!faults && minute === 925 && !created)
+            throw new Error("Instagram missed its five-minute window");
           events.push(...results.filter((x) => ["held", "moved", "adopted"].includes(x)));
         }
       }
     }
     const rows = await listPublications(db);
     function report(platform: Platform) {
-      const posts = fake[platform].posts;
+      const posts = fake[platform].posts.filter((post) => post.visible);
       const held: Record<string, number> = {};
       let missed = 0,
         double = 0,

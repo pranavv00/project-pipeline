@@ -11,7 +11,8 @@ export const costs = {
   "channels.list": 1,
   "playlistItems.list": 1,
 };
-export const normalUnits = costs["thumbnails.set"] + costs["videos.list"];
+const visibilityUnits = costs["videos.update"] + 2 * costs["videos.list"];
+export const normalUnits = costs["thumbnails.set"] + visibilityUnits;
 
 /** Isolate simulated spend from the real project and account windows. */
 export function budget(c: Context, a: Account): Budget {
@@ -30,6 +31,7 @@ export async function remaining(
   slot: Date,
   exclude?: string,
   dispatch = false,
+  uploaded = false,
 ) {
   if (a.platform === "instagram") {
     // Inserting an earlier post must also leave enough headroom at each later booking.
@@ -64,8 +66,8 @@ export async function remaining(
   }
   const at = dispatch ? slot : new Date(Math.max(+c.clock.now(), +slot - 30 * MINUTE));
   const used = await quotaUsed(db, budget(c, a), at);
-  const { rows } = await db.query<{ n: number }>(
-    `SELECT count(*) AS n
+  const { rows } = await db.query<{ n: number; pending: number }>(
+    `SELECT count(*) FILTER (WHERE private_id IS NULL) AS n, count(*) FILTER (WHERE private_id IS NOT NULL) AS pending
      FROM publications
      WHERE mode = $1 AND platform = 'youtube' AND id IS DISTINCT FROM $2::uuid
        AND status IN ('scheduled', 'publishing', 'uploaded') AND project = $3
@@ -73,8 +75,8 @@ export async function remaining(
        ($4::timestamptz AT TIME ZONE 'America/Los_Angeles')::date`,
     [c.mode, exclude ?? null, c.project, at],
   );
-  return (
-    Math.min(c.uploads - used.uploads, Math.floor((c.units - used.units) / normalUnits)) -
-    rows[0]!.n
-  );
+  const { n, pending } = rows[0]!;
+  const units = c.units - used.units - n * normalUnits - pending * visibilityUnits;
+  if (uploaded) return Math.floor(units / visibilityUnits);
+  return Math.min(c.uploads - used.uploads - n, Math.floor(units / normalUnits));
 }

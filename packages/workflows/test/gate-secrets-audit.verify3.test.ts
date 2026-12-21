@@ -215,9 +215,7 @@ it("refuses operator approval over a needs_human review even when hold_reason is
   expect(await listReviews(db, videoId)).toHaveLength(1);
 });
 
-// BUG: publisher checkFile() verifies media_digest only for the MP4 video, not for thumbnailKey.
-// Replacing the thumbnail bytes in storage after review sends an unreviewed cover image.
-it.fails("detects a thumbnail swapped in storage after review before uploading", async () => {
+it("detects a thumbnail swapped in storage after review before uploading", async () => {
   const id = await arrival(db, clock, size);
   const pkg = (await getLatestArtifact(db, id, "package"))!;
   const thumbnailKey = (pkg.content as { thumbnailKey: string }).thumbnailKey;
@@ -226,7 +224,9 @@ it.fails("detects a thumbnail swapped in storage after review before uploading",
   // Attacker or careless job overwrites the thumbnail object after scheduling.
   await rt.store.put(thumbnailKey, Buffer.from("TAMPERED_UNREVIEWED_COVER"));
   const result = await runPublishing(rt, id, wake);
-  expect(result.destinations.every((d) => d.status !== "confirmed")).toBe(true);
+  expect(result.destinations.map((d) => d.reason)).toEqual(["preflight", "preflight"]);
+  expect(rt.publisher.fake!.youtube.calls).toEqual([]);
+  expect(rt.publisher.fake!.instagram.calls).toEqual([]);
 });
 
 async function measuredLesson(mode: "live" | "dry_run", topic: string) {

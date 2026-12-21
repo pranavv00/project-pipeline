@@ -26,15 +26,19 @@ export async function request(http: Http, url: string, options: RequestInit = {}
     throw new Fault("unknown");
   }
   if (response.ok || (response.status === 308 && options.method === "PUT")) return response;
+  if (response.status >= 500) throw new Fault("unknown");
   // https://developers.google.com/youtube/v3/docs/errors
   // https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes/
   // https://developers.facebook.com/docs/graph-api/overview/rate-limiting/
   let code: number | undefined;
   let reason: string | undefined;
   try {
-    const e = errorBody.safeParse(await response.json()).data?.error;
+    const body: unknown = await response.json();
+    if (z.object({ error: z.literal("invalid_grant") }).safeParse(body).success)
+      reason = "invalid_grant";
+    const e = errorBody.safeParse(body).data?.error;
     code = e?.code;
-    reason = e?.errors?.[0]?.reason;
+    reason ??= e?.errors?.[0]?.reason;
   } catch {
     /* HTTP status alone may classify the failure. */
   }
@@ -46,8 +50,34 @@ export async function request(http: Http, url: string, options: RequestInit = {}
     )
   )
     throw new Fault("quota");
-  if (response.status === 401 || response.status === 403 || code === 190 || code === 10)
-    throw new Fault("auth");
+  if (
+    response.status === 401 ||
+    code === 190 ||
+    code === 10 ||
+    [
+      "invalid_grant",
+      "insufficientPermissions",
+      "accountDelegationForbidden",
+      "authenticatedUserAccountSuspended",
+      "youtubeSignupRequired",
+    ].includes(reason ?? "")
+  )
+    throw new Fault("auth", "Authorization denied by provider");
+  if (response.status >= 400 && response.status < 500) {
+    // Never echo arbitrary platform text, which can include credentials.
+    const field = [
+      "invalidTitle",
+      "invalidDescription",
+      "invalidTags",
+      "invalidCategoryId",
+      "invalidPublishAt",
+      "forbiddenPrivacySetting",
+      "invalidVideoMetadata",
+    ].includes(reason ?? "")
+      ? reason
+      : undefined;
+    throw new Fault("refused", "HTTP " + response.status + (field ? " " + field : ""));
+  }
   throw new Fault("unknown");
 }
 

@@ -1,3 +1,5 @@
+import { Fault } from "../../publisher/src/contracts";
+import { releasePublication } from "../src/publishing/operator";
 // https://vitest.dev/api/
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -58,7 +60,7 @@ it("uses gate, preparation, slot and confirmation timers and refuses duplicate r
     times.push((at - start) / MINUTE);
     return wake(at);
   });
-  expect(times).toEqual([750, 795, 900, 925, 930, 945]);
+  expect(times).toEqual([750, 780, 795, 900, 925, 930, 945]);
   expect(result.state).toBe("published");
   for (const p of await listPublications(db, id)) {
     expect(+p.confirmed_at!).toBe(+p.slot_at + 15 * MINUTE);
@@ -78,7 +80,7 @@ it("adopts a successful timeout and holds an inconclusive lookup without resendi
   fake.youtube.script.push("timeout_made");
   fake.instagram.script.push("timeout_absent");
   const result = await runPublishing(rt, id, wake);
-  expect(fake.youtube.calls).toEqual(["send", "lookup"]);
+  expect(fake.youtube.calls).toEqual(["send", "lookup", "thumbnail", "public"]);
   expect(fake.instagram.calls.slice(-2)).toEqual(["send", "lookup"]);
   expect(result.destinations.map((d) => d.status)).toEqual(["confirmed", "held"]);
   expect(result.destinations[1]?.reason).toBe("unknown");
@@ -208,4 +210,73 @@ it("recovers an abandoned claim by lookup alone", async () => {
   expect(rt.publisher.fake!.youtube.calls).toEqual(["lookup"]);
   expect(result.destinations[0]?.reason).toBe("unknown");
   expect(result.state).toBe("published");
+});
+
+it.each(["auth", "quota"] as const)(
+  "looks up a successful Reels send after a late %s error",
+  async (kind) => {
+    const fake = rt.publisher.fake!.instagram;
+    const send = fake.publish.bind(fake);
+    vi.spyOn(fake, "publish").mockImplementationOnce(async (job) => {
+      await send(job);
+      throw new Fault(kind);
+    });
+    const [, ig] = await rt.publisher.schedule(id);
+    clock.set(ig!.slot_at);
+    expect(await rt.publisher.tickOne(ig!.idempotency_key)).toBe(
+      kind === "auth" ? "held" : "moved",
+    );
+    await db.query("UPDATE accounts SET status='active' WHERE id=$1", [ig!.account_id]);
+    clock.advance(DAY);
+    await runPublishing(rt, id, wake);
+    expect(fake.calls.slice(-2)).toEqual(["send", "lookup"]);
+    expect(fake.posts).toHaveLength(1);
+    expect((await listPublications(db, id)).find((p) => p.platform === "instagram")?.status).toBe(
+      "confirmed",
+    );
+  },
+);
+
+it.each(["refused", "unknown"] as const)(
+  "releases a %s hold only after the required evidence",
+  async (kind) => {
+    const fake = rt.publisher.fake!.instagram;
+    vi.spyOn(fake, "publish").mockRejectedValueOnce(new Fault(kind));
+    await runPublishing(rt, id, wake);
+    const release = () => releasePublication(db, id, "instagram", "dry_run", clock.now());
+    if (kind === "unknown") {
+      await expect(release()).rejects.toThrow();
+      clock.advance(15 * MINUTE);
+      await rt.publisher.tick();
+      expect((await listPublications(db, id))[1]?.status_reason).toBe("absent");
+      clock.advance(DAY);
+      const calls = fake.calls.length;
+      await rt.publisher.tick();
+      expect(fake.calls).toHaveLength(calls);
+    }
+    await release();
+    await runPublishing(rt, id, wake);
+    expect(fake.calls.slice(-4)).toEqual(["lookup", "create", "poll", "send"]);
+    expect(fake.posts).toHaveLength(1);
+  },
+);
+
+it("stops failed lookups and makes a manual recheck read-only", async () => {
+  const fake = rt.publisher.fake!.instagram;
+  fake.script.push("timeout_absent");
+  const lookup = vi.spyOn(fake, "find").mockRejectedValue(new Fault("unknown"));
+  await runPublishing(rt, id, wake);
+  clock.advance(15 * MINUTE);
+  await rt.publisher.tick();
+  expect((await listPublications(db, id))[1]?.status_reason).toBe("lookup_failed");
+  expect((await listOpenAlerts(db)).some((a) => a.kind === "publication_lookup_failed")).toBe(true);
+  clock.advance(DAY);
+  await rt.publisher.tick();
+  expect(lookup).toHaveBeenCalledTimes(2);
+  lookup.mockRestore();
+  await releasePublication(db, id, "instagram", "dry_run", clock.now());
+  clock.advance(15 * MINUTE);
+  await rt.publisher.tick();
+  expect((await listPublications(db, id))[1]?.status_reason).toBe("absent");
+  expect(fake.posts).toHaveLength(0);
 });
