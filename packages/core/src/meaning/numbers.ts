@@ -98,6 +98,27 @@ function token(w: TranscriptWord) {
   return values.has(heard) || units.has(heard) || /\d/.test(heard) ? heard : roman;
 }
 
+/** Units that make even a small count worth a number card. "Two people" is speech, "2 GB" is a figure. */
+const measures = new Set(
+  "% rupees dollars followers subscribers kg km gb mb tb ghz ms hz mhz lakh crore million billion".split(
+    " ",
+  ),
+);
+const spans = new Set("years months days weeks hours minutes seconds times".split(" "));
+
+/**
+ * Whether a spoken number is a figure a viewer should read as a statistic.
+ * A small bare count ("one", "two people", "ek din") or a calendar year is
+ * ordinary speech and gets no number graphic, sound or hook credit.
+ */
+export function isStatistic({ value, unit }: SpokenNumber): boolean {
+  const size = Math.abs(value);
+  if (!Number.isInteger(value) || (unit !== undefined && measures.has(unit))) return true;
+  if (unit !== undefined && spans.has(unit)) return size >= 2;
+  if (unit === undefined && size >= 1900 && size < 2100 && size % 100 !== 0) return false;
+  return size >= 10;
+}
+
 /** Parse a cardinal and its spoken unit, preserving the exact Roman words for display. */
 export function spokenNumbers(words: TranscriptWord[], offset: number): SpokenNumber[] {
   const tokens = words.map(token);

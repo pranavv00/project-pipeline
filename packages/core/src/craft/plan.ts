@@ -10,7 +10,7 @@ import {
   type EditPlan,
   type FramingTrack,
 } from "../footage";
-import { CRAFT_RULES, type CraftRuleId } from "./registry";
+import { CRAFT_RULES, pictureChangeLimitMs, type CraftRuleId } from "./registry";
 
 const asCutMs = (ms: number): CutMs => Math.max(0, Math.round(ms)) as CutMs;
 
@@ -146,8 +146,7 @@ function checkEarlyCards(plan: EditPlan, findings: CraftFinding[]) {
 }
 
 function checkPictureChangeInterval(plan: EditPlan, findings: CraftFinding[]) {
-  const { defaultMaxMs, byLook } = CRAFT_RULES.picture_change_interval.threshold;
-  const maxIntervalMs = (byLook as Partial<Record<string, number>>)[plan.look.id] ?? defaultMaxMs;
+  const maxIntervalMs = pictureChangeLimitMs(plan.look.id);
   const end = plan.cut.cutDurationMs;
   const rawPoints = [
     0,
