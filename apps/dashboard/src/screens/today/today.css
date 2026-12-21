@@ -242,8 +242,17 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     background: var(--media-bg);
+  }
+  /* Keep the full landscape headline legible inside the portrait player. */
+  .cover .cover-backdrop {
+    object-fit: cover;
+    filter: blur(20px) brightness(0.65);
+    transform: scale(1.2);
+  }
+  .cover-backdrop + img {
+    background: transparent;
   }
   .cover video {
     opacity: 0;

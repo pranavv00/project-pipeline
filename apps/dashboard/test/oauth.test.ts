@@ -86,7 +86,12 @@ async function start(brand: BrandId, platform: string, session?: string) {
 async function callback(query: Record<string, string>, session?: string, d = deps()) {
   const response = await handleCallback(
     new Request(base + "/oauth/callback?" + new URLSearchParams(query).toString(), {
-      headers: session ? { cookie: `${SESSION_COOKIE}=${session}` } : {},
+      method: "POST",
+      headers: {
+        origin: base,
+        host: "127.0.0.1:3100",
+        ...(session ? { cookie: `${SESSION_COOKIE}=${session}` } : {}),
+      },
     }),
     d,
   );
@@ -158,15 +163,17 @@ it("names every missing setting instead of failing", async () => {
     deps({ env: {} }),
   );
   expect(refused.headers.get("location")).toBe("/accounts?result=configuration&platform=youtube");
-  const forged = await handleStart(
-    new Request(base + "/oauth/start", {
-      method: "POST",
-      body: new URLSearchParams({ brand: DEMO_BRAND_ID, platform: "youtube" }),
-      headers: { origin: "https://evil.example", host: "127.0.0.1:3100" },
-    }),
-    deps(),
-  );
-  expect(forged.headers.get("location")).toBe("/accounts?result=forbidden");
+  for (const origin of ["null", "https://evil.example"]) {
+    const forged = await handleStart(
+      new Request(base + "/oauth/start", {
+        method: "POST",
+        body: new URLSearchParams({ brand: DEMO_BRAND_ID, platform: "youtube" }),
+        headers: { origin, host: "127.0.0.1:3100" },
+      }),
+      deps(),
+    );
+    expect(forged.headers.get("location")).toBe("/accounts?result=forbidden");
+  }
   expect((await db.query("SELECT 1 FROM accounts")).rows).toHaveLength(0);
 });
 

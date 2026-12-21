@@ -3,6 +3,7 @@
 // https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login/
 // https://datatracker.ietf.org/doc/html/rfc6749#section-10.12 (state binds the callback to the browser)
 import { createHash, randomBytes } from "node:crypto";
+import { sameOrigin } from "./access";
 import {
   BrandId,
   MINUTE,
@@ -276,9 +277,7 @@ function accounts(request: Request, params: Record<string, string | undefined>) 
 // https://developer.mozilla.org/docs/Web/HTTP/Reference/Headers/Origin
 /** POST /oauth/start: same-origin form only; sets the session cookie and sends the browser to consent. */
 export async function handleStart(request: Request, deps: OAuthDeps) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (!origin || !host || new URL(origin).host !== host)
+  if (!sameOrigin(request.headers, new URL(request.url).protocol))
     return redirect(accounts(request, { result: "forbidden" }));
   const form = await request.formData();
   const field = (name: string) => {
@@ -300,7 +299,7 @@ export async function handleStart(request: Request, deps: OAuthDeps) {
   );
 }
 
-/** GET /oauth/callback: consume the state, let the publisher exchange the code, report a fixed outcome. */
+/** POST /oauth/callback: consume the state, let the publisher exchange the code, report a fixed outcome. */
 export async function handleCallback(request: Request, deps: OAuthDeps) {
   const query = new URL(request.url).searchParams;
   const state = query.get("state");

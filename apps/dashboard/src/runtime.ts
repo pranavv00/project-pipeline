@@ -3,6 +3,8 @@ import { loadConfig, systemClock } from "@studio/core";
 import { migrate, openDb, seedDemo, type Db } from "@studio/db";
 import { createPublisher, type Clients } from "@studio/publisher";
 import { openObjectStore } from "@studio/storage";
+import { headers } from "next/headers";
+import { authorize } from "./access";
 import type { OAuthDeps } from "./oauth";
 
 export const root = resolve(process.cwd(), "../..");
@@ -26,7 +28,13 @@ async function connect() {
 }
 
 /** Reuse one embedded owner across routes and development reloads. */
-export async function runtime() {
+export async function runtime(scope: "read" | "action" = "read") {
+  // Recheck each Server Action before giving it a database handle, even behind Proxy.
+  if (scope === "action") {
+    const requestHeaders = await headers();
+    const protocol = requestHeaders.get("x-forwarded-proto") === "https" ? "https:" : "http:";
+    if (authorize(requestHeaders, protocol, true) !== 200) throw new Error("Forbidden");
+  }
   single.studioDb ??= connect().catch((e: unknown) => {
     delete single.studioDb;
     throw e;

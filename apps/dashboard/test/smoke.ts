@@ -92,6 +92,7 @@ async function smoke(dir: string) {
         S3_ENDPOINT: "",
         DATABASE_URL: "",
         PUBLISH_MODE: "dry_run",
+        DASHBOARD_PASSPHRASE: "",
         NEXT_TELEMETRY_DISABLED: "1",
       },
     },
@@ -99,18 +100,24 @@ async function smoke(dir: string) {
   const closed = once(child, "exit");
   try {
     const routes: Record<string, string[]> = {
-      "/": ["Check the benchmark source", "18:30"],
-      "/today": ["Checking the release notes", "Review the compiler release", "21:00"],
-      "/autopilot": ["87 read", "31 new", "56 refreshed"],
+      "/": ["Check the benchmark source", "Approve video"],
+      "/today": ["1 being made", "Review the compiler release", "Rest of today"],
+      "/autopilot": ["87 items today", "31 new", "Reading recorded samples"],
       "/brain?note=demo%2Fniche": [
         "demo/niche.md",
         "controller",
         "What we learned",
-        "not live performance",
+        "simulated platforms",
       ],
       "/styles": ["News in 24 hours", "Explainer with charts", "bar chart"],
-      "/controller": ["Check the benchmark source", "Sameness", "Fake connected"],
-      "/accounts": ["Connect fake", "Fake connected", "Project uploads", "PUBLISH_MODE=live"],
+      "/controller": [
+        "1 thing waits for you",
+        "18:30",
+        "21:00",
+        "Connected (simulated)",
+        "Approve flagged",
+      ],
+      "/accounts": ["24 h Connect", "Connected (simulated)", "100 uploads", "PUBLISH_MODE=live"],
       "/accounts?result=expired": ["already used, is older than ten minutes"],
     };
     for (const [path, checks] of Object.entries(routes)) {
@@ -139,14 +146,16 @@ async function smoke(dir: string) {
     const media = await fetch(url + "/media/" + thumbnail);
     if (
       !media.ok ||
-      media.headers.get("content-type") !== "image/png" ||
-      !Buffer.from(await media.arrayBuffer()).equals(png)
+      media.headers.get("content-type") !== "image/jpeg" ||
+      Buffer.from(await media.arrayBuffer()).readUInt16BE() !== 0xffd8
     )
       throw new Error("Incorrect thumbnail");
     const denied = await fetch(url + "/media/" + DEMO_BRAND_ID);
     if (denied.status !== 404) throw new Error("Expected a non-media ID to be refused");
     console.log("PASS /media/[id] · seeded thumbnail and non-media ID refused");
     const callback = await fetch(url + "/oauth/callback?state=forged&code=x", {
+      method: "POST",
+      headers: { origin: url },
       redirect: "manual",
     });
     if (callback.status !== 303 || callback.headers.get("location") !== "/accounts?result=expired")
@@ -156,7 +165,7 @@ async function smoke(dir: string) {
       redirect: "manual",
       body: new URLSearchParams({ brand: DEMO_BRAND_ID, platform: "youtube" }),
     });
-    if (start.headers.get("location") !== "/accounts?result=forbidden")
+    if (start.status !== 403)
       throw new Error("Expected a start without a same-origin header to be refused");
     console.log(
       "PASS /oauth/callback and /oauth/start · forged state and cross-site start refused",

@@ -1,4 +1,5 @@
 "use client";
+import { sampleFrame } from "./frame";
 import type { RenderInput } from "@studio/core";
 import { Player, Thumbnail } from "@remotion/player";
 import { VideoComposition } from "../../../../../packages/render/src/remotion/compositions";
@@ -26,7 +27,7 @@ export function Preview({ input }: { input: RenderInput }) {
 }
 
 // https://www.remotion.dev/docs/player/thumbnail
-/** One still frame of the sample, a third of the way in, where its first scene has settled. */
+/** One still frame of the sample, where its first scene has settled. */
 export function Still({ input }: { input: RenderInput }) {
   const portrait = input.aspect === "9:16";
   const frames = videoFrames(input);
@@ -35,7 +36,7 @@ export function Still({ input }: { input: RenderInput }) {
       component={VideoComposition}
       inputProps={input}
       durationInFrames={frames}
-      frameToDisplay={Math.floor(frames / 3)}
+      frameToDisplay={Math.min(frames - 1, sampleFrame(input))}
       fps={input.fps}
       compositionWidth={portrait ? 1080 : 1920}
       compositionHeight={portrait ? 1920 : 1080}

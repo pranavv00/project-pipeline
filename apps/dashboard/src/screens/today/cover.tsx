@@ -24,6 +24,7 @@ export function Cover({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  const poster = c.thumbnail ? "/media/" + c.thumbnail + "?size=" + size : undefined;
   const canPlay = play && !!c.render;
   const start = () => {
     const v = video.current;
@@ -72,7 +73,12 @@ export function Cover({
       onPointerEnter={canPlay ? start : undefined}
       onPointerLeave={canPlay ? stop : undefined}
     >
-      {c.thumbnail && <img src={"/media/" + c.thumbnail} alt="" loading="lazy" decoding="async" />}
+      {poster && size === "hero" && (
+        <img className="cover-backdrop" src={poster} alt="" decoding="async" />
+      )}
+      {poster && (
+        <img src={poster} alt="" loading={size === "hero" ? "eager" : "lazy"} decoding="async" />
+      )}
       {canPlay && (
         <>
           <video

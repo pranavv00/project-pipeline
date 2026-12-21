@@ -1,20 +1,31 @@
 # Studio operator dashboard
 
-The operator's console for Studio: six screens on the live database, the same decisions as the CLI, and the place to connect each brand's YouTube channel and Instagram account. It is a single-operator console with no login. It listens on 127.0.0.1 only; keep it on your own machine.
+The operator's console for Studio: six screens on the live database, the same decisions as the CLI, and the place to connect each brand's YouTube channel and Instagram account. It listens on 127.0.0.1 and serves a single operator.
 
 ## Start it
 
 From the repository root, with dependencies installed:
 
 ```sh
-pnpm studio research --brand demo          # optional: today's ideas, so the board has work on it
+pnpm studio demo-world                     # six simulated brands with matching covers and videos
 pnpm --filter @studio/dashboard build
 pnpm --filter @studio/dashboard start      # http://127.0.0.1:3000
 # or, while editing the code:
 pnpm --filter @studio/dashboard dev
 ```
 
-Add `-- -p 3100` to either command to use another port.
+Use `-p 3100` with start or dev to change the port. For faster development use `pnpm studio demo-world --no-render` to load the bundled media. The screenshot runner uses the same world. With the production build running on port 3000, run
+
+```sh
+pnpm --filter @studio/dashboard screens --base http://127.0.0.1:3000 --only today,styles,today-phone,styles-phone
+pnpm --filter @studio/dashboard budget --base http://127.0.0.1:3000
+```
+
+## Operator access
+
+Only `localhost` and `127.0.0.1` on the server port are accepted by default. Set `DASHBOARD_ALLOWED_HOSTS` in the repository `.env` to additional comma-separated Host values, including non-default ports. Use HTTPS for remote access and preserve Host and the original protocol at the reverse proxy. Every write requires a matching Origin.
+
+Set `DASHBOARD_PASSPHRASE` to a long, unique secret in `.env` and restart. It is mandatory for live mode and for any additional hosts. Setting it also protects the local dry run. The HttpOnly, SameSite=Strict operator cookie expires after eight hours. Sign out in the sidebar to revoke it immediately. Sessions belong to this server process and end on restart. Failed sign-ins are limited to one attempt per second across the console.
 
 **Which database.** With no `DATABASE_URL` the dashboard and the CLI share the embedded database in `.studio/pglite`. The embedded database allows one process at a time, so run CLI commands first and then start the dashboard (or stop the dashboard to run one). On first start the dashboard migrates it and seeds the demo brand, Tech in 24. To run the CLI and the dashboard side by side, use the compose Postgres: `pnpm stack:up`, copy `.env.example` to `.env`, run `pnpm db:migrate`. Both read the repository `.env`.
 
@@ -52,7 +63,7 @@ In dry run, Accounts offers **Connect fake** and, under **To connect a real acco
 
 These are the names the worker's publisher binding (`packages/workflows/src/publishing/publisher.ts`) and `.env.example` use, so one `.env` serves both. `.env.example` does not list the two redirect URIs yet; add them yourself. If any setting is missing, the Connect cell names exactly which ones instead of showing a button.
 
-The round trip: **Connect via Google / Instagram** posts to `/oauth/start`, which checks the request came from this console, sets an HttpOnly session cookie and sends you to the provider with a random `state`. The state is bound to that browser session, the provider and the brand's account, works once and expires after ten minutes; it lives in the server's memory, so a restart means pressing Connect again. The provider returns to `/oauth/callback`, which spends the state, hands the code to the publisher's vault (`connect` in `packages/publisher/src/vault.ts`), and redirects to Accounts with a plain outcome. Tokens never reach a page, a log or an action result; only the publisher decrypts them.
+**Connect via Google / Instagram** posts to `/oauth/start`, which checks the request came from this console, sets an HttpOnly session cookie and sends you to the provider with a random `state`. The state is bound to that browser session, the provider and the brand's account, works once and expires after ten minutes; it lives in the server's memory, so a restart means pressing Connect again. The provider returns to `GET /oauth/callback` as a top-level navigation. This can omit Origin and the Strict operator cookie. The proxy checks Host and serves only a fixed form that posts back to the same URL automatically, with a Continue button if scripts are disabled. This POST carries the same-origin Origin, Strict operator cookie and separate OAuth browser cookie. Only then does the server consume the one-use state, hand the code to the publisher and redirect to Accounts. Tokens never reach a page, a log or an action result; only the publisher decrypts them.
 
 Each brand has one YouTube channel and one Instagram account; any number of brands. A channel already attached to another brand is refused ("already attached to Tech in 24"), and a brand cannot swap to a different channel by reconnecting.
 

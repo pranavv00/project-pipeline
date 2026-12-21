@@ -8,7 +8,7 @@ import "../ui/shell.css";
 
 export const metadata = {
   title: { default: "Studio", template: "%s · Studio" },
-  referrer: "no-referrer",
+  referrer: "same-origin",
 };
 export const viewport = { themeColor: "#121211", colorScheme: "dark" };
 

@@ -19,7 +19,9 @@ export const BUDGET_KB: Record<string, number> = {
 
 /** The scripts a page loads up front, and their gzip size in bytes. */
 export async function firstLoad(base: string, path: string) {
-  const html = await (await fetch(base + path)).text();
+  const response = await fetch(base + path, { redirect: "manual" });
+  if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
+  const html = await response.text();
   const srcs = [...html.matchAll(/<script\b([^>]*)>/g)]
     .filter((m) => !/\bnomodule\b/i.test(m[1]!))
     .map((m) => /\bsrc="([^"]+)"/.exec(m[1]!)?.[1])
