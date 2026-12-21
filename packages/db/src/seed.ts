@@ -6,7 +6,8 @@ import {
   StyleSpec,
   type Language,
 } from "@studio/core";
-import type { Db } from "./client";
+import { isDeepStrictEqual } from "node:util";
+import { runAsOwner, type Db, type Queryable } from "./client";
 
 /** Fixed ids, so seeding twice changes nothing and fixtures can refer to them. */
 export const DEMO_BRAND_ID = BrandId.parse("d3300000-0000-4000-8000-000000000001");
@@ -358,90 +359,173 @@ const demoProfile = BrandProfile.parse({
 
 const DEMO_LANGUAGE: Language = "en";
 
+const BUILTIN_STYLES = [
+  {
+    id: NEWS_STYLE_ID,
+    slug: "news-in-24-hours",
+    name: "News in 24 hours",
+    description: "A fast rundown of the day's three biggest tech stories.",
+    spec: newsIn24Hours,
+  },
+  {
+    id: EXPLAINER_STYLE_ID,
+    slug: "explainer-with-charts",
+    name: "Explainer with charts",
+    description: "One story explained through two or three charts.",
+    spec: explainerWithCharts,
+  },
+  {
+    id: ONE_CHART_PROOF_STYLE_ID,
+    slug: "one-chart-proof",
+    name: "One-chart proof",
+    description: "One surprising number, proved by a single chart that builds as it is explained.",
+    spec: oneChartProof,
+  },
+  {
+    id: POLICY_TO_WALLET_STYLE_ID,
+    slug: "policy-to-wallet",
+    name: "Policy to wallet",
+    description: "How a rule or rate change reaches an ordinary bill, step by step, in rupees.",
+    spec: policyToWallet,
+  },
+  {
+    id: MYTH_VS_LEDGER_STYLE_ID,
+    slug: "myth-vs-ledger",
+    name: "Myth vs ledger",
+    description: "A viral claim, checked against the primary source and stamped with the verdict.",
+    spec: mythVsLedger,
+  },
+  {
+    id: MINUTE_IN_CODE_STYLE_ID,
+    slug: "minute-in-code",
+    name: "Minute in code",
+    description: "A release or outage explained on real code, with the catch.",
+    spec: minuteInCode,
+  },
+  {
+    id: PAPER_TRAIL_STYLE_ID,
+    slug: "paper-trail",
+    name: "Paper trail",
+    description: "One primary document decoded, its key words highlighted as they are read.",
+    spec: paperTrail,
+  },
+] as const;
+
+const DEMO_BRAND_STYLE_IDS = [NEWS_STYLE_ID, EXPLAINER_STYLE_ID] as const;
+
+async function stylesHasWorkspaceId(db: Queryable): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'styles' AND column_name = 'workspace_id'`,
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Upserts the built-in library styles with `workspace_id = NULL` so every
+ * workspace can read and adopt them while `studio_app` cannot modify them.
+ */
+export async function seedBuiltinStyles(db: Db): Promise<void> {
+  await runAsOwner(db, (owner) =>
+    owner.transaction(async (tx) => {
+      const scoped = await stylesHasWorkspaceId(tx);
+      for (const style of BUILTIN_STYLES) {
+        if (scoped) {
+          await tx.query(
+            `INSERT INTO styles (id, workspace_id, slug, name, description, spec)
+             VALUES ($1, NULL, $2, $3, $4, $5::jsonb)
+             ON CONFLICT (id) DO UPDATE
+               SET workspace_id = NULL, slug = EXCLUDED.slug, name = EXCLUDED.name,
+                   description = EXCLUDED.description, spec = EXCLUDED.spec, updated_at = now()`,
+            [style.id, style.slug, style.name, style.description, JSON.stringify(style.spec)],
+          );
+        } else {
+          await tx.query(
+            `INSERT INTO styles (id, slug, name, description, spec)
+             VALUES ($1, $2, $3, $4, $5::jsonb)
+             ON CONFLICT (id) DO UPDATE
+               SET slug = EXCLUDED.slug, name = EXCLUDED.name,
+                   description = EXCLUDED.description, spec = EXCLUDED.spec, updated_at = now()`,
+            [style.id, style.slug, style.name, style.description, JSON.stringify(style.spec)],
+          );
+        }
+      }
+    }),
+  );
+}
+
+async function builtinStylesMatch(db: Queryable): Promise<boolean> {
+  const scoped = await stylesHasWorkspaceId(db);
+  const { rows } = await db.query<{
+    id: string;
+    workspace_id?: string | null;
+    slug: string;
+    name: string;
+    description: string;
+    spec: unknown;
+  }>(
+    scoped
+      ? `SELECT id, workspace_id, slug, name, description, spec
+           FROM styles
+          WHERE id = ANY($1::uuid[]) AND workspace_id IS NULL`
+      : `SELECT id, slug, name, description, spec
+           FROM styles
+          WHERE id = ANY($1::uuid[])`,
+    [BUILTIN_STYLES.map((s) => s.id)],
+  );
+  if (rows.length !== BUILTIN_STYLES.length) return false;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return BUILTIN_STYLES.every((style) => {
+    const row = byId.get(style.id);
+    return (
+      row !== undefined &&
+      (!scoped || row.workspace_id === null) &&
+      row.slug === style.slug &&
+      row.name === style.name &&
+      row.description === style.description &&
+      isDeepStrictEqual(row.spec, style.spec)
+    );
+  });
+}
+
+/** Inserts the demo brand and adopts its two built-in styles in the bound workspace. */
+export async function seedDemoBrand(
+  db: Db,
+  brand: { id: BrandId; slug: string; name: string } = {
+    id: DEMO_BRAND_ID,
+    slug: "demo",
+    name: "Tech in 24",
+  },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `INSERT INTO brands (id, slug, name, language, autonomy_mode, profile)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        brand.id,
+        brand.slug,
+        brand.name,
+        DEMO_LANGUAGE,
+        DEFAULT_AUTONOMY_MODE,
+        JSON.stringify(demoProfile),
+      ],
+    );
+
+    for (const styleId of DEMO_BRAND_STYLE_IDS) {
+      await tx.query(
+        "INSERT INTO brand_styles (brand_id, style_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        [brand.id, styleId],
+      );
+    }
+  });
+}
+
 /**
  * The demo brand: a daily tech news channel in English with two styles.
  * Leave existing brand settings and profile edits intact on startup.
  */
 export async function seedDemo(db: Db): Promise<void> {
-  await db.transaction(async (tx) => {
-    const styles = [
-      {
-        id: NEWS_STYLE_ID,
-        slug: "news-in-24-hours",
-        name: "News in 24 hours",
-        description: "A fast rundown of the day's three biggest tech stories.",
-        spec: newsIn24Hours,
-      },
-      {
-        id: EXPLAINER_STYLE_ID,
-        slug: "explainer-with-charts",
-        name: "Explainer with charts",
-        description: "One story explained through two or three charts.",
-        spec: explainerWithCharts,
-      },
-    ];
-    const library = [
-      {
-        id: ONE_CHART_PROOF_STYLE_ID,
-        slug: "one-chart-proof",
-        name: "One-chart proof",
-        description:
-          "One surprising number, proved by a single chart that builds as it is explained.",
-        spec: oneChartProof,
-      },
-      {
-        id: POLICY_TO_WALLET_STYLE_ID,
-        slug: "policy-to-wallet",
-        name: "Policy to wallet",
-        description: "How a rule or rate change reaches an ordinary bill, step by step, in rupees.",
-        spec: policyToWallet,
-      },
-      {
-        id: MYTH_VS_LEDGER_STYLE_ID,
-        slug: "myth-vs-ledger",
-        name: "Myth vs ledger",
-        description:
-          "A viral claim, checked against the primary source and stamped with the verdict.",
-        spec: mythVsLedger,
-      },
-      {
-        id: MINUTE_IN_CODE_STYLE_ID,
-        slug: "minute-in-code",
-        name: "Minute in code",
-        description: "A release or outage explained on real code, with the catch.",
-        spec: minuteInCode,
-      },
-      {
-        id: PAPER_TRAIL_STYLE_ID,
-        slug: "paper-trail",
-        name: "Paper trail",
-        description: "One primary document decoded, its key words highlighted as they are read.",
-        spec: paperTrail,
-      },
-    ];
-    for (const style of [...styles, ...library]) {
-      await tx.query(
-        `INSERT INTO styles (id, slug, name, description, spec)
-         VALUES ($1, $2, $3, $4, $5::jsonb)
-         ON CONFLICT (id) DO UPDATE
-           SET slug = EXCLUDED.slug, name = EXCLUDED.name, description = EXCLUDED.description,
-               spec = EXCLUDED.spec, updated_at = now()`,
-        [style.id, style.slug, style.name, style.description, JSON.stringify(style.spec)],
-      );
-    }
-
-    await tx.query(
-      `INSERT INTO brands (id, slug, name, language, autonomy_mode, profile)
-       VALUES ($1, 'demo', 'Tech in 24', $2, $3, $4::jsonb)
-       ON CONFLICT (id) DO NOTHING`,
-      [DEMO_BRAND_ID, DEMO_LANGUAGE, DEFAULT_AUTONOMY_MODE, JSON.stringify(demoProfile)],
-    );
-
-    for (const style of styles) {
-      await tx.query(
-        "INSERT INTO brand_styles (brand_id, style_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-        [DEMO_BRAND_ID, style.id],
-      );
-    }
-  });
+  if (!(await builtinStylesMatch(db))) await seedBuiltinStyles(db);
+  await seedDemoBrand(db);
 }

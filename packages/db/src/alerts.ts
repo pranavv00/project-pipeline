@@ -71,7 +71,7 @@ export async function raiseAlert(db: Queryable, alert: NewAlert): Promise<boolea
   const { rows } = await db.query(
     `INSERT INTO alerts (level, kind, message, brand_id, account_id, video_id, payload, dedupe_key, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, coalesce($9::timestamptz, now()))
-     ON CONFLICT (dedupe_key) WHERE acknowledged_at IS NULL DO NOTHING
+     ON CONFLICT (workspace_id, dedupe_key) WHERE acknowledged_at IS NULL DO NOTHING
      RETURNING id`,
     [
       alert.level,

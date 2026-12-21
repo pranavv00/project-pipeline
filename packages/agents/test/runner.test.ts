@@ -6,6 +6,9 @@ import { BrandId, VideoId } from "@studio/core";
 import {
   connectPostgres,
   DEMO_BRAND_ID,
+  forWorkspace,
+  LOCAL_OWNER_USER_ID,
+  LOCAL_WORKSPACE_ID,
   recordAgentRun,
   type Db,
   type Queryable,
@@ -153,7 +156,7 @@ async function raceConnections(db: Db) {
   const { rows } = await db.query<{ name: string }>("SELECT current_database() AS name");
   const url = new URL(process.env.STUDIO_TEST_DATABASE_URL!);
   url.pathname = "/" + rows[0]!.name;
-  return connectPostgres(url.toString());
+  return forWorkspace(connectPostgres(url.toString()), LOCAL_WORKSPACE_ID, LOCAL_OWNER_USER_ID);
 }
 
 describe("budgets", () => {

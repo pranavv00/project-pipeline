@@ -1,6 +1,17 @@
 import { z } from "zod";
 
 // Branded so a VideoId cannot be passed where a BrandId is expected.
+export const WorkspaceId = z.uuid().brand<"WorkspaceId">();
+export type WorkspaceId = z.infer<typeof WorkspaceId>;
+
+/** Opaque text id supplied by the identity layer (desktop owner is `local-owner`). */
+export const UserId = z.string().min(1).brand<"UserId">();
+export type UserId = z.infer<typeof UserId>;
+
+/** A user's role within a single workspace. */
+export const Role = z.enum(["owner", "editor", "viewer"]);
+export type Role = z.infer<typeof Role>;
+
 export const BrandId = z.uuid().brand<"BrandId">();
 export type BrandId = z.infer<typeof BrandId>;
 

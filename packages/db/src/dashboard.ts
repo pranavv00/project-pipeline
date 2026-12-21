@@ -284,7 +284,7 @@ export async function readChannels(db: Queryable, brand: Brand, mode: PublishMod
 /** Surface open incidents and the last publisher tick, never a synthetic online signal. */
 export async function readSignals(db: Queryable, mode: PublishMode) {
   const heartbeat = (
-    await db.query<{ updated_at: Date }>("SELECT updated_at FROM system_flags WHERE key=$1", [
+    await db.query<{ updated_at: Date }>("SELECT updated_at FROM service_flags WHERE key=$1", [
       "publisher_heartbeat:" + mode,
     ])
   ).rows[0]?.updated_at;
@@ -446,7 +446,7 @@ export async function readLiveStamp(db: Queryable, mode: PublishMode) {
  (SELECT count(*) FROM alerts WHERE acknowledged_at IS NULL),
  (SELECT max(updated_at) FROM system_flags WHERE key='publishing_paused'),
  (SELECT max(finished_at) FROM scout_polls)) AS stamp,
- (SELECT updated_at FROM system_flags WHERE key='publisher_heartbeat:'||$1) AS heartbeat`,
+ (SELECT updated_at FROM service_flags WHERE key='publisher_heartbeat:'||$1) AS heartbeat`,
       [mode],
     )
   ).rows[0]!;

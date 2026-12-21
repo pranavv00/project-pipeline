@@ -9,6 +9,9 @@ export type AgentMode = z.infer<typeof AgentMode>;
 export const SourcesMode = z.enum(["fixture", "live"]);
 export type SourcesMode = z.infer<typeof SourcesMode>;
 
+export const Surface = z.enum(["desktop", "hosted"]);
+export type Surface = z.infer<typeof Surface>;
+
 /** An env var set to "" means the same as unset. */
 const optional = z
   .string()
@@ -26,6 +29,7 @@ const EnvSchema = z.object({
     .pipe(PublishMode.default("dry_run")),
   AGENT_MODE: optional.pipe(AgentMode.default("fixture")),
   SOURCES_MODE: optional.pipe(SourcesMode.default("fixture")),
+  STUDIO_SURFACE: optional.pipe(Surface.default("desktop")),
   DATABASE_URL: optional,
   S3_ENDPOINT: optional,
   S3_REGION: optional.pipe(z.string().default("us-east-1")),
@@ -47,6 +51,8 @@ export interface Config {
   agentMode: AgentMode;
   /** fixture replays recorded source responses; live polls the real APIs and feeds. */
   sourcesMode: SourcesMode;
+  /** Which product surface this process runs as. Defaults to desktop. */
+  surface: Surface;
   /** Unset means the embedded database. */
   databaseUrl: string | undefined;
   /** Unset means object storage on the local disk. */
@@ -80,6 +86,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     publishMode: e.PUBLISH_MODE,
     agentMode: e.AGENT_MODE,
     sourcesMode: e.SOURCES_MODE,
+    surface: e.STUDIO_SURFACE,
     databaseUrl: e.DATABASE_URL,
     s3,
     temporal: { address: e.TEMPORAL_ADDRESS, namespace: e.TEMPORAL_NAMESPACE },

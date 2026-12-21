@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config";
+import { Role, UserId, WorkspaceId } from "../src/ids";
 import { createLogger, redact } from "../src/log";
 
 describe("loadConfig", () => {
@@ -7,8 +8,18 @@ describe("loadConfig", () => {
     const config = loadConfig({});
     expect(config.publishMode).toBe("dry_run");
     expect(config.agentMode).toBe("fixture");
+    expect(config.surface).toBe("desktop");
     expect(config.databaseUrl).toBeUndefined();
     expect(config.s3).toBeUndefined();
+  });
+
+  it("parses STUDIO_SURFACE and defaults blank values to desktop", () => {
+    expect(loadConfig({ STUDIO_SURFACE: "" }).surface).toBe("desktop");
+    expect(loadConfig({ STUDIO_SURFACE: "desktop" }).surface).toBe("desktop");
+    expect(loadConfig({ STUDIO_SURFACE: "hosted" }).surface).toBe("hosted");
+    for (const bad of ["cloud", "web", "DESKTOP"]) {
+      expect(() => loadConfig({ STUDIO_SURFACE: bad }), bad).toThrow();
+    }
   });
 
   it("treats an empty PUBLISH_MODE as unset", () => {
@@ -176,5 +187,20 @@ describe("createLogger", () => {
       token: "[redacted]",
       videoId: "v1",
     });
+  });
+});
+
+describe("tenancy identifiers", () => {
+  it("validates WorkspaceId, UserId, and Role", () => {
+    expect(WorkspaceId.parse("00000000-0000-4000-8000-000000000001")).toBe(
+      "00000000-0000-4000-8000-000000000001",
+    );
+    expect(() => WorkspaceId.parse("not-a-uuid")).toThrow();
+    expect(UserId.parse("local-owner")).toBe("local-owner");
+    expect(() => UserId.parse("")).toThrow();
+    expect(Role.parse("owner")).toBe("owner");
+    expect(Role.parse("editor")).toBe("editor");
+    expect(Role.parse("viewer")).toBe("viewer");
+    expect(() => Role.parse("admin")).toThrow();
   });
 });

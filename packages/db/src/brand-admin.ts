@@ -49,7 +49,7 @@ export async function addBrand(db: Db, input: unknown, root = brain) {
   await db.transaction(async (tx) => {
     const { rows } = await tx.query<{ id: string }>(
       `INSERT INTO brands(slug,name,language,autonomy_mode,profile)
-       VALUES ($1,$2,$3,'approve_all',$4::jsonb) ON CONFLICT (slug) DO NOTHING RETURNING id`,
+       VALUES ($1,$2,$3,'approve_all',$4::jsonb) ON CONFLICT (workspace_id, slug) DO NOTHING RETURNING id`,
       [slug, name, language, JSON.stringify(profile)],
     );
     if (!rows[0]) throw new Error("Brand already exists: " + slug);
