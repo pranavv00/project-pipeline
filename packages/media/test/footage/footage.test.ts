@@ -4,11 +4,13 @@ import { readFile, writeFile, stat, link } from "node:fs/promises";
 import { ClipProbe, NormalisedClip, CutList, FramingTrack, IntakeRefusal } from "@studio/core";
 import { ffmpeg, temporary, run } from "../../src/ffmpeg/run";
 import { inspectBoxes } from "../../src/ffmpeg/boxes";
+import { processLimitMs } from "../../src/footage/process";
 import {
   inspectClip,
   normaliseClip,
   detectSilences,
   planCut,
+  REEL_SETTINGS,
   renderCut,
   verifyCut,
   frameSpeaker,
@@ -256,4 +258,203 @@ it("protects the original when an output path aliases it", () =>
     const p = ClipProbe.parse(await inspectClip(file));
     await expect(normaliseClip(file, p, dir)).rejects.toThrow("separate from the source");
     expect((await readFile(file)).equals(original)).toBe(true);
+  }));
+
+it("conforms an iPhone-style HEVC 10-bit HLG portrait MOV", () =>
+  temporary(async (dir) => {
+    const landscape = join(dir, "phone-landscape.mov");
+    await ffmpeg([
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=s=320x180:r=30",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:r=48000",
+      "-t",
+      "4",
+      "-vf",
+      "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
+      "-c:v",
+      "libx265",
+      "-tag:v",
+      "hvc1",
+      "-x265-params",
+      "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc:log-level=error",
+      "-c:a",
+      "aac",
+      landscape,
+    ]);
+    const file = join(dir, "phone.mov");
+    await ffmpeg(["-display_rotation", "-90", "-i", landscape, "-c", "copy", file]);
+
+    const p = ClipProbe.parse(await inspectClip(file));
+    expect(p).toMatchObject({
+      container: "mov",
+      videoCodec: "hevc",
+      rotation: 270,
+      codedWidth: 320,
+      codedHeight: 180,
+      width: 180,
+      height: 320,
+      transfer: "hlg",
+      bitDepth: 10,
+    });
+    const normalised = NormalisedClip.parse(await normaliseClip(file, p, join(dir, "out")));
+    expect(normalised).toMatchObject({ width: 180, height: 320, fps: 30 });
+    expect(await inspectClip(normalised.storageKey)).toMatchObject({
+      videoCodec: "h264",
+      pixelFormat: "yuv420p",
+      rotation: 0,
+      transfer: "sdr",
+      bitDepth: 8,
+      width: 180,
+      height: 320,
+      audio: { channels: 2, sampleRate: 48000 },
+    });
+  }));
+
+it("conforms a full-range (yuvj420p) clip to TV range", () =>
+  temporary(async (dir) => {
+    const file = await make(dir, ["-vf", "format=yuvj420p"]);
+    const p = ClipProbe.parse(await inspectClip(file));
+    const normalised = NormalisedClip.parse(await normaliseClip(file, p, join(dir, "out")));
+    const { stdout } = await run("ffprobe", [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=pix_fmt,color_range",
+      "-of",
+      "csv=p=0",
+      normalised.storageKey,
+    ]);
+    expect(stdout.trim()).toBe("yuv420p,tv");
+  }));
+
+it("gives long clips a longer FFmpeg time limit", () => {
+  expect(processLimitMs(600_000)).toBe(2_520_000);
+  expect(processLimitMs(3_000)).toBe(132_000);
+});
+
+it("finds silences where the tone stops", () =>
+  temporary(async (dir) => {
+    const file = await make(
+      dir,
+      [],
+      "sine=frequency=440:r=48000,volume='between(t,1,2)':eval=frame",
+      video,
+      4,
+    );
+    const silences = await detectSilences(file);
+    expect(Array.isArray(silences)).toBe(true);
+    if (!Array.isArray(silences)) throw new Error(silences.detail);
+    expect(silences).toHaveLength(2);
+    expect(silences[0]!.sourceStartMs).toBe(0);
+    expect(Math.abs(silences[0]!.sourceEndMs - 1000)).toBeLessThanOrEqual(60);
+    expect(Math.abs(silences[1]!.sourceStartMs - 2000)).toBeLessThanOrEqual(60);
+    expect(Math.abs(silences[1]!.sourceEndMs - 4000)).toBeLessThanOrEqual(60);
+  }));
+
+it("removes leading and trailing silence to the clip edges, keeping padding on the speech side", () => {
+  const list = CutList.parse(
+    planCut({
+      sourceDurationMs: 5000,
+      sourceSha256: "b".repeat(64),
+      silences: [interval(0, 800), interval(4200, 5000)],
+    }),
+  );
+  expect(list.kept).toEqual([{ sourceStartMs: 680, sourceEndMs: 4320, cutStartMs: 0 }]);
+  expect(list.removed).toEqual([
+    { sourceStartMs: 0, sourceEndMs: 680, why: "silence" },
+    { sourceStartMs: 4320, sourceEndMs: 5000, why: "silence" },
+  ]);
+  expect(list.cutDurationMs).toBe(3640);
+  expect(list.settings).toEqual(REEL_SETTINGS);
+  expect(list.verified).toBeNull();
+});
+
+it("refuses an operator drop outside the clip", () => {
+  expect(() =>
+    planCut({
+      sourceDurationMs: 5000,
+      sourceSha256: "b".repeat(64),
+      silences: [],
+      operatorDrops: [interval(4000, 6000)],
+    }),
+  ).toThrow(RangeError);
+});
+
+it("writes 48 kHz stereo AAC of the list's length and refuses a trimmed cut file", () =>
+  temporary(async (dir) => {
+    const file = await make(dir, [], tone + ",volume='lt(mod(t,1),0.38)':eval=frame", video, 6);
+    const n = await normaliseClip(file, ClipProbe.parse(await inspectClip(file)), dir);
+    const silences = await detectSilences(n.storageKey);
+    if (!Array.isArray(silences)) throw new Error(silences.detail);
+    const list = CutList.parse(
+      planCut({ sourceSha256: n.sha256, sourceDurationMs: n.durationMs, silences }),
+    );
+    await renderCut(n.storageKey, list, dir);
+    const out = join(dir, "cut.mp4");
+    const { stdout } = await run("ffprobe", [
+      "-v",
+      "error",
+      "-select_streams",
+      "a:0",
+      "-show_entries",
+      "stream=codec_name,sample_rate,channels",
+      "-of",
+      "csv=p=0",
+      out,
+    ]);
+    expect(stdout.trim()).toBe("aac,48000,2");
+    const short = join(dir, "short.mp4");
+    await ffmpeg([
+      "-i",
+      out,
+      "-t",
+      String((list.cutDurationMs - 100) / 1000),
+      "-c:v",
+      "libx264",
+      "-qp",
+      "0",
+      "-c:a",
+      "aac",
+      short,
+    ]);
+    await expect(verifyCut(n.storageKey, list, short)).rejects.toThrow("duration differs");
+  }));
+
+it("frames a portrait clip for 16:9 inside the frame", () =>
+  temporary(async (dir) => {
+    const file = await make(
+      dir,
+      [],
+      tone,
+      "color=black:s=180x320:r=30[in];color=white:s=30x30:r=30[box];[in][box]overlay=x=75:y=40+60*t",
+    );
+    const track = FramingTrack.parse(await frameSpeaker(file, "16:9"));
+    expect(track.sourceWidth).toBe(180);
+    expect(track.sourceHeight).toBe(320);
+    for (const key of track.keys) {
+      expect(key.crop.left).toBe(0);
+      expect(key.crop.right).toBe(1);
+      expect(key.crop.top).toBeGreaterThanOrEqual(0);
+      expect(key.crop.bottom).toBeLessThanOrEqual(1);
+    }
+    expect(track.keys.at(-1)!.crop.top).toBeGreaterThan(track.keys[0]!.crop.top);
+  }));
+
+it("holds one key for a speaker who barely moves", () =>
+  temporary(async (dir) => {
+    const file = await make(
+      dir,
+      [],
+      tone,
+      "color=black:s=320x180:r=30[in];color=white:s=30x30:r=30[box];[in][box]overlay=x=140+2*sin(10*t):y=70",
+    );
+    const track = FramingTrack.parse(await frameSpeaker(file, "9:16"));
+    expect(track.keys).toHaveLength(1);
   }));

@@ -1,8 +1,9 @@
 import { CutList, FRAME_TOLERANCE_MS } from "@studio/core";
 import { resolve } from "node:path";
 import { probe } from "../ffmpeg";
-import { ffmpeg, run } from "../ffmpeg/run";
+import { run } from "../ffmpeg/run";
 import { digest, writeMovie } from "./intake";
+import { ffmpegOver } from "./process";
 
 const frame = (ms: number) => Math.round((ms * 30) / 1000);
 
@@ -62,8 +63,8 @@ export function hashes(stdout: string) {
     return fields.at(-1)!.trim();
   });
 }
-async function frames(file: string) {
-  const { stdout } = await ffmpeg([
+async function frames(file: string, clipMs: number) {
+  const { stdout } = await ffmpegOver(clipMs, [
     "-v",
     "error",
     "-i",
@@ -135,7 +136,11 @@ export async function verifyCut(
   const audioMs = Number(stdout.trim()) * 1000;
   if (!Number.isFinite(audioMs) || Math.abs(audioMs - list.cutDurationMs) > FRAME_TOLERANCE_MS)
     throw new Error("Cut audio duration differs from list");
-  const maxJoinErrorMs = compareFrames(await frames(normalised), await frames(output), list);
+  const maxJoinErrorMs = compareFrames(
+    await frames(normalised, list.sourceDurationMs),
+    await frames(output, list.cutDurationMs),
+    list,
+  );
   return { outputSha256: await digest(output), outputDurationMs, maxJoinErrorMs };
 }
 
@@ -145,7 +150,7 @@ export async function renderCut(normalised: string, list: CutList, outDir: strin
 
   const output = resolve(outDir, "cut.mp4");
   return writeMovie(normalised, output, async (staged) => {
-    await ffmpeg([
+    await ffmpegOver(list.sourceDurationMs, [
       "-v",
       "error",
       "-xerror",

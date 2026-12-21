@@ -11,6 +11,7 @@ import {
 } from "@studio/core";
 import { probe } from "../ffmpeg";
 import { run, ffmpeg } from "../ffmpeg/run";
+import { ffmpegOver } from "./process";
 
 /** Hash large files without loading them into the JS heap. */
 export async function digest(file: string) {
@@ -122,6 +123,9 @@ export async function inspectClip(file: string): Promise<ClipProbe | IntakeRefus
     if (durationMs > 600000)
       return { reason: "too_long", detail: "Trim the recording to ten minutes or less." };
     if (!v.codec_name || !a.codec_name || !v.pix_fmt) return unsupported;
+    // ffprobe reports the display matrix rotation in degrees anticlockwise (an
+    // iPhone portrait clip reports -90). Stored made positive: -90 becomes 270.
+    // https://ffmpeg.org/ffprobe-all.html#Main-options (side_data_list, displaymatrix)
     const rotation =
       (((v.side_data_list?.find((s) => s.rotation !== undefined)?.rotation ?? 0) % 360) + 360) %
       360;
@@ -254,7 +258,7 @@ export async function normaliseClip(
   const out = resolve(outDir, "normalised.mp4");
   return writeMovie(file, out, async (staged) => {
     const duration = Math.round((p.durationMs * 30) / 1000) / 30;
-    await ffmpeg([
+    await ffmpegOver(p.durationMs, [
       "-v",
       "error",
       "-xerror",

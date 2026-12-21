@@ -6,8 +6,8 @@ import {
   type CutReason,
 } from "@studio/core";
 import { resolve } from "node:path";
-import { ffmpeg } from "../ffmpeg/run";
 import { probe } from "../ffmpeg";
+import { ffmpegOver } from "./process";
 
 export const REEL_SETTINGS: CutSettings = {
   silenceThresholdDb: -32,
@@ -45,7 +45,7 @@ export async function detectSilences(
   // Short gaps count towards quiet time even when they are too brief to cut.
   const filter =
     "silencedetect=noise=" + silenceThresholdDb + "dB:d=" + Math.min(50, minSilenceMs) / 1000;
-  const { stderr } = await ffmpeg([
+  const { stderr } = await ffmpegOver(durationMs, [
     "-i",
     resolve(file),
     "-map",
