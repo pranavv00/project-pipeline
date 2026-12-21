@@ -1,0 +1,150 @@
+{
+  "language": "en",
+  "styleSlug": "news-in-24-hours",
+  "workingTitle": "TypeScript's Content Mapper sends the underline home",
+  "sources": [
+    {
+      "url": "https://lab.techin24.example/tests/content-mapper",
+      "title": "Test log: Content Mapper and a template typo",
+      "publisher": "Tech in 24 Lab"
+    },
+    {
+      "url": "https://notices.example/india/app-store-listing-rules",
+      "title": "Notice on app store listings",
+      "publisher": "Digital Markets Office"
+    },
+    {
+      "url": "https://akashnet.example/india/availability",
+      "title": "Availability checker result log",
+      "publisher": "Akashnet"
+    }
+  ],
+  "lines": [
+    {
+      "id": "L1",
+      "beat": "hook",
+      "text": "A typo on line 3 of your template. So why is the underline on line 41?",
+      "claims": [
+        {
+          "text": "Without a content mapper, the line 3 typo was reported at line 41 of the generated file.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper"
+        }
+      ]
+    },
+    {
+      "id": "L2",
+      "beat": "rundown",
+      "text": "We tried TypeScript 6.1's nightly build with its experimental Content Mapper API.",
+      "claims": [
+        {
+          "text": "The test used the TypeScript 6.1 nightly with the experimental Content Mapper API enabled.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper"
+        }
+      ]
+    },
+    {
+      "id": "L3",
+      "beat": "rundown",
+      "text": "Add the tmpl-ts plugin, version 0.4, and the error lands on line 3, column 15.",
+      "claims": [
+        {
+          "text": "With the tmpl-ts plugin 0.4, the error was reported at line 3, column 15 of the template.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper",
+          "figure": {
+            "label": "Template line with the error",
+            "value": 3,
+            "unit": "line"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "beat": "rundown",
+      "text": "That is right under the misspelled property, user.nmae, in the file you actually wrote.",
+      "claims": [
+        {
+          "text": "The error was reported under the misspelled property user.nmae in card.tmpl.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper"
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "beat": "rundown",
+      "text": "Also today: large app stores in India want a data-sharing declaration from 1 January.",
+      "claims": [
+        {
+          "text": "From 1 January 2027, updates submitted to app stores in scope need a data-sharing declaration.",
+          "sourceUrl": "https://notices.example/india/app-store-listing-rules"
+        }
+      ]
+    },
+    {
+      "id": "L6",
+      "beat": "rundown",
+      "text": "And satellite internet at PIN 341001 is a waitlist for now, with a ₹33,000 kit.",
+      "claims": [
+        {
+          "text": "Akashnet's checker shows a waitlist for PIN code 341001 and a kit price of ₹33,000.",
+          "sourceUrl": "https://akashnet.example/india/availability",
+          "figure": {
+            "label": "Satellite kit at PIN 341001",
+            "value": 33000,
+            "unit": "₹"
+          }
+        }
+      ]
+    },
+    {
+      "id": "L7",
+      "beat": "why it matters",
+      "text": "The generated file runs to 64 lines you never edit. The template behind it has 9.",
+      "claims": [
+        {
+          "text": "The generated file had 64 lines and the template 9 lines.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper"
+        }
+      ]
+    },
+    {
+      "id": "L8",
+      "beat": "why it matters",
+      "text": "The API alone changes nothing you can see. You need a plugin that supplies the mapping.",
+      "claims": [
+        {
+          "text": "The API alone changes nothing visible; a plugin has to supply the mapping.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper"
+        }
+      ]
+    },
+    {
+      "id": "L9",
+      "beat": "why it matters",
+      "text": "And it is experimental, so the flag may change before a stable release.",
+      "claims": [
+        {
+          "text": "The API is experimental and its flag may change before a stable release.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper"
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "beat": "sign-off",
+      "text": "The fix is user.name, on line 3. Tomorrow we try the same test in another editor.",
+      "claims": [
+        {
+          "text": "The typo was on line 3, where user.nmae stood in place of user.name.",
+          "sourceUrl": "https://lab.techin24.example/tests/content-mapper"
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "beat": "sign-off",
+      "text": "Follow us to catch that one, and check your own templates today.",
+      "claims": []
+    }
+  ]
+}

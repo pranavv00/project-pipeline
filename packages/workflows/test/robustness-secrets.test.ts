@@ -1,7 +1,7 @@
 // https://vitest.dev/api/test
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { createOfflineRunner, fixtureSources, type AgentRequest } from "@studio/agents";
+import { allowRehearsalScripts, createOfflineRunner, fixtureSources, type AgentRequest } from "@studio/agents";
 import { createLogger, HOUR, ManualClock, RENDER_SIZES, RenderedVideo } from "@studio/core";
 import { DEMO_BRAND_ID, getVideo, type Db } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
@@ -9,6 +9,7 @@ import { DiskStore } from "@studio/storage";
 import { temporary, ffmpeg } from "../../media/src/ffmpeg/run";
 import { stat } from "node:fs/promises";
 import draft from "../../agents/fixtures/agents/packager/en_Kestrel_pricing-e8cfc0e419.json";
+import pass from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
 import { demoOptions } from "../src/review/demo";
 import {
   createRuntime,
@@ -66,6 +67,7 @@ it("scans agent requests, logs and every public table from research through meas
         script: {
           writer: [{ output: { invalid: canary } }],
           packager: [{ output: draft }],
+          reviewer: [{ output: pass }],
         },
       });
       const requests: string[] = [];
@@ -80,13 +82,13 @@ it("scans agent requests, logs and every public table from research through meas
           clock,
           store,
           log,
-          agents: {
+          agents: allowRehearsalScripts({
             mode: "fixture",
             run<T>(request: AgentRequest<T>) {
               requests.push(JSON.stringify(request));
               return agents.run(request);
             },
-          },
+          }),
           sources: fixtureSources().map((s) =>
             s.kind === "reddit"
               ? {

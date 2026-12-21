@@ -7,7 +7,7 @@ import {
   AgentUnavailableError,
   DEFAULT_MODEL,
   OverBudgetError,
-  packageVideo,
+  draftPackage,
   reviewVideo,
 } from "@studio/agents";
 import {
@@ -47,6 +47,14 @@ import { inspectMedia } from "./media";
 import { production, lastOrders } from "./inputs";
 import { reviewRendered } from "./orchestration";
 import type { ReviewActivities, ReviewInput, ReviewResult, Packaged, Assessment } from "./types";
+
+/** Set in a package artifact's meta when no packager answered and the package was assembled from the script. */
+export const FALLBACK_MARKER = "packagerFallback";
+
+/** True when the video's newest package was built by the packager's offline fallback. */
+export async function packagedByFallback(db: Queryable, videoId: VideoId): Promise<boolean> {
+  return (await getLatestArtifact(db, videoId, "package"))?.meta[FALLBACK_MARKER] === true;
+}
 
 export interface ReviewOptions {
   readSource?: SourceReader;
@@ -154,7 +162,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
     );
     const { title, description, caption, tags, hashtags } = p;
     const answer = await reviewVideo(forBrand(video.brandId), videoId, {
-      video: { frames, captions: data.captions },
+      video: { frames, captions: data.captions, onScreen: data.onScreen },
       package: { title, description, caption, tags, hashtags, thumbnails: covers },
       sources,
     });
@@ -238,7 +246,12 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         const brand = await getBrand(db, video.brandId);
         const data = await production(db, videoId);
         if (!brand || !data) return stop("stage_failed", "Missing production artifacts.");
-        const draft = await packageVideo(forBrand(brand.id), videoId, data.script, brand.name);
+        const { draft, fallback } = await draftPackage(
+          forBrand(brand.id),
+          videoId,
+          data.script,
+          brand.name,
+        );
         const keys = await temporary(async (dir) => {
           const files = await thumbnails(
             loadTokens(brand.profile.designTokens),
@@ -293,13 +306,19 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
             ...base,
             kind: "package",
             content,
-            meta: { signature: data.signature },
+            // The marker travels with every copy of this package's meta, so review and inbox can say so.
+            meta: { signature: data.signature, ...(fallback ? { [FALLBACK_MARKER]: true } : {}) },
             idempotencyKey: "package:" + eventId,
           });
           await move(tx, input, { type: "package_built" }, content.title);
           return { videoId, eventId: await latestEvent(tx, videoId), packageId: artifact.id };
         });
       } catch (e) {
+        // The hold says what failed; --verbose shows why.
+        rt.log.info("packaging failed", {
+          videoId,
+          error: e instanceof Error ? e.message : String(e),
+        });
         if (e instanceof OverBudgetError)
           return stop("budget_exceeded", "Packaging budget exceeded.");
         if (
@@ -326,6 +345,10 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       try {
         result = await temporary((dir) => assess(input, dir));
       } catch (e) {
+        rt.log.info("review failed", {
+          videoId: input.videoId,
+          error: e instanceof Error ? e.message : String(e),
+        });
         if (e instanceof OverBudgetError)
           result = { hold: "budget_exceeded", detail: "Reviewer budget exceeded." };
         else if (e instanceof AgentUnavailableError)

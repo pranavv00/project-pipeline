@@ -1,0 +1,119 @@
+{
+  "styleSlug": "news-in-24-hours",
+  "scenes": [
+    {
+      "id": "S1",
+      "component": "device_mockup",
+      "props": {
+        "device": "browser",
+        "title": "card.tmpl",
+        "lines": ["3   {{ user.nmae }}", "Reported in generated code", "Line 41"],
+        "badge": "Typo here"
+      },
+      "lineIds": ["L1"],
+      "transition": "cut"
+    },
+    {
+      "id": "S2",
+      "component": "source_card",
+      "props": {
+        "publisher": "Tech in 24 Lab",
+        "headline": "TypeScript 6.1 nightly with the experimental Content Mapper API"
+      },
+      "lineIds": ["L2"],
+      "transition": "cut"
+    },
+    {
+      "id": "S3",
+      "component": "stat_callout",
+      "props": {
+        "value": "Line 3",
+        "label": "Where the error lands with tmpl-ts 0.4"
+      },
+      "lineIds": ["L3"],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "device_mockup",
+      "props": {
+        "device": "browser",
+        "title": "card.tmpl",
+        "lines": ["{{ user.nmae }}", "Underlined: nmae", "The file you edit"],
+        "badge": "Mapped"
+      },
+      "lineIds": ["L4"],
+      "transition": "cut"
+    },
+    {
+      "id": "S5",
+      "component": "source_card",
+      "props": {
+        "publisher": "Digital Markets Office",
+        "headline": "App store updates need a data-sharing declaration from 1 January"
+      },
+      "lineIds": ["L5"],
+      "transition": "slide"
+    },
+    {
+      "id": "S6",
+      "component": "stat_callout",
+      "props": {
+        "value": "\u20b933,000",
+        "label": "Satellite kit at PIN 341001, waitlist only"
+      },
+      "lineIds": ["L6"],
+      "transition": "cut"
+    },
+    {
+      "id": "S7",
+      "component": "bullet_list",
+      "props": {
+        "title": "Where the error was reported",
+        "items": ["Without the mapper: generated file", "With the mapper: your template"]
+      },
+      "lineIds": ["L7"],
+      "transition": "wipe"
+    },
+    {
+      "id": "S8",
+      "component": "headline_card",
+      "props": {
+        "headline": "No plugin, no mapping"
+      },
+      "lineIds": ["L8"],
+      "transition": "cut"
+    },
+    {
+      "id": "S9",
+      "component": "lower_third",
+      "props": {
+        "name": "Content Mapper API",
+        "role": "Experimental: the flag may change"
+      },
+      "lineIds": ["L9"],
+      "transition": "cut"
+    },
+    {
+      "id": "S10",
+      "component": "headline_card",
+      "props": {
+        "kicker": "The fix on line 3",
+        "headline": "user.name"
+      },
+      "lineIds": ["L10"],
+      "transition": "cut"
+    },
+    {
+      "id": "S11",
+      "component": "end_card",
+      "props": {
+        "cta": "Follow Tech in 24",
+        "handle": "@techin24",
+        "nextTease": "Tomorrow: the same test in another editor"
+      },
+      "lineIds": ["L11"],
+      "transition": "fade"
+    }
+  ]
+}

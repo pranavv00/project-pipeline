@@ -13,7 +13,7 @@ import {
   type AgentRunner,
 } from "../src/index";
 import draft from "../fixtures/agents/packager/en_Kestrel_pricing-e8cfc0e419.json";
-import reviewRecording from "../fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978.json";
+import reviewRecording from "../fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
 
 let db: Db;
 let videoId: VideoId;

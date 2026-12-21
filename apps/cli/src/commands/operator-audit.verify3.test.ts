@@ -72,10 +72,7 @@ it("run-day --approve-held never publishes a video without a stored review and n
   temporary(async (workDir) => {
     const s = await setup(workDir, [], false);
     try {
-      await s.rt.db.query(
-        "UPDATE videos SET sensitive=true WHERE id=$1",
-        [s.id],
-      );
+      await s.rt.db.query("UPDATE videos SET sensitive=true WHERE id=$1", [s.id]);
       const out = vi.fn();
       const fail = vi.fn(() => 1);
       const code = await runDay(
@@ -88,8 +85,10 @@ it("run-day --approve-held never publishes a video without a stored review and n
         },
         s.options,
       );
+      // The planted sensitive_topic hold is not auto-approved. That is the gate working, so the day did not fail.
       expect(code).toBe(0);
       const pubs = await listPublications(s.rt.db);
+      expect(pubs.length).toBeGreaterThan(0);
       for (const pub of pubs) {
         const reviews = (
           await s.rt.db.query("SELECT 1 FROM reviews WHERE video_id=$1 AND verdict='pass'", [

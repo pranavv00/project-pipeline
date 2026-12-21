@@ -1,0 +1,32 @@
+{
+  "scores": {
+    "facts": {
+      "score": 4,
+      "reason": "The log supports the planned March slots, refundable deposit and separate kit and plan prices."
+    },
+    "originality": {
+      "score": 4,
+      "reason": "Starting with a rural availability lookup grounds the cost breakdown in one location."
+    },
+    "policy": {
+      "score": 4,
+      "reason": "The closing status still says waitlist and avoids promising a connection."
+    },
+    "brand_fit": {
+      "score": 4,
+      "reason": "Rupees and a Rajasthan PIN make the coverage story local."
+    },
+    "quality": {
+      "score": 4,
+      "reason": "The phone highlights the PIN and separate cards distinguish the deposit from the monthly price."
+    },
+    "sameness": {
+      "score": 4,
+      "reason": "The lookup, dated timeline and budget list each answer a different booking question."
+    }
+  },
+  "summary": "The checker offers a waitlist and gives no confirmed appointment.",
+  "confident": true,
+  "originalityIn": "script",
+  "thumbnail": 1
+}

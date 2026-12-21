@@ -9,8 +9,9 @@ import { getVideo, getVideoProgress } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { ffmpeg, temporary } from "../../media/src/ffmpeg/run";
-import { renderProduction } from "../../render/src/driver/index";
+import { renderProduction, type RenderRequest } from "../../render/src/driver/index";
 import { remotionRenderer } from "../../render/src/driver/renderer";
+import { allowRehearsalScripts } from "@studio/agents";
 import { createRuntime, runProduction, type Runtime } from "../src/index";
 
 async function studio(test: (rt: Runtime, cache: string) => Promise<void>) {
@@ -21,6 +22,8 @@ async function studio(test: (rt: Runtime, cache: string) => Promise<void>) {
         {},
         { db, clock: new ManualClock("2026-12-21T08:00:00Z"), store: new DiskStore(dir) },
       );
+      // These operator topics have no recorded script; rehearse one.
+      allowRehearsalScripts(rt.agents);
       await test(rt, join(dir, "scenes"));
     } finally {
       await db.close();
@@ -31,6 +34,7 @@ async function studio(test: (rt: Runtime, cache: string) => Promise<void>) {
 it("resumes production at scene two after a crash without repeating the first clip or still", async () => {
   await studio(async (rt, cacheDir) => {
     const attempts: string[][] = [];
+    const plans: RenderRequest["inputs"][number]["scenes"][] = [];
     const result = await runProduction(rt, {
       brandSlug: "demo",
       topic: "Testing a new coding assistant",
@@ -39,6 +43,7 @@ it("resumes production at scene two after a crash without repeating the first cl
       driver(request) {
         const calls: string[] = [];
         attempts.push(calls);
+        plans.push(request.inputs[0]!.scenes);
         const first = request.inputs[0]!.aspect;
         return renderProduction(request, {
           kill() {},
@@ -70,7 +75,11 @@ it("resumes production at scene two after a crash without repeating the first cl
     });
     if (result.state === "needs_human") throw new Error(result.detail);
     expect(await readdir(cacheDir)).toEqual([]);
-    expect(attempts).toHaveLength(2);
+    // Two attempts for the crashed plan. Only the frame repair starts a new render.
+    expect(attempts).toHaveLength(3);
+    expect(plans[1]).toEqual(plans[0]);
+    expect(plans[2]).not.toEqual(plans[0]);
+    expect(attempts[2]!.slice(0, 2)).toEqual(["video0", "still0"]);
     expect(attempts[0]).toEqual(["video0", "still0", "video1"]);
     expect(attempts[1]!.slice(0, 2)).toEqual(["video1", "still1"]);
     expect(attempts[1]).not.toContain("video0");

@@ -3,6 +3,7 @@ import {
   dataBlock,
   AgentOutputError,
   OverBudgetError,
+  NoOfflineScriptError,
   writeScript,
   planScenes,
   checkFrames,
@@ -21,6 +22,7 @@ import {
   FrameCheck,
   FormatBrief,
   detectSensitive,
+  type AspectRatio,
   type VideoId,
   type VideoEvent,
 } from "@studio/core";
@@ -41,6 +43,7 @@ import { temporary } from "../../../media/src/ffmpeg/run";
 import { renderProduction, type Delivery } from "../../../render/src/driver/index";
 import { loadTokens } from "../../../render/src/tokens";
 import type { Runtime } from "../runtime";
+import { sceneTextMetrics } from "../../../render/src/text-metrics";
 import type { ProductionActivities, Outcome, Problem } from "./types";
 
 export interface ProductionOptions {
@@ -157,10 +160,27 @@ export function createProductionActivities(
     } catch (error) {
       if (error instanceof OverBudgetError)
         return { ok: false, reason: "budget_exceeded", detail: error.message };
-      if (error instanceof AgentOutputError)
+      if (error instanceof AgentOutputError || error instanceof NoOfflineScriptError)
         return { ok: false, reason: "stage_failed", detail: error.message };
       throw error;
     }
+  }
+  function renderInput(
+    { plan, spec, tokens }: Awaited<ReturnType<typeof planFor>>,
+    voice: VoiceTrack,
+    script: Script,
+    aspect: AspectRatio,
+  ) {
+    return RenderInput.parse({
+      aspect,
+      tokens,
+      language: script.language,
+      captionStyle: spec.captionStyle,
+      fps: RENDER_FPS,
+      durationMs: voice.durationMs,
+      lines: voice.lines,
+      scenes: timeScenes(plan, voice),
+    });
   }
   async function planFor(videoId: VideoId, revision: number) {
     const row = await saved(videoId, "plan:" + revision);
@@ -315,22 +335,14 @@ export function createProductionActivities(
       for (const aspect of new Set(spec.aspects)) {
         const row = await saved(videoId, `render:${revision}:${aspect}`);
         if (row) files.push(RenderedVideo.parse(row.content));
-        else
-          inputs.push(
-            RenderInput.parse({
-              aspect,
-              tokens,
-              language: script.language,
-              captionStyle: spec.captionStyle,
-              fps: RENDER_FPS,
-              durationMs: voice.durationMs,
-              lines: voice.lines,
-              scenes: timeScenes(plan, voice),
-            }),
-          );
+        else inputs.push(renderInput({ plan, spec, tokens }, voice, script, aspect));
       }
       if (inputs.length) {
-        const report = (line: string) => progress(videoId, "producer", line);
+        const report = async (line: string) => {
+          // One line per scene as it renders, for the operator watching the command.
+          if (line.startsWith("Rendering ")) done(line);
+          await progress(videoId, "producer", line);
+        };
         await report("Preparing the music and render");
         const deliveries = await (options.driver ?? renderProduction)({
           inputs,
@@ -359,7 +371,8 @@ export function createProductionActivities(
       return { ok: true, files };
     },
     async check({ videoId, revision }) {
-      const { plan, spec } = await planFor(videoId, revision);
+      const planned = await planFor(videoId, revision);
+      const { plan, spec } = planned;
       const { brand, scope } = await context(videoId);
       const script = Script.parse((await saved(videoId, "script"))?.content);
       return agent(async () => {
@@ -388,9 +401,11 @@ export function createProductionActivities(
                     .join(" "),
                 });
               }
+              const voice = VoiceTrack.parse((await saved(videoId, "voice"))?.content);
               return checkFrames(producer(await feedback(videoId)), {
                 frames,
                 aspect,
+                text: await sceneTextMetrics(renderInput(planned, voice, script, aspect)),
                 scope,
                 notes: await notesForRole("vision_check", brand.slug),
               });

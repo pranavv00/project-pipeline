@@ -1,0 +1,55 @@
+{
+  "titles": [
+    {
+      "title": "Hindi dictation and the PIN code that lost a digit",
+      "score": 88
+    },
+    {
+      "title": "We tested Hindi addresses on an open speech model",
+      "score": 84
+    },
+    {
+      "title": "90% vs 70%: PIN codes in Hindi and mixed speech",
+      "score": 82
+    },
+    {
+      "title": "Why a speech model's error rate hides the PIN code",
+      "score": 78
+    },
+    {
+      "title": "Mynah Speech 1.2 on Hindi delivery addresses, tested",
+      "score": 76
+    },
+    {
+      "title": "Switching to English mid-address costs PIN accuracy",
+      "score": 72
+    },
+    {
+      "title": "Double zero, single zero: the PIN code slip",
+      "score": 70
+    },
+    {
+      "title": "Read the PIN back: what our Hindi speech test found",
+      "score": 68
+    },
+    {
+      "title": "Hindi speech recognition, in two charts",
+      "score": 62
+    },
+    {
+      "title": "Does your PIN code survive Hindi dictation?",
+      "score": 60
+    }
+  ],
+  "summary": "We tested Mynah Speech 1.2 on 120 Hindi and 120 mixed Hindi-English delivery addresses from 12 speakers. Word error rates were 8% and 15%. The model got the PIN exactly right in 90% of Hindi clips and 70% of mixed clips. In one recording it dropped a zero. A read-back and a tap to confirm could flag each wrong PIN in our sample.",
+  "tags": [
+    "hindi speech recognition",
+    "speech to text",
+    "open speech models",
+    "pin code",
+    "hinglish",
+    "ai testing"
+  ],
+  "hashtags": ["#HindiAI", "#SpeechToText", "#OpenSource", "#TechNews"],
+  "thumbnails": ["90% vs 70%", "The digit that vanished", "Read it back"]
+}

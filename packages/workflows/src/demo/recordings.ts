@@ -1,4 +1,9 @@
-import { createOfflineRunner, type AgentRequest, type ResearchSource } from "@studio/agents";
+import {
+  allowRehearsalScripts,
+  createOfflineRunner,
+  type AgentRequest,
+  type ResearchSource,
+} from "@studio/agents";
 import { SOURCE_KINDS, HOUR, Script, ScenePlan, type Clock, type SourceItem } from "@studio/core";
 import { getLatestArtifact, type Db } from "@studio/db";
 import { edition, evidence, illustrate } from "./editions";
@@ -81,7 +86,8 @@ const suffixes = [
 
 /** Supply offline agent answers through the normal schema, checks, budgets and audit log. */
 export function studioAgents(db: Db, clock: Clock, titles: Map<string, string>, slug: string) {
-  const agents = createOfflineRunner({ db, clock });
+  // Only the simulated desks use a rehearsal script as the basis for their editions.
+  const agents = allowRehearsalScripts(createOfflineRunner({ db, clock }));
   const run = agents.run.bind(agents);
   const slate = { topic: "", sequence: 0, fail: false, language: "en", today: false };
   agents.run = <T>(req: AgentRequest<T>) => {
@@ -124,12 +130,20 @@ export function studioAgents(db: Db, clock: Clock, titles: Map<string, string>, 
         );
         for (const [i, s] of plan.scenes.entries()) {
           if (i === plan.scenes.length - 1) break;
+          const narration = script.lines[i]!.text;
+          const text = narration.split(" — ").at(-1)!.replace(" milliseconds", " ms");
           if (Boolean(slate.sequence & (1 << (Math.floor(i / 2) % 4))) === (i % 2 === 0)) {
-            s.component = "kinetic_captions";
-            s.props = { highlight: [] };
+            // Reserve large kinetic type for short words. Source cards have smaller type.
+            if (narration.split(/\s+/).some((word) => word.length > 6)) {
+              s.component = "source_card";
+              s.props = { publisher: script.sources[0]!.publisher, headline: text };
+            } else {
+              s.component = "kinetic_captions";
+              s.props = { highlight: [] };
+            }
           } else {
             s.component = "headline_card";
-            s.props = { headline: script.lines[i]!.text.slice(0, 68) };
+            s.props = { headline: text };
           }
         }
         illustrate(plan, slug, script);

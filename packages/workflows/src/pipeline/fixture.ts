@@ -6,7 +6,7 @@ import { ManualClock, RenderedVideo, ReviewAnswer, type ReviewCheck } from "@stu
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import draft from "../../../agents/fixtures/agents/packager/en_Kestrel_pricing-e8cfc0e419.json";
-import pass from "../../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978.json";
+import pass from "../../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
 import { ffmpeg } from "../../../media/src/ffmpeg/run";
 import { fixture } from "../../../publisher/src/simulation";
 import type { RenderRequest } from "../../../render/src/driver/index";
@@ -14,24 +14,34 @@ import { createRuntime } from "../runtime";
 import { demoOptions } from "../review/demo";
 import { runResearch } from "../local";
 
-/** Script review verdicts and substitute encoded test media for browser rendering. */
-export async function setup(dir: string, failures: ReviewCheck[] = [], automatic = true) {
+/**
+ * Script review verdicts and substitute encoded test media for browser rendering.
+ * With `recorded`, the packager and reviewer replay their recordings instead.
+ */
+export async function setup(
+  dir: string,
+  failures: ReviewCheck[] = [],
+  automatic = true,
+  recorded = false,
+) {
   const db = await createTestDb();
   const clock = new ManualClock("2026-12-21T01:00:00Z");
   const agents = createOfflineRunner({
     db,
     clock,
-    script: {
-      packager: Array.from({ length: 4 }, () => ({ output: draft })),
-      reviewer: [
-        ...failures.map((check) => {
-          const output = ReviewAnswer.parse(pass);
-          output.scores[check] = { score: 2, reason: "Repair " + check };
-          return { output };
-        }),
-        { output: pass },
-      ],
-    },
+    script: recorded
+      ? {}
+      : {
+          packager: Array.from({ length: 4 }, () => ({ output: draft })),
+          reviewer: [
+            ...failures.map((check) => {
+              const output = ReviewAnswer.parse(pass);
+              output.scores[check] = { score: 2, reason: "Repair " + check };
+              return { output };
+            }),
+            { output: pass },
+          ],
+        },
   });
   const run = agents.run.bind(agents);
   agents.run = <T>(request: AgentRequest<T>) => {
@@ -104,7 +114,6 @@ export async function setup(dir: string, failures: ReviewCheck[] = [], automatic
     production: { driver },
     review: {
       ...demoOptions,
-      readSource: () => Promise.resolve("Recorded source for the app store decision in India."),
       inspect: () => Promise.resolve({ frames: ["sample.png"], quality: [] }),
     },
   };

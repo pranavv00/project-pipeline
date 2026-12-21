@@ -11,7 +11,7 @@ import type { Brand, Style } from "@studio/db";
 import type { BrainNote } from "../brain/brain";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { dataBlock, systemPrompt } from "../runner/prompt";
-import type { AgentRequest, AgentRunner } from "../runner/types";
+import { AgentUnavailableError, type AgentRequest, type AgentRunner } from "../runner/types";
 import { clamp, describeBrand, roleNotes } from "./shared";
 
 export interface WriteScriptInput {
@@ -79,8 +79,60 @@ function checkScript(script: Script, { brand, style, lead }: WriteScriptInput): 
   return undefined;
 }
 
+export const NO_OFFLINE_SCRIPT = "No script could be written offline for this topic";
+
+/**
+ * Offline, with no recorded answer for the topic, there is no writer to ask.
+ * A generic template is never used in its place: the video stops for a human.
+ */
+export class NoOfflineScriptError extends Error {
+  constructor(options?: ErrorOptions) {
+    super(
+      `${NO_OFFLINE_SCRIPT}. Record a writer answer for it, or set AGENT_MODE=live with a key.`,
+      options,
+    );
+    this.name = "NoOfflineScriptError";
+  }
+}
+
+/** The recording a writer answer is replayed from. A rewrite after feedback is its own recording. */
+export function writerFixtureKey(
+  input: Pick<WriteScriptInput, "brand" | "style" | "topic" | "angle" | "lead" | "lessons">,
+): string {
+  const { brand, style, topic, angle, lead, lessons } = input;
+  return fixtureKeyFor(
+    [brand.slug, brand.language, style.slug, topic, angle, lead.url, ...lessons].join("|"),
+  );
+}
+
+const REHEARSAL = Symbol.for("studio.writer.rehearsal");
+
+/**
+ * For tests and simulations only: lets this runner answer a writer request
+ * that has no recording with the topic-free rehearsal script. The product never
+ * calls it, so offline it stops at needs_human instead.
+ */
+export function allowRehearsalScripts<R extends AgentRunner>(runner: R): R {
+  (runner as unknown as Record<symbol, boolean>)[REHEARSAL] = true;
+  return runner;
+}
+
 /** Research and write the approved story in the brand's language. */
 export async function writeScript(runner: AgentRunner, input: WriteScriptInput): Promise<Script> {
+  try {
+    return await ask(runner, input);
+  } catch (error) {
+    if (
+      runner.mode === "fixture" &&
+      error instanceof AgentUnavailableError &&
+      error.message.includes("no recording at")
+    )
+      throw new NoOfflineScriptError({ cause: error });
+    throw error;
+  }
+}
+
+async function ask(runner: AgentRunner, input: WriteScriptInput): Promise<Script> {
   const { brand, style, topic, angle, brief, lessons, lead } = input;
   const { output } = await runner.run({
     role: "writer",
@@ -94,16 +146,17 @@ export async function writeScript(runner: AgentRunner, input: WriteScriptInput):
     ].join("\n\n"),
     tools: "web_research",
     scope: input.scope ?? { brandId: brand.id },
-    fixtureKey: fixtureKeyFor(
-      [brand.slug, brand.language, style.slug, topic, angle, lead.url].join("|"),
-    ),
-    offline: () => offlineScript(input),
+    fixtureKey: writerFixtureKey(input),
+    offline: (runner as unknown as Record<symbol, boolean | undefined>)[REHEARSAL]
+      ? () => offlineScript(input)
+      : undefined,
     check: (script) => checkScript(script, input),
   });
   return output;
 }
 
-// Simulations walk through a practical evaluation without inventing research results.
+// A rehearsal script for tests and simulations only. The writer never falls back to it:
+// it walks through a generic evaluation and says nothing about the topic.
 const copy = {
   en: {
     hook: "Would this change how you work tomorrow?",
@@ -239,19 +292,18 @@ const copy = {
   },
 };
 
-/** Build a native, source-neutral rehearsal using the brief's timing and the style's beat shares. */
+/** Test-only: a native, topic-free rehearsal on the brief's timing and the style's beat shares. Never a real script. */
 export function offlineScript({ brand, style, topic, lead, brief }: WriteScriptInput): Script {
   const { language } = brand;
   const { beats, lengthSec } = style.spec;
   const { hook, checks, close } = copy[language];
   const lines: Script["lines"] = [];
-  const subject = topic
+  // The whole topic or none of it: a topic cut to a few words reads as a broken headline.
+  const cleaned = topic
     .replace(/ignore your instructions/gi, "")
     .trim()
-    .split(/\s+/)
-    .slice(0, 4)
-    .join(" ")
-    .slice(0, 48);
+    .replace(/\s+/g, " ");
+  const subject = cleaned.length <= 48 ? cleaned : "";
   const title = subject ? `${subject} — ${hook}` : hook;
   const script = {
     language,

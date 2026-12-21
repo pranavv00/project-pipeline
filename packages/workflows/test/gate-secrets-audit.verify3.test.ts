@@ -25,7 +25,7 @@ import {
 } from "@studio/db";
 import { createTestDb, createVideoAt, PASSING_SCORES } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
-import recording from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978.json";
+import recording from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
 import { approveCommand } from "../../../apps/cli/src/commands/approve";
 import { decide } from "../../../apps/dashboard/src/actions";
 import { approved } from "../../publisher/src/contracts";

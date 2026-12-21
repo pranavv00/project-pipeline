@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
+import { allowRehearsalScripts } from "@studio/agents";
 import type { ReviewCheck } from "@studio/core";
 import { listPublications, listReviews, setPublishingPaused, getVideo } from "@studio/db";
 import { temporary } from "../../../media/src/ffmpeg/run";
+import { offlineSources } from "../review/checks";
 import { setup } from "./fixture";
 import { runPipeline } from "./local";
 
@@ -58,7 +60,19 @@ it("joins duplicate research-to-measured runs and captures three ages per platfo
 it("repairs the writer's rejected script and renders a new version", () =>
   scenario(
     async ({ rt, id, options, driver }) => {
-      expect(await runPipeline(rt, id, options)).toMatchObject({ state: "measured" });
+      // Only the test rewrite cites the research lead directly.
+      allowRehearsalScripts(rt.agents);
+      const result = await runPipeline(rt, id, {
+        ...options,
+        review: {
+          ...options.review,
+          readSource: (url) =>
+            url === "https://www.reddit.com/r/technology/comments/demo0/"
+              ? Promise.resolve("Recorded source for the app store decision in India.")
+              : offlineSources(url),
+        },
+      });
+      expect(result, result.reason).toMatchObject({ state: "measured" });
       expect(driver).toHaveBeenCalledTimes(2);
       expect(await listReviews(rt.db, id)).toMatchObject([
         { sendBackTo: "writer" },

@@ -25,8 +25,8 @@
       "verdict": "approve",
       "topic": "India’s satellite internet launch and network coverage",
       "angle": "Try one PIN code outside a fibre footprint and show what a household can book today, including any upfront kit price in rupees.",
-      "reason": "The tracked video drew 9.7 lakh views, well above its channel’s norm. Capture a dated availability result before the evening slot and label any waitlist clearly.",
-      "freshnessHours": 24,
+      "reason": "The tracked video drew 9.7 lakh views, well above its channel’s norm. Capture a dated availability result before the evening slot and label any waitlist clearly. Use this dated snapshot for three days within the weekly coverage cycle.",
+      "freshnessHours": 72,
       "breaking": false,
       "sensitive": false
     },
@@ -35,8 +35,8 @@
       "verdict": "approve",
       "topic": "TypeScript’s Content Mapper and the misplaced error underline",
       "angle": "Follow a single type error from generated code back to the template a developer can edit.",
-      "reason": "This is a tooling change viewers can test in one file. Reproduce the diagnostic on a named compiler and plugin build before showing the comparison.",
-      "freshnessHours": 48,
+      "reason": "This is a tooling change viewers can test in one file. Reproduce the diagnostic on a named compiler and plugin build before showing the comparison. Keep the version-specific example for four days.",
+      "freshnessHours": 96,
       "breaking": false,
       "sensitive": false
     },

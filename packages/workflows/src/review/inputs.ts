@@ -10,6 +10,15 @@ import {
 import { getLatestArtifact, type Queryable } from "@studio/db";
 
 const order = z.object({ scenes: z.array(z.object({ component: ComponentId })).min(1) });
+const drawn = z.object({ scenes: z.array(z.object({ props: z.record(z.string(), z.unknown()) })) });
+
+/** Every string in a scene's props, which is what the scene draws besides the captions. */
+function screenText(value: unknown): string[] {
+  if (typeof value === "string") return value.trim() ? [value.trim()] : [];
+  if (Array.isArray(value)) return value.flatMap(screenText);
+  if (value && typeof value === "object") return Object.values(value).flatMap(screenText);
+  return [];
+}
 const line = z.object({ captions: z.array(CaptionToken).min(1) });
 const lines = z.array(line).min(1);
 const captionData = z.union([
@@ -63,6 +72,10 @@ export async function production(db: Queryable, id: VideoId) {
     styleVersion: typeof styleVersion === "string" ? styleVersion : written.styleSlug,
     signature: [script.id, plan.id, captions.id, portrait.id, landscape?.id].join("/"),
     order: order.parse(plan.content).scenes.map((s) => s.component),
+    onScreen: drawn
+      .parse(plan.content)
+      .scenes.map((s) => screenText(s.props).join(" · "))
+      .filter(Boolean),
     captions: captionData
       .parse(captions.content)
       .map((l) => l.captions.map((c) => c.text).join(" ")),

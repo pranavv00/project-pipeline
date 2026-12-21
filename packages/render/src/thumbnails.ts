@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { ThumbnailText, type DesignTokens } from "@studio/core";
+import { browserOptions } from "./browser";
 export { loadTokens } from "./tokens";
 
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
@@ -31,17 +32,20 @@ export async function renderThumbnails(
   const serveUrl = await bundled;
   // Prefer an installed browser for offline use. https://www.remotion.dev/docs/renderer/open-browser
   const browserExecutable = [
-    process.env.REMOTION_BROWSER_EXECUTABLE,
+    browserOptions.browserExecutable,
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/usr/bin/chromium",
     "/usr/bin/google-chrome",
   ].find((p) => p && existsSync(p));
-  const browser = await openBrowser("chrome", { browserExecutable });
+  // Use the still renderer’s macOS flags for the headless shell, never for desktop Chrome.
+  const launch =
+    browserExecutable === browserOptions.browserExecutable ? browserOptions : { browserExecutable };
+  const browser = await openBrowser("chrome", launch);
   const paths: string[] = [];
   try {
     for (const [variant, text] of headlines.entries()) {
       const inputProps = { tokens, text, variant };
-      const options = { serveUrl, inputProps, puppeteerInstance: browser, browserExecutable };
+      const options = { ...launch, serveUrl, inputProps, puppeteerInstance: browser };
       // https://www.remotion.dev/docs/renderer/render-still
       const composition = await selectComposition({ ...options, id: "Thumbnail" });
       const output = join(dir, `thumbnail-${variant}.png`);

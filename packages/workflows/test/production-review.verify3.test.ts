@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
-import { createOfflineRunner, type AgentRequest } from "@studio/agents";
+import { allowRehearsalScripts, createOfflineRunner, type AgentRequest } from "@studio/agents";
 import {
   ManualClock,
   RENDER_SIZES,
   RenderedVideo,
   ReviewAnswer,
-  type FrameCheck,
+  FrameCheck,
   type ReviewCheck,
   type VideoId,
 } from "@studio/core";
@@ -24,7 +24,7 @@ import { DiskStore } from "@studio/storage";
 import { temporary } from "../../media/src/ffmpeg/run";
 import type { RenderRequest } from "../../render/src/driver/index";
 import packagerAnswer from "../../agents/fixtures/agents/packager/en_Kestrel_pricing-e8cfc0e419.json";
-import reviewerAnswer from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978.json";
+import reviewerAnswer from "../../agents/fixtures/agents/reviewer/How_Kestrel_changed_its_hosted_pricing-a98a6c8978-29a9409c.json";
 import { createRuntime, type Runtime } from "../src/runtime";
 import { runProduction } from "../src/production/local";
 import { createReviewActivities, runReview, type ReviewOptions } from "../src/review/activities";
@@ -39,6 +39,8 @@ async function testRuntime(work: (rt: Runtime) => Promise<void>) {
         {},
         { db, clock: new ManualClock("2026-12-21T08:00:00Z"), store: new DiskStore(dir) },
       );
+      // These operator topics have no recorded script; rehearse one.
+      allowRehearsalScripts(rt.agents);
       // Every frame passes the vision check, so production itself completes.
       const run = rt.agents.run.bind(rt.agents);
       rt.agents.run = <T>(request: AgentRequest<T>) => {
@@ -129,13 +131,25 @@ async function produced(rt: Runtime): Promise<VideoId> {
 it("remakes a video the reviewer sent back to the writer and moves it to rendered again", async () => {
   await testRuntime(async (rt) => {
     const videoId = await produced(rt);
+    // The original plan and its frame repair each produced both aspect ratios.
+    const before = await listArtifacts(rt.db, videoId);
+    const portraitChecks = before
+      .filter((a) => a.kind === "frame_check" && a.variant === "9:16")
+      .map((a) => FrameCheck.parse(a.content).scenes.every((scene) => scene.ok));
+    expect(portraitChecks).toEqual([false, true]);
+    expect(before.filter((a) => a.kind === "scene_plan")).toHaveLength(2);
+    expect(before.filter((a) => a.kind === "render")).toHaveLength(4);
     const sent = await runReview(scriptedReview(rt, "facts"), videoId, reviewOptions);
     expect(sent).toMatchObject({ to: "writer", state: "approved" });
     await runProduction(rt, { brandSlug: "demo", videoId, driver, retry });
     expect((await getVideo(rt.db, videoId))?.state).toBe("rendered");
     const renders = (await listArtifacts(rt.db, videoId)).filter((a) => a.kind === "render");
-    expect(renders).toHaveLength(4);
-    expect(new Set(renders.map((a) => a.storageKey)).size).toBe(4);
+    // The writer send-back adds one fresh pair without replacing either earlier pair.
+    for (const aspect of ["9:16", "16:9"]) {
+      expect(renders.filter((a) => a.variant === aspect).map((a) => a.version)).toEqual([1, 2, 3]);
+    }
+    expect(renders).toHaveLength(6);
+    expect(new Set(renders.map((a) => a.storageKey)).size).toBe(6);
   });
 });
 

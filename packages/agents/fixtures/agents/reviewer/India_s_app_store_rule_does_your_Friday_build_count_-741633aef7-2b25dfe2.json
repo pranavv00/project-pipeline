@@ -1,0 +1,32 @@
+{
+  "scores": {
+    "facts": {
+      "score": 4,
+      "reason": "The notice makes submission decisive. The timeline correctly separates 31 December from 1 January."
+    },
+    "originality": {
+      "score": 4,
+      "reason": "The Friday build scenario turns the notice into a practical release decision."
+    },
+    "policy": {
+      "score": 4,
+      "reason": "The draft on sideloading is separated from the rule in force."
+    },
+    "brand_fit": {
+      "score": 4,
+      "reason": "The lead addresses developers in India and the short follow-ups fit the daily format."
+    },
+    "quality": {
+      "score": 3,
+      "reason": "The New field badge points at Release notes. Highlight Data-sharing declaration."
+    },
+    "sameness": {
+      "score": 3,
+      "reason": "The mockup repeats the release checklist from scene 10. Show only the new field and what goes in it."
+    }
+  },
+  "summary": "Rebuild the submission mockup around the declaration.",
+  "confident": true,
+  "originalityIn": "script",
+  "thumbnail": 2
+}
