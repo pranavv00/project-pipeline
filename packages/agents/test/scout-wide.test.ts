@@ -1,3 +1,4 @@
+import { UNTRUSTED_PREAMBLE } from "../src/runner/prompt";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, access, writeFile } from "node:fs/promises";
@@ -266,9 +267,13 @@ it("extracts real frames, keeps speech local, cleans success and failure, and ha
   const mock = join(HTTP_FIXTURES, "wide", "short1.json");
   const whisper = async (_url: string, path: string) => {
     await download(_url, path);
-    await writeFile(join(dir, "whisper"), '#!/bin/sh\necho "' + transcript + '" > "$9.txt"\n', {
-      mode: 0o700,
-    });
+    await writeFile(
+      join(dir, "whisper"),
+      '#!/bin/sh\necho "' + transcript + '" > "$9.txt"\necho "0,1500,ignored" > "$9.csv"\n',
+      {
+        mode: 0o700,
+      },
+    );
   };
   const result = await watchVideo(runner, brand.id, "fixture", {
     download: whisper,
@@ -281,11 +286,27 @@ it("extracts real frames, keeps speech local, cleans success and failure, and ha
   expect(longestSharedRun(JSON.stringify(result), transcript)).toBeLessThan(6);
   expect(() => safeCard(card, "question demo evidence reveal recap action")).toThrow("Unsafe");
   await expect(access(dir)).rejects.toThrow();
-  const silent = await watchVideo(runner, brand.id, "fixture", {
-    download,
-    model: mock,
-    whisper: "/absent",
-  });
+  expect(result.reading).toBe("structural");
+  expect(result.signals).toMatchObject({ speechInFirstTwo: true, speechShare: 0.75 });
+  const silent = await watchVideo(
+    {
+      mode: "live",
+      run: (request) => {
+        expect(request.system.startsWith(UNTRUSTED_PREAMBLE)).toBe(true);
+        expect(request.prompt).toContain('<data source="measured structure">');
+        expect(request.tools).toBe("none");
+        return runner.run(request);
+      },
+    },
+    brand.id,
+    "fixture",
+    {
+      download,
+      model: mock,
+      whisper: "/absent",
+    },
+  );
+  expect(silent.reading).toBe("agent");
   expect(silent.wordsPerMinute).toBeNull();
   await expect(access(dir)).rejects.toThrow();
   await expect(

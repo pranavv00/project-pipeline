@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { MINUTE, SourceItem, SourceKind } from "@studio/core";
 import {
   loadBreaker,
@@ -11,10 +12,14 @@ import { Limited, Unconfigured, pollDeadline } from "./quota";
 import { classifyPollError } from "./http";
 import type { ResearchSource, ScoutDeps, SourceReport } from "./types";
 
-// Breakers and read IDs use text keys in SQL, independently of the candidate enum.
-function pollKey(source: ResearchSource) {
-  return source.kind as SourceKind;
+// Breakers use text keys in SQL, independently of the candidate enum.
+// Collectors keep their own key so a block never disables an official source.
+export function breakerKey(source: ResearchSource) {
+  return (source.tier === "collector" ? "collector:" + source.kind : source.kind) as SourceKind;
 }
+
+/** Tracks the breaker key already reserved by pollSource so collectors avoid double-counting. */
+export const breakerHeld = new AsyncLocalStorage<string>();
 
 export const COOLDOWN_MS = 15 * MINUTE;
 export const SOURCE_TIMEOUT_MS = 10000;
@@ -37,7 +42,8 @@ export async function pollSource(
   const unique = new Map(items.map((item) => [item.sourceItemId, item]));
   const observations = await db.transaction(async (tx) => {
     const rows = [];
-    if (unique.size) await recordItemsRead(tx, brand.id, day, pollKey(source), [...unique.keys()]);
+    if (unique.size)
+      await recordItemsRead(tx, brand.id, day, source.kind as SourceKind, [...unique.keys()]);
     for (const item of unique.values()) {
       const row = await upsertCandidate(tx, brand.id, item, startedAt);
       if (!row) continue;
@@ -91,7 +97,8 @@ async function attempt(
   timeoutMs: number,
   media: Map<string, string>,
 ): Promise<{ report: SourceReport; items: SourceItem[] }> {
-  const kind = pollKey(source);
+  const key = breakerKey(source);
+  const kind = source.kind as SourceKind;
   const outcome = (
     status: SourceReport["status"],
     items: SourceItem[] = [],
@@ -123,13 +130,13 @@ async function attempt(
   }
 
   const allowed = await db.transaction(async (tx) => {
-    const state = await loadBreaker(tx, brand.id, kind);
+    const state = await loadBreaker(tx, brand.id, key);
     if (!state.retryAt) return true;
     const now = clock.now();
     if (state.retryAt > now) return false;
     // Reserve the sole half-open trial under the row lock. Let it expire just after
     // the request deadline so another worker can recover if this one crashes.
-    await saveBreaker(tx, brand.id, kind, {
+    await saveBreaker(tx, brand.id, key, {
       ...state,
       retryAt: new Date(now.getTime() + timeoutMs + 1000),
     });
@@ -150,7 +157,9 @@ async function attempt(
       timer = setTimeout(() => reject(timeout), timeoutMs);
     });
     const raw = await Promise.race([
-      pollDeadline.run(controller.signal, () => source.poll(brand, media, completed)),
+      pollDeadline.run(controller.signal, () =>
+        breakerHeld.run(key, () => source.poll(brand, media, completed)),
+      ),
       deadline,
     ]).catch((e: unknown) => {
       if (!(e instanceof Limited)) throw e;
@@ -176,15 +185,15 @@ async function attempt(
     // Never forward source messages or parser diagnostics, which may contain response text.
     if (e instanceof Unconfigured) return outcome("not_configured");
     error = e === timeout ? "timeout" : classifyPollError(e);
-    log.warn("Scout poll failed", { source: kind, brandId: brand.id, errorCategory: error });
+    log.warn("Scout poll failed", { source: key, brandId: brand.id, errorCategory: error });
   } finally {
     clearTimeout(timer);
     controller.abort();
   }
   await db.transaction(async (tx) => {
-    const state = await loadBreaker(tx, brand.id, kind);
+    const state = await loadBreaker(tx, brand.id, key);
     const failures = error ? state.failures + 1 : 0;
-    await saveBreaker(tx, brand.id, kind, {
+    await saveBreaker(tx, brand.id, key, {
       failures,
       retryAt:
         reset ??

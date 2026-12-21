@@ -38,6 +38,7 @@ export const BrandSources = z.object({
   queries: z.array(z.string().trim().min(1)).optional(),
   xAccountIds: z.array(z.string().regex(/^\d+$/)).optional(),
   xListIds: z.array(z.string().regex(/^\d+$/)).optional(),
+  linkedinCompanies: z.array(z.string().regex(/^[a-zA-Z0-9_-]+$/)).optional(),
   linkedinFeeds: z.array(z.url({ protocol: /^https$/ })).optional(),
   googleNewsTopics: z.array(z.string().regex(/^[a-zA-Z0-9_-]+$/)).optional(),
   googleTrendsRegion: z
@@ -82,6 +83,14 @@ export const BrandProfile = z.object({
   postingSlots: z.array(PostingSlot).min(1),
   bannedTopics: z.array(z.string()).default([]),
   sources: BrandSources,
+  collectors: z
+    .strictObject({
+      instagram: z.boolean().optional(),
+      x: z.boolean().optional(),
+      linkedin: z.boolean().optional(),
+      video: z.boolean().optional(),
+    })
+    .optional(),
   /** Spoken form for words the voice gets wrong, such as "GPT" or a founder's name. */
   pronunciation: z.record(z.string(), z.string()).default({}),
   /** How many topics the editor-in-chief should approve per day. */
