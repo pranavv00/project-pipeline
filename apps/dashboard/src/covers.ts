@@ -6,7 +6,7 @@ const widths = new Map([
   ["strip", 128],
   ["detail", 540],
 ]);
-const cache = new Map<string, Promise<Buffer>>();
+const cache = new Map<string, Promise<Uint8Array>>();
 
 // https://ffmpeg.org/ffmpeg-filters.html#scale
 function resize(source: Uint8Array, width: number) {
@@ -36,8 +36,35 @@ function resize(source: Uint8Array, width: number) {
         else resolve(data);
       },
     );
-    child.stdin!.on("error", reject).end(source);
+    // The completion callback owns the slot until FFmpeg exits, even on a broken pipe.
+    child.stdin?.on("error", () => {}).end(source);
   });
+}
+
+let available = 2;
+const waiting: (() => void)[] = [];
+let warned = false;
+
+async function resizedCover(load: () => Promise<Uint8Array>, width: number, id: string) {
+  if (available) available--;
+  else await new Promise<void>((resolve) => waiting.push(resolve));
+  try {
+    const source = await load();
+    try {
+      return await resize(source, width);
+    } catch {
+      if (!warned) {
+        warned = true;
+        console.warn("Cover resize failed. Serving stored images.");
+      }
+      cache.delete(id);
+      return source;
+    }
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else available++;
+  }
 }
 
 /** Cache only the four display sizes, coalescing simultaneous reads of immutable artifacts. */
@@ -46,12 +73,10 @@ export function cover(key: string, size: string | null, load: () => Promise<Uint
   const id = width + ":" + key;
   let result = cache.get(id);
   if (!result) {
-    result = load()
-      .then((source) => resize(source, width))
-      .catch((error: unknown) => {
-        cache.delete(id);
-        throw error;
-      });
+    result = resizedCover(load, width, id).catch((error: unknown) => {
+      cache.delete(id);
+      throw error;
+    });
     if (cache.size >= 128) cache.delete(cache.keys().next().value!);
     cache.set(id, result);
   }

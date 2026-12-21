@@ -81,9 +81,6 @@ interface Grant {
   accountId: AccountId;
   expires: number;
 }
-const shared = globalThis as typeof globalThis & { studioOAuthGrants?: Map<string, Grant> };
-// One process serves the console. A restart drops pending grants, which only means connecting again.
-const grants = (shared.studioOAuthGrants ??= new Map<string, Grant>());
 const digest = (state: string) => createHash("sha256").update(state).digest("hex");
 
 /** A random value suitable for the session cookie or the OAuth state. */
@@ -92,11 +89,13 @@ export function randomToken() {
 }
 
 /** Remove and return the grant, so a state works at most once whatever happens next. */
-function take(state: string) {
-  const key = digest(state);
-  const grant = grants.get(key);
-  grants.delete(key);
-  return grant;
+async function take(db: Db, state: string) {
+  // https://www.postgresql.org/docs/current/sql-delete.html
+  const result = await db.query<{ value: Grant }>(
+    "DELETE FROM system_flags WHERE key=$1 RETURNING value",
+    ["oauth:" + digest(state)],
+  );
+  return result.rows[0]?.value;
 }
 
 export interface Connector {
@@ -131,15 +130,23 @@ export async function startConnection(
   // One row per brand and platform: reconnecting reuses it, a second channel cannot be added.
   const account = await ensureAccount(deps.db, brandId.data, platform, "live");
   const now = +deps.clock.now();
-  for (const [key, g] of grants) if (g.expires <= now) grants.delete(key);
+  // Keep pending grants across dashboard restarts without storing either browser secret.
+  await deps.db.query("DELETE FROM system_flags WHERE key LIKE 'oauth:%' AND updated_at <= $1", [
+    new Date(now - OAUTH_TTL),
+  ]);
   const state = randomToken();
-  grants.set(digest(state), {
-    session: input.session,
+  const grant: Grant = {
+    session: digest(input.session),
     platform,
     brandId: brandId.data,
     accountId: account.id,
     expires: now + OAUTH_TTL,
-  });
+  };
+  await deps.db.query("INSERT INTO system_flags (key,value,updated_at) VALUES ($1,$2::jsonb,$3)", [
+    "oauth:" + digest(state),
+    JSON.stringify(grant),
+    new Date(now),
+  ]);
   return { ok: true, url: consent(platform, readiness.client, state) };
 }
 
@@ -183,11 +190,11 @@ export async function finishConnection(
   deps: OAuthDeps,
   input: { session?: string; state?: string | null; code?: string | null; error?: string | null },
 ): Promise<FinishResult> {
-  const grant = input.state ? take(input.state) : undefined;
+  const grant = input.state ? await take(deps.db, input.state) : undefined;
   if (
     !grant ||
     !input.session ||
-    grant.session !== input.session ||
+    grant.session !== digest(input.session) ||
     grant.expires <= +deps.clock.now()
   )
     return { result: "expired" };

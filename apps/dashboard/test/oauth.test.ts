@@ -1,4 +1,6 @@
 // The whole connect round trip against a stubbed provider: start, callback, refusals, no leaks.
+import { NextRequest } from "next/server";
+import { proxy } from "../src/proxy";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -292,4 +294,40 @@ it("connects Instagram and reports a provider failure without its details", asyn
   const failed = await callback({ state: failing.state!, code: "c" }, first.cookie);
   expect(failed.result).toBe("failed");
   expectNoSecrets(failed.location.href, await failed.response.text());
+});
+
+it("resumes the same pending connection after operator sign-in and consumes it once", async () => {
+  vi.stubEnv("PORT", "3100");
+  vi.stubEnv("DASHBOARD_PASSPHRASE", "operator phrase");
+  const { cookie, state } = await start(DEMO_BRAND_ID, "youtube");
+  const headers = { host: new URL(base).host, origin: base, cookie: `${SESSION_COOKIE}=${cookie}` };
+  const url =
+    base + "/oauth/callback?" + new URLSearchParams({ state: state!, code: "a+b/c" }).toString();
+  const form = await proxy(new NextRequest(url, { method: "POST", headers }));
+  expect(form.status).toBe(200);
+  const html = await form.text();
+  expect(html).toContain('action="/session"');
+  const oauth = /name="oauth" value="([^"]+)"/.exec(html)![1]!.replaceAll("&amp;", "&");
+  const signed = await proxy(
+    new NextRequest(base + "/session", {
+      method: "POST",
+      headers,
+      body: new URLSearchParams({ passphrase: "operator phrase", oauth }),
+    }),
+  );
+  expect(signed.status).toBe(303);
+  expect(signed.headers.get("location")).toBe(url);
+  headers.cookie += "; " + signed.headers.get("set-cookie")!.split(";")[0]!;
+  expect(await (await proxy(new NextRequest(url, { headers }))).text()).toContain('method="post"');
+  const request = new NextRequest(url, { method: "POST", headers });
+  expect((await proxy(request)).headers.get("x-middleware-next")).toBe("1");
+  youtubeGrant();
+  expect(
+    (await db.query("SELECT 1 FROM system_flags WHERE key LIKE 'oauth:%'")).rows.length,
+  ).toBeGreaterThan(0);
+  vi.resetModules();
+  const { handleCallback: finish } = await import("../src/oauth");
+  expect((await finish(request, deps())).headers.get("location")).toContain("result=connected");
+  expect((await finish(request, deps())).headers.get("location")).toContain("result=expired");
+  expect(http).toHaveBeenCalledTimes(2);
 });

@@ -2,13 +2,49 @@ import process from "node:process";
 import { URL, fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 if (existsSync("../../.env")) process.loadEnvFile("../../.env");
-if (process.env.PUBLISH_MODE === "live" && !process.env.DASHBOARD_PASSPHRASE?.trim())
-  throw new Error("Set DASHBOARD_PASSPHRASE before starting the live dashboard.");
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_SERVER } from "next/constants.js";
+
+// Next loads the server config after listen(), with PORT set to the actual port.
+// https://nodejs.org/api/report.html#diagnostic-report
+function loopbackOnly() {
+  const listeners = process.report
+    .getReport()
+    .libuv.filter(
+      (handle) =>
+        handle.type === "tcp" &&
+        handle.is_active &&
+        !handle.remoteEndpoint &&
+        handle.localEndpoint?.port === Number(process.env.PORT),
+    );
+  return (
+    listeners.length > 0 &&
+    listeners.every(
+      ({ localEndpoint }) => localEndpoint.ip4?.startsWith("127.") || localEndpoint.ip6 === "::1",
+    )
+  );
+}
+
+function checkAccess() {
+  const phrase = process.env.DASHBOARD_PASSPHRASE ?? "";
+  if (phrase.trim()) {
+    if ([...phrase].length < 12)
+      throw new Error("DASHBOARD_PASSPHRASE must be at least 12 characters.");
+    return;
+  }
+  const reasons = [];
+  if (!loopbackOnly()) reasons.push("the listener is not verified as loopback");
+  if ((process.env.PUBLISH_MODE || "dry_run") !== "dry_run")
+    reasons.push("PUBLISH_MODE is not dry_run");
+  if (process.env.DATABASE_URL) reasons.push("DATABASE_URL is set");
+  if (reasons.length)
+    throw new Error("Set DASHBOARD_PASSPHRASE because " + reasons.join(" and ") + ".");
+}
+
 // https://nextjs.org/docs/app/api-reference/config/next-config-js/serverExternalPackages
 // PGlite locates its wasm and vector extension beside the driver, outside Next's chunks.
 import { createRequire } from "node:module";
 const driver = createRequire(new URL("../../packages/db/package.json", import.meta.url));
-export default {
+const config = {
   devIndicators: false,
   logging: { incomingRequests: false },
   webpack(config, { isServer }) {
@@ -31,3 +67,10 @@ export default {
     return config;
   },
 };
+
+// https://nextjs.org/docs/app/api-reference/config/next-config-js#phase
+/** Validate each server at startup, independent of the build environment. */
+export default function dashboardConfig(phase) {
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_SERVER) checkAccess();
+  return config;
+}

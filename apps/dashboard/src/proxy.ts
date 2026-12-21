@@ -30,6 +30,8 @@ export async function proxy(request: NextRequest) {
     );
   }
   if (status === 401) {
+    if (pathname === "/oauth/callback" && request.method === "POST")
+      return signIn(false, request.nextUrl.searchParams.toString());
     if (read && request.headers.get("accept")?.includes("text/html"))
       return new Response(null, {
         status: 303,

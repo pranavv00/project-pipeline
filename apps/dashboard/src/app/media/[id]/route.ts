@@ -22,7 +22,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           : await cover(item.storage_key, new URL(request.url).searchParams.get("size"), load);
       return new Response(new Uint8Array(body), {
         headers: {
-          "Content-Type": item.kind === "render" ? "video/mp4" : "image/jpeg",
+          "Content-Type":
+            item.kind === "render" ? "video/mp4" : body[0] === 0x89 ? "image/png" : "image/jpeg",
           "Cache-Control": item.kind === "render" ? "private, no-store" : "private, max-age=86400",
           "X-Content-Type-Options": "nosniff",
         },
