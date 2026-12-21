@@ -1,12 +1,19 @@
 import { detectSensitive, words, type FitRating, type SourceItem } from "@studio/core";
 import type { Brand } from "@studio/db";
 import { z } from "zod";
-import { renderNotes, type BrainNote } from "../brain/brain";
+import type { BrainNote } from "../brain/brain";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { systemPrompt } from "../runner/prompt";
 import type { AgentRunner } from "../runner/types";
 import type { RateFit } from "../scout/types";
-import { clamp, describeBrand, describeItem, mapLimit, matchBannedTopic } from "./shared";
+import {
+  clamp,
+  describeBrand,
+  describeItem,
+  mapLimit,
+  matchBannedTopic,
+  roleNotes,
+} from "./shared";
 
 /**
  * The scout's fit rating. One request per candidate, so each recording is
@@ -40,7 +47,7 @@ export function rateFit(
         const { output } = await runner.run({
           role: "scout",
           schema: FitAnswer,
-          system: systemPrompt(describeBrand(brand), renderNotes(options.notes ?? []), TASK),
+          system: systemPrompt(describeBrand(brand), roleNotes(options.notes ?? []), TASK),
           prompt: `Rate this candidate.\n\n${describeItem(item)}`,
           tools: "none",
           scope: { brandId: brand.id },

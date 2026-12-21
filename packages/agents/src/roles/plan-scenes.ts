@@ -14,10 +14,10 @@ import {
 } from "@studio/core";
 import type { Brand, Style } from "@studio/db";
 import { z } from "zod";
-import { renderNotes, type BrainNote } from "../brain/brain";
+import type { BrainNote } from "../brain/brain";
 import { dataBlock, systemPrompt } from "../runner/prompt";
 import type { AgentRequest, AgentRunner } from "../runner/types";
-import { describeBrand } from "./shared";
+import { describeBrand, roleNotes } from "./shared";
 import { numbersIn } from "./write-script";
 
 export interface PlanScenesInput {
@@ -34,7 +34,7 @@ Only show chart values and stats from claim figures, in their original units. Cr
 
 function checkPlan(plan: ScenePlan, { style, script }: PlanScenesInput): string | undefined {
   const errors = validateScenePlan(plan, script, style.spec);
-  if (errors.length) return errors.map((e) => [e.sceneId, e.problem].join(" ")).join("\n");
+  if (errors.length) return dataBlock("scene validation errors", JSON.stringify(errors));
   const claims = script.lines.flatMap((l) => l.claims);
   const figures = claims.flatMap((c) => c.figure ?? []);
   // A label can carry a year or version from the claim text, or another sourced value.
@@ -92,7 +92,7 @@ export async function planScenes(runner: AgentRunner, input: PlanScenesInput): P
   const { output } = await runner.run({
     role: "scene_planner",
     schema: ScenePlan,
-    system: systemPrompt(describeBrand(brand), renderNotes(input.notes ?? []), TASK),
+    system: systemPrompt(describeBrand(brand), roleNotes(input.notes ?? []), TASK),
     prompt,
     tools: "none",
     scope: input.scope ?? { brandId: brand.id },

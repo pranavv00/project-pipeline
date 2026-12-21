@@ -205,38 +205,43 @@ it.fails("detects a thumbnail swapped in storage after review before uploading",
   expect(result.destinations.every((d) => d.status !== "confirmed")).toBe(true);
 });
 
+async function measuredLesson(mode: "live" | "dry_run", topic: string) {
+  const scope = { brandId: DEMO_BRAND_ID, mode } as const;
+  const ids: VideoId[] = [];
+  const base = Date.parse("2026-12-01T03:00:00Z");
+  const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", mode);
+  for (let n = 0; n < 10; n++) {
+    const id = await createVideoAt(db, "scheduled", { topic: topic + " " + n });
+    ids.push(id);
+    const at = new Date(base + n * DAY);
+    const pub = await db.query<{ id: string }>(
+      `INSERT INTO publications(video_id,account_id,platform,slot_at,published_at,status,platform_post_id,idempotency_key,style_version,mode)
+       VALUES ($1,$2,'youtube',$3,$3,'confirmed',$4,$5,'news-v1',$6) RETURNING id`,
+      [id, account.id, at, "sim-" + n, id + ":youtube", mode],
+    );
+    await db.query(
+      "INSERT INTO metrics(publication_id,checkpoint,captured_at,stats) VALUES ($1,'7d',$2,$3::jsonb)",
+      [pub.rows[0]!.id, new Date(+at + 168 * HOUR), JSON.stringify({ views: 100 + n * 10 })],
+    );
+    await applyVideoEvent(db, id, { type: "publish_confirmed" }, { actor: "test" });
+    await applyVideoEvent(db, id, { type: "metrics_collected" }, { actor: "test" });
+  }
+  const now = new Date(base + 30 * DAY);
+  expect(
+    await acceptLesson(
+      db,
+      scope,
+      { platform: "youtube", metric: "views", direction: "grew", videoIds: ids },
+      now,
+    ),
+  ).toMatchObject({ ok: true });
+  return { ids, now };
+}
+
 it("keeps dry_run lessons and topics-covered completely out of live brand notes and prompts", async () => {
   const brainDir = await mkdtemp(join(tmpdir(), "brain-iso-"));
   try {
-    const scope = { brandId: DEMO_BRAND_ID, mode: "dry_run" } as const;
-    const ids: VideoId[] = [];
-    const base = Date.parse("2026-12-01T03:00:00Z");
-    for (let n = 0; n < 10; n++) {
-      const id = await createVideoAt(db, "scheduled", { topic: "Simulated story " + n });
-      ids.push(id);
-      const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "dry_run");
-      const at = new Date(base + n * DAY);
-      const pub = await db.query<{ id: string }>(
-        `INSERT INTO publications(video_id,account_id,platform,slot_at,published_at,status,platform_post_id,idempotency_key,style_version,mode)
-         VALUES ($1,$2,'youtube',$3,$3,'confirmed',$4,$5,'news-v1','dry_run') RETURNING id`,
-        [id, account.id, at, "sim-" + n, id + ":youtube"],
-      );
-      await db.query(
-        "INSERT INTO metrics(publication_id,checkpoint,captured_at,stats) VALUES ($1,'7d',$2,$3::jsonb)",
-        [pub.rows[0]!.id, new Date(+at + 168 * HOUR), JSON.stringify({ views: 100 + n * 10 })],
-      );
-      await applyVideoEvent(db, id, { type: "publish_confirmed" }, { actor: "test" });
-      await applyVideoEvent(db, id, { type: "metrics_collected" }, { actor: "test" });
-    }
-    const now = new Date(base + 30 * DAY);
-    expect(
-      await acceptLesson(
-        db,
-        scope,
-        { platform: "youtube", metric: "views", direction: "grew", videoIds: ids },
-        now,
-      ),
-    ).toMatchObject({ ok: true });
+    const { ids, now } = await measuredLesson("dry_run", "Simulated story");
     const brand = (await getBrand(db, DEMO_BRAND_ID))!;
     await syncLearningNotes(db, brand, "dry_run", brainDir, now);
     const liveLessons = await notesForRole("editor_in_chief", "demo", brainDir);
@@ -250,27 +255,31 @@ it("keeps dry_run lessons and topics-covered completely out of live brand notes 
   }
 });
 
-// BUG: syncLearningNotes and weeklyReport write video topics without redacting token-shaped strings.
-it.fails("redacts token-shaped strings in video topics before writing brain notes or reports", async () => {
-  const brainDir = await mkdtemp(join(tmpdir(), "brain-secret-"));
-  try {
-    const token = "ya29.syntheticTopicSecret123456789";
-    const id = await createVideoAt(db, "scheduled", { topic: "Leak " + token });
-    const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "dry_run");
-    const at = new Date("2026-12-01T03:00:00Z");
-    await db.query(
-      `INSERT INTO publications(video_id,account_id,platform,slot_at,published_at,status,platform_post_id,idempotency_key,style_version,mode)
-       VALUES ($1,$2,'youtube',$3,$3,'confirmed','post-1',$4,'news-v1','dry_run')`,
-      [id, account.id, at, id + ":youtube"],
-    );
-    await applyVideoEvent(db, id, { type: "publish_confirmed" }, { actor: "test" });
-    const brand = (await getBrand(db, DEMO_BRAND_ID))!;
-    await syncLearningNotes(db, brand, "dry_run", brainDir, at);
-    const notes = await readFile(join(brainDir, ".studio/brain/demo/dry_run/topics-covered.md"), "utf8");
-    expect(notes).not.toContain(token);
-    const report = await weeklyReport(rt, "demo", "2026-W49", brainDir);
-    expect(report).not.toContain(token);
-  } finally {
-    await rm(brainDir, { recursive: true, force: true });
-  }
-});
+for (const mode of ["live", "dry_run"] as const) {
+  it(`redacts token-shaped strings in video topics before writing brain notes or reports (${mode})`, async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "brain-secret-"));
+    try {
+      const root = join(workspace, "brain");
+      const folder = mode === "live" ? join(root, "demo") : join(workspace, ".studio/brain/demo/dry_run");
+      const token = "ya29.syntheticTopicSecret123456789";
+      const { now } = await measuredLesson(mode, "Leak " + token);
+      // Reports include lesson statements, not individual topics.
+      await db.query("UPDATE lessons SET statement=$1 WHERE mode=$2", ["Lesson " + token, mode]);
+      const brand = (await getBrand(db, DEMO_BRAND_ID))!;
+      await syncLearningNotes(db, brand, mode, root, now);
+      const report = await weeklyReport(
+        { ...rt, config: { ...rt.config, publishMode: mode } }, "demo", "2026-W53", root,
+      );
+      const topics = await readFile(join(folder, "topics-covered.md"), "utf8");
+      const lessons = await readFile(join(folder, "lessons.md"), "utf8");
+      const saved = await readFile(join(folder, "reports/2026-W53.md"), "utf8");
+      expect(topics).toContain("Leak [redacted]");
+      expect(lessons).toContain("Lesson [redacted]");
+      expect(report).toContain("Lesson [redacted]");
+      expect(saved).toBe(report + "\n");
+      for (const body of [topics, lessons, saved]) expect(body).not.toContain(token);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+}

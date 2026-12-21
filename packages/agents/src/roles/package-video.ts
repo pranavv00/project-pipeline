@@ -17,7 +17,14 @@ const FILLER = new Set([
   "your",
   "you",
 ]);
-const CLICKBAIT = /https?:\/\/|you won't believe|shocking truth|click here/i;
+const CLICKBAIT =
+  /https?:\/\/|you[\s_]*won['’]?t[\s_]*believe|shocking[\s_]*truth|click[\s_]*here/i;
+
+/** Reduce a label to letters and digits, so "Tech in 24" and "#TechIn24" compare equal. */
+const compact = (text: string) =>
+  normalizeText(text)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** What the packager produced, and whether it came from the deterministic fallback rather than an agent. */
 export interface PackagerResult {
@@ -27,8 +34,13 @@ export interface PackagerResult {
 }
 
 /** Request scored options. Code selects the winner and appends the full bibliography. */
-export async function packageVideo(runner: AgentRunner, videoId: VideoId, script: Script) {
-  return (await draftPackage(runner, videoId, script)).draft;
+export async function packageVideo(
+  runner: AgentRunner,
+  videoId: VideoId,
+  script: Script,
+  brandName?: string,
+) {
+  return (await draftPackage(runner, videoId, script, brandName)).draft;
 }
 
 /** Like `packageVideo`, but also says whether the draft is the offline fallback. */
@@ -36,6 +48,7 @@ export async function draftPackage(
   runner: AgentRunner,
   videoId: VideoId,
   script: Script,
+  brandName?: string,
 ): Promise<PackagerResult> {
   const { language, workingTitle, lines } = script;
   const narration = lines.map((l) => l.text).join("\n");
@@ -56,7 +69,12 @@ export async function draftPackage(
       return offlinePackage(script);
     },
     check: (p) => {
-      const copy = [...p.titles.map((t) => t.title), ...p.thumbnails, p.summary].join(" ");
+      // A channel's own name may hold a number ("Tech in 24"). As a tag it is a label, not a claim.
+      const own = brandName ? compact(brandName) : undefined;
+      const labels = [...p.tags, ...p.hashtags].filter((label) => compact(label) !== own);
+      const copy = [...p.titles.map((t) => t.title), ...p.thumbnails, p.summary, ...labels].join(
+        " ",
+      );
       const numbers: string[] = narration.match(NUMBER) ?? [];
       if ((copy.match(NUMBER) ?? []).some((n) => !numbers.includes(n)))
         return "Use only numbers that appear in the video.";

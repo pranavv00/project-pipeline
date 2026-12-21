@@ -238,7 +238,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         const brand = await getBrand(db, video.brandId);
         const data = await production(db, videoId);
         if (!brand || !data) return stop("stage_failed", "Missing production artifacts.");
-        const draft = await packageVideo(forBrand(brand.id), videoId, data.script);
+        const draft = await packageVideo(forBrand(brand.id), videoId, data.script, brand.name);
         const keys = await temporary(async (dir) => {
           const files = await thumbnails(
             loadTokens(brand.profile.designTokens),
