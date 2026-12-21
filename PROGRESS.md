@@ -4,7 +4,7 @@ Studio is an agent-run video studio. For each brand (one YouTube channel paired 
 
 The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.pdf` (the system design).
 
-**Status (2026-12-21, 05:50 IST):** every milestone's parts are merged and each "done when" command runs offline. Nothing has touched a live service. Two code reviews and a third verification pass found defects on the publish path that must be closed before publishing is switched to live; three workers are fixing them now. The dashboard redesign is being finished. `README.md` is the owner's manual.
+**Status (2026-12-21, 05:40 IST):** every milestone's parts are merged and each "done when" command runs offline. Nothing has touched a live service. Two code reviews and a third verification pass found defects on the publish path that must be closed before publishing is switched to live; three workers are fixing them now. The dashboard redesign is being finished. `README.md` is the owner's manual.
 
 ## Milestones
 
@@ -52,7 +52,7 @@ What you should see:
 
 `scripts/status.sh` prints every worker, whether it is merged, how much it has changed and where its folder is. Each worker has its own git worktree in `../piepline-wt/<name>` on branch `wt/<name>`, a brief in `docs/briefs/<name>.md`, and, once finished, a report in `docs/reports/<name>.md`. Workers never commit; their work sits uncommitted until the lead has checked it. A worktree is removed once its work is merged.
 
-As of 05:50 IST on 2026-12-21:
+As of 05:40 IST on 2026-12-21:
 
 | Worker | Model | Builds | State |
 | --- | --- | --- | --- |
