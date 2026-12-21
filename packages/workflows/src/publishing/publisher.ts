@@ -13,18 +13,23 @@ export function bindPublisher(
   config: Config,
   env: Record<string, string | undefined>,
 ) {
+  function redirect(name: string) {
+    const value = env[name]?.trim();
+    if (!value) throw new Error(name + " is required when OAuth credentials are configured");
+    return value;
+  }
   const clients: Clients = {};
   if (env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET)
     clients.youtube = {
       clientId: env.GOOGLE_OAUTH_CLIENT_ID,
       clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET,
-      redirectUri: env.GOOGLE_OAUTH_REDIRECT_URI ?? "",
+      redirectUri: redirect("GOOGLE_OAUTH_REDIRECT_URI"),
     };
   if (env.META_APP_ID && env.META_APP_SECRET)
     clients.instagram = clients.discovery = {
       clientId: env.META_APP_ID,
       clientSecret: env.META_APP_SECRET,
-      redirectUri: env.META_REDIRECT_URI ?? "",
+      redirectUri: redirect("META_REDIRECT_URI"),
     };
   const options = {
     db,

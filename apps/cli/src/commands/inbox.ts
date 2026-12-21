@@ -1,5 +1,5 @@
-import { listVideos, listPublications } from "@studio/db";
-import { operatorActions, packagedByFallback } from "@studio/workflows";
+import { listVideos, listPublications, listOpenAlerts } from "@studio/db";
+import { canReleasePublication, operatorActions, packagedByFallback } from "@studio/workflows";
 import type { Command } from "../command";
 
 export const inboxCommand: Command = {
@@ -10,6 +10,16 @@ export const inboxCommand: Command = {
     const lines: string[] = [];
     for (const video of await listVideos(rt.db, { states: ["needs_human"] })) {
       const { approve, targets } = await operatorActions(rt.db, video.id);
+      if (video.holdReason === "reviewer_unsure" && targets.includes("packaged")) {
+        lines.push(
+          `${video.id}  ${video.topic}  The reviewer was unsure. Approval is unavailable.`,
+          ...(video.stateDetail ? ["  " + video.stateDetail] : []),
+          `  Run the review again with pnpm studio release ${video.id} --to packaged && pnpm studio review --video ${video.id}`,
+          `  Send back with pnpm studio release ${video.id} --to <stage> (choose ${targets.filter((t) => t !== "packaged").join(", ")})`,
+          `  Reject with pnpm studio reject ${video.id} --reason "<reason>"`,
+        );
+        continue;
+      }
       lines.push(
         `${video.id}  ${video.topic}  ${video.heldFrom} / ${video.holdReason}  ${video.stateDetail ?? ""}` +
           ((await packagedByFallback(rt.db, video.id))
@@ -24,6 +34,9 @@ export const inboxCommand: Command = {
           .join("  "),
       );
     }
+    for (const alert of await listOpenAlerts(rt.db)) {
+      if (alert.kind === "publishing_failed") lines.push(alert.videoId + "  " + alert.message);
+    }
     // A successful peer can settle the video while one destination still needs attention.
     for (const p of await listPublications(rt.db)) {
       if (
@@ -32,7 +45,7 @@ export const inboxCommand: Command = {
       ) {
         const hint: Record<string, string> = {
           paused: "kill-switch off",
-          unknown: "Inspect channel before any retry",
+          unknown: "Automatic lookup every 15 minutes, never resend",
           auth: "Reconnect account",
           account: "Check accounts",
           review: "Review the current package",
@@ -40,8 +53,11 @@ export const inboxCommand: Command = {
           unconfirmed: "Verify public visibility",
           stale: "Check freshness",
         };
+        const action = (await canReleasePublication(rt.db, p, rt.config.publishMode))
+          ? "  release " + p.video_id + " --platform " + p.platform
+          : "";
         lines.push(
-          `${p.video_id}  ${p.mode} ${p.platform}  ${p.status_reason ?? p.slot_reason}  ${p.status_reason ? (hint[p.status_reason] ?? "Inspect publication") : p.slot_at.toISOString()}`,
+          `${p.video_id}  ${p.mode} ${p.platform}  ${p.status_reason ?? p.slot_reason}  ${p.status_reason ? (hint[p.status_reason] ?? "Inspect publication") : p.slot_at.toISOString()}${action}`,
         );
       }
     }

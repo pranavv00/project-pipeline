@@ -26,6 +26,7 @@ const ALLOWED = new Set([
   "packages/db/test/schema.test.ts",
   "packages/db/test/db.verify.test.ts",
   "packages/db/test/db.verify2.test.ts",
+  "packages/db/test/db-guards-audit.verify3.test.ts",
   "packages/db/test/support/state-scan.ts",
 ]);
 

@@ -14,6 +14,8 @@ export interface Publication {
   style_version: string;
   package_id: ArtifactId;
   render_id: ArtifactId;
+  media_digest: string | null;
+  preparing: boolean;
   container_id: string | null;
   project: string;
   status:
@@ -77,7 +79,7 @@ export async function claimPublication(db: Queryable, p: Publication, at: Date) 
   return (
     await db.query<Publication>(
       `UPDATE publications
-       SET status = 'publishing', attempts = attempts + 1, updated_at = $3, status_reason = NULL
+       SET status = 'publishing', preparing=true, attempts = attempts + 1, updated_at = $3, status_reason = NULL
        WHERE id = $1 AND slot_at = $2 AND status = 'scheduled' AND attempts = $4
        RETURNING *`,
       [p.id, p.slot_at, at, p.attempts],

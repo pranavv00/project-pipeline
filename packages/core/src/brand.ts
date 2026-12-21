@@ -74,6 +74,8 @@ export const BrandProfile = z.object({
   audience: z.string().min(1),
   tone: z.string().min(1),
   timezone: z.string().default("Asia/Kolkata"),
+  /** Morning leaves time for review before evening posting slots. */
+  dailyStartTime: PostingSlot.shape.time.default("07:00"),
   voice: VoiceConfig,
   /** Names a token file in `@studio/render`. Each brand has its own look. */
   designTokens: z.string().min(1),

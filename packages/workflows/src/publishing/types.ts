@@ -16,11 +16,13 @@ export interface PublishingResult {
   state: VideoState;
   now: number;
   paused: boolean;
+  blocked?: boolean;
   destinations: Destination[];
   detail: string | null;
 }
 
 export interface PublishingActivities {
+  alertPublishingFailure(id: VideoId): Promise<void>;
   scheduleVideo(id: VideoId): Promise<PublishingResult>;
   advancePublication(id: VideoId, platform: Platform): Promise<PublishingResult>;
   healthAccounts(): Promise<AccountId[]>;

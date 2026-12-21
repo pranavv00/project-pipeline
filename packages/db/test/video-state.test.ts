@@ -136,10 +136,18 @@ describe("applyVideoEvent", () => {
       ).rows[0]!.state_detail;
     expect(await detail()).toBe("Two sources disagree on the launch date");
 
+    await expect(
+      applyVideoEvent(
+        db,
+        videoId,
+        { type: "human_released", to: "reviewed" },
+        { actor: "operator" },
+      ),
+    ).rejects.toThrow(/confident review/);
     await applyVideoEvent(
       db,
       videoId,
-      { type: "human_released", to: "reviewed" },
+      { type: "human_released", to: "packaged" },
       { actor: "operator" },
     );
     const released = await db.query<{
@@ -147,7 +155,7 @@ describe("applyVideoEvent", () => {
       held_from: string | null;
       hold_reason: string | null;
     }>("SELECT state, held_from, hold_reason FROM videos WHERE id = $1", [videoId]);
-    expect(released.rows[0]).toEqual({ state: "reviewed", held_from: null, hold_reason: null });
+    expect(released.rows[0]).toEqual({ state: "packaged", held_from: null, hold_reason: null });
     expect(await detail()).toBeNull();
   });
 
@@ -430,6 +438,18 @@ describe("the review gate, checked against what is stored", () => {
       { actor: "operator" },
     );
     expect(approved.position.state).toBe("reviewed");
+    await expect(
+      applyVideoEvent(db, videoId, { type: "slot_assigned" }, { actor: "scheduler" }),
+    ).rejects.toThrow(/review/);
+    await saveReview(db, {
+      videoId,
+      attempt: 2,
+      packageArtifactId: artifact.id,
+      scores: PASSING_SCORES,
+      verdict: "pass",
+      reviewer: "operator",
+      summary: "Reviewed and approved",
+    });
     const scheduled = await applyVideoEvent(
       db,
       videoId,

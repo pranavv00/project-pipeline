@@ -30,6 +30,7 @@ import {
   type Job,
 } from "./contracts";
 import { budget, costs, remaining } from "./budget";
+import { fileDigest } from "./digest";
 import { move } from "./scheduler";
 
 async function settle(tx: Db, id: VideoId, at: Date) {
@@ -108,10 +109,20 @@ async function gate(c: Context, p: Publication) {
   )
     throw new Fault("account");
   const v = await getVideo(c.db, p.video_id);
-  if (!v || v.state !== "scheduled" || v.brandId !== a.brand_id) throw new Fault("state");
+  if (!v || !["scheduled", "published", "measured"].includes(v.state) || v.brandId !== a.brand_id)
+    throw new Fault("state");
   if ((await getBrand(c.db, v.brandId))?.paused !== false) throw new Fault("brand");
   if (v.freshnessDeadline && +v.freshnessDeadline <= Math.max(+p.slot_at, +c.clock.now()))
     throw new Fault("stale");
+  if (
+    !(
+      await c.db.query("SELECT 1 FROM media_owners WHERE digest=$1 AND brand_id=$2", [
+        p.media_digest,
+        a.brand_id,
+      ])
+    ).rows.length
+  )
+    throw new Fault("review");
   const pkg = await approved(c.db, p.video_id);
   if (!pkg || pkg.id !== p.package_id || pkg.data.renders[p.platform].id !== p.render_id)
     throw new Fault("review");
@@ -168,6 +179,16 @@ async function checkFile(job: Job, c: Context) {
         : "youtube_long";
   try {
     await c.store.getToFile(job.media.storageKey, job.file);
+    if ((await fileDigest(job.file)) !== job.publication.media_digest) throw new Fault("preflight");
+    if (
+      c.mode === "live" &&
+      job.publication.platform === "instagram" &&
+      !job.publication.container_id
+    ) {
+      const key = "delivery/" + job.publication.media_digest + ".mp4";
+      await c.store.putFile(key, job.file, { contentType: "video/mp4" });
+      job.media = { ...job.media, storageKey: key };
+    }
     const result = await preflight(job.file, dest);
     const { sizeBytes, width, height } = result.info;
     if (
@@ -216,9 +237,30 @@ async function dispatch(c: Context, adapters: Adapters, p: Publication, dir: str
   if ((await remaining(c, c.db, a, spendAt, p.id, true)) < 1) throw new Fault("quota");
   await checkFile(job, c);
   await job.guard();
+  // Only this compare-and-set authorizes a potentially public write. A slow
+  // preparer that lost its lease cannot send after its replacement takes over.
+  async function beginSend() {
+    const result = await c.db.query(
+      `UPDATE publications SET preparing=false,updated_at=$3
+      WHERE id=$1 AND attempts=$2 AND status='publishing' AND preparing`,
+      [p.id, p.attempts, c.clock.now()],
+    );
+    return result.rowCount === 1;
+  }
   let id: string;
   if (p.platform === "instagram") {
     const container = p.container_id ?? (await adapters.instagram.create(job));
+    if (
+      !p.container_id &&
+      !(
+        await c.db.query(
+          `UPDATE publications SET container_id=$3,updated_at=$4
+      WHERE id=$1 AND attempts=$2 AND status='publishing' AND preparing`,
+          [p.id, p.attempts, container, c.clock.now()],
+        )
+      ).rowCount
+    )
+      return "refused";
     const ready = await adapters.instagram.ready(a, container);
     if (!ready || c.clock.now() < p.slot_at) {
       if (+c.clock.now() - +p.slot_at >= DAY) throw new Fault("processing");
@@ -231,6 +273,7 @@ async function dispatch(c: Context, adapters: Adapters, p: Publication, dir: str
       return "processing";
     }
     await job.guard();
+    if (!(await beginSend())) return "refused";
     id = await adapters.instagram.publish(job, container);
   } else {
     if (c.mode === "dry_run")
@@ -242,6 +285,7 @@ async function dispatch(c: Context, adapters: Adapters, p: Publication, dir: str
         1,
         c.clock.now(),
       );
+    if (!(await beginSend())) return "refused";
     id = await adapters.youtube.upload(job);
   }
   // Persist acceptance before any secondary operation can fail.
@@ -268,13 +312,27 @@ async function dispatch(c: Context, adapters: Adapters, p: Publication, dir: str
   return "sent";
 }
 
-/** Run one due activity. A lost worker's claim allows only read-side recovery. */
+/** Run one due activity. After the send boundary, recovery is lookup-only. */
 export async function publish(c: Context, adapters: Adapters, key: string, tick = false) {
   const row = await publication(c.db, key);
   if (!row || row.mode !== c.mode) return "refused";
   const now = c.clock.now();
   const a = await getAccount(c.db, row.account_id);
   if (a.mode !== c.mode) return "refused";
+  if (
+    tick &&
+    row.status === "publishing" &&
+    row.preparing &&
+    +now - +row.updated_at >= 30 * MINUTE
+  ) {
+    const reset = await c.db.query(
+      `UPDATE publications SET status='scheduled',preparing=false
+      WHERE id=$1 AND status='publishing' AND preparing AND attempts=$2 AND updated_at=$3`,
+      [row.id, row.attempts, row.updated_at],
+    );
+    if (!reset.rowCount) return "refused";
+    row.status = "scheduled";
+  }
   if (tick && row.status === "published" && row.check_at && row.check_at <= now) {
     await verify(c, adapters, row, a);
     return "checked";
@@ -286,21 +344,33 @@ export async function publish(c: Context, adapters: Adapters, key: string, tick 
         row.status_reason === "unknown" &&
         +now - +row.updated_at >= 15 * MINUTE))
   ) {
-    if (row.status === "held")
-      await c.db.query(
-        `UPDATE publications
-         SET updated_at = $2
-         WHERE id = $1 AND status = 'held'`,
-        [row.id, now],
+    if (row.status === "held") {
+      const claim = await c.db.query(
+        `UPDATE publications SET updated_at=$2
+         WHERE id=$1 AND status='held' AND status_reason='unknown' AND updated_at=$3`,
+        [row.id, now, row.updated_at],
       );
+      if (!claim.rowCount) return "refused";
+    }
     return reconcile(c, adapters, row, a);
   }
-  if (row.status === "held" && row.status_reason === "paused" && !(await publishingPaused(c.db))) {
+  if (
+    row.status === "held" &&
+    !row.platform_post_id &&
+    (row.status_reason === "paused" ||
+      (["auth", "account"].includes(row.status_reason ?? "") &&
+        a.status === "active" &&
+        row.project === c.project)) &&
+    !(await publishingPaused(c.db)) &&
+    ["scheduled", "published", "measured"].includes(
+      (await getVideo(c.db, row.video_id))?.state ?? "",
+    )
+  ) {
     await c.db.query(
       `UPDATE publications
        SET status = 'scheduled', status_reason = NULL
-       WHERE id = $1 AND status = 'held' AND status_reason = 'paused'`,
-      [row.id],
+       WHERE id = $1 AND status = 'held' AND status_reason = $2 AND attempts=$3 AND platform_post_id IS NULL`,
+      [row.id, row.status_reason, row.attempts],
     );
     row.status = "scheduled";
   }
