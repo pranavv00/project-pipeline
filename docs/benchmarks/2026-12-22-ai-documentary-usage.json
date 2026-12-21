@@ -1,0 +1,40 @@
+{
+  "film": "How We Taught Machines to Think",
+  "date": "2026-12-22",
+  "model": "gemini-helium-xhigh (via Antigravity CLI)",
+  "duration_seconds": 788.5,
+  "resolution": "1280x720",
+  "fps": 30,
+  "runs": [
+    {
+      "name": "run 1",
+      "status": "ERROR",
+      "duration_seconds": 1078.87495,
+      "usage": {
+        "input_tokens": 274994,
+        "output_tokens": 168687,
+        "thinking_tokens": 16284,
+        "cache_read_tokens": 2937871,
+        "total_tokens": 443681
+      }
+    },
+    {
+      "name": "run 2",
+      "status": "SUCCESS",
+      "duration_seconds": 2223.578537,
+      "usage": {
+        "input_tokens": 1181547,
+        "output_tokens": 44940,
+        "thinking_tokens": 15919,
+        "cache_read_tokens": 7680949,
+        "total_tokens": 1226487
+      }
+    }
+  ],
+  "price_per_million_usd": {
+    "input": 1.5,
+    "output": 7.5,
+    "thinking_as_output": 7.5,
+    "cache_read": 0.075
+  }
+}
