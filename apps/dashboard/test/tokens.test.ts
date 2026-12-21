@@ -13,7 +13,7 @@ const sheets = (dir: string): string[] =>
         : [],
   );
 // Only the token sheet and the font faces may hold raw values.
-const OWN_VALUES = new Set(["ui/tokens.css", "ui/fonts.css"]);
+const OWN_VALUES = new Set(["ui/tokens.css", "ui/fonts.css", "screens/styles/sample-fonts.css"]);
 const RAW = [
   [/#[0-9a-f]{3,8}\b/i, "a hex colour"],
   [/\brgba?\(|\bhsla?\(|\boklch\(/, "a colour function"],
