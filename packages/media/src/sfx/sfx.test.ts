@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -33,6 +34,30 @@ const ranges: Record<SfxName, [number, number]> = {
   "glitch-1": [150, 400],
   "glitch-2": [150, 400],
   "glitch-3": [150, 400],
+  "typewriter-key": [100, 200],
+  "carriage-return": [650, 1000],
+  "terminal-key": [75, 150],
+  "projector-start": [850, 1200],
+  "projector-loop": [1000, 1000],
+  "relay-click": [80, 150],
+  "gear-turn": [350, 650],
+  "tape-step": [120, 250],
+  "go-stone": [150, 350],
+  "chess-piece": [200, 400],
+  checker: [100, 200],
+  "static-burst": [200, 450],
+  heartbeat: [420, 700],
+  "deep-boom": [1800, 2600],
+  rewind: [700, 1200],
+  "ruler-slide": [350, 650],
+  bell: [1500, 2200],
+  "card-in": [200, 350],
+  "card-out": [250, 450],
+  "glitch-skip": [200, 400],
+  "glitch-tear": [150, 350],
+  stamp: [180, 350],
+  "page-turn": [400, 750],
+  "counter-roll": [300, 600],
 };
 
 it("synthesizes distinct repeatable non-silent 48 kHz WAVs in the intended duration ranges", () => {
@@ -50,6 +75,10 @@ it("synthesizes distinct repeatable non-silent 48 kHz WAVs in the intended durat
     expect(waves.some((other) => other.equals(bytes))).toBe(false);
     waves.push(bytes);
   }
+  // Hash the delivered PCM and headers in catalog order. https://nodejs.org/api/crypto.html#cryptocreatehashalgorithm-options
+  expect(createHash("sha256").update(Buffer.concat(waves)).digest("hex")).toBe(
+    "34c1b58130555be1a5edc88afa8cfe07dfbfa7dff4b5be680c0884c5abc5c9b9",
+  );
 });
 
 it("resolves collisions by gain, spaces loud events and avoids triples", () => {

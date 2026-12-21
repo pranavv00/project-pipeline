@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./ffmpeg": "./src/ffmpeg/run.ts",
+    "./sfx/kits": "./src/sfx/kits.ts",
     ".": "./src/index.ts"
   },
   "scripts": {

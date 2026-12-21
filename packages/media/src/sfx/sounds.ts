@@ -10,6 +10,47 @@ const thump = (t: number) => Math.exp(-6 * t) * wave(48 * t + 3 * (1 - Math.exp(
 const glitch = (t: number, step: number) =>
   Math.floor(t * step) % 3 === 1 ? 0 : Math.sign(wave(t * step * 11)) * wave(t * step * 5);
 
+// Damped modes of a struck surface, with a shorter burst at contact.
+function strike(t: number, hz: number, decay: number, noise: number) {
+  if (t < 0) return 0;
+  return (
+    Math.exp(-1.55 * decay * t) *
+      (wave(hz * t) +
+        0.52 * wave(2.41 * hz * t) +
+        0.4 * wave(3.73 * hz * t) +
+        0.36 * wave(0.82 * hz * t)) +
+    1.65 * Math.exp(-174 * t) * noise
+  );
+}
+
+// Low, diffuse knock shared by pieces resting on the same wooden board.
+function board(t: number, air: number) {
+  if (t < 0) return 0;
+  return (
+    Math.exp(-51 * t) * (wave(285 * t) + 0.63 * wave(443 * t) + 0.38 * wave(795 * t) + 1.9 * air)
+  );
+}
+
+function shutter(phase: number, noise: number, air: number) {
+  const tooth = (phase % 1) / 24;
+  return (
+    strike(tooth, 470, 145, noise) +
+    0.48 * strike(tooth - 0.012, 1190, 190, noise) +
+    0.38 * wave(phase * 4) +
+    0.6 * air
+  );
+}
+
+const ratchet = (turns: number, hz: number, n: number) =>
+  strike((turns % 1) / 27, hz, 206, 1.8 * n) * (0.75 + 0.25 * wave(turns / 4));
+
+const pulse = (t: number, hz: number, air: number) =>
+  t < 0
+    ? 0
+    : (1 - Math.exp(-190 * t)) *
+      Math.exp(-21 * t) *
+      (wave(hz * t + 0.4 * (1 - Math.exp(-60 * t))) + 0.45 * air);
+
 type Recipe = [durationMs: number, sample: (t: number, noise: number, air: number) => number];
 const sounds = {
   // Cut or card: a rubbery upward pitch bend.
@@ -54,9 +95,166 @@ const sounds = {
   "glitch-2": [280, (t, n) => glitch(t, 97) * (1 + n)],
   // System failure: a slowing digital chatter.
   "glitch-3": [380, (t) => glitch(t - t * t, 130)],
+  // Manual key: lever, type slug hitting the platen, then spring rebound.
+  "typewriter-key": [
+    175,
+    (t, n) =>
+      0.65 * strike(t, 1180, 120, 1.4 * n) +
+      strike(t - 0.016, 365, 49, 2 * n) +
+      0.56 * strike(t - 0.017, 2070, 62, n) +
+      0.48 * strike(t - 0.058, 810, 76, n) +
+      0.21 * strike(t - 0.081, 1460, 41, n) +
+      0.15 * bell(t - 0.019, 2230),
+  ],
+  // Margin bell over a slowing rack, stopped by a heavy latch.
+  "carriage-return": [
+    850,
+    (t, n) =>
+      1.23 * bell(t, 1730) +
+      (t < 0.42 ? 0.39 * ratchet(62 * t - 23 * t * t, 1200, n) : strike(t - 0.42, 236, 49, n)),
+  ],
+  // Terminal key: plastic dome bottoming out and a muted release.
+  "terminal-key": [
+    105,
+    (t, _, a) => strike(t, 620, 125, 3 * a) + 0.32 * strike(t - 0.037, 1120, 155, a),
+  ],
+  // Projector clutch engages, accelerating to 24 frames per second in half a second.
+  "projector-start": [
+    1000,
+    (t, n, a) =>
+      strike(t, 250, 36, n) + Math.min(1, 2 * t) * shutter(t < 0.5 ? 24 * t * t : 24 * t - 6, n, a),
+  ],
+  // Projector: one second of twin shutter taps with drive hum and fan wash.
+  "projector-loop": [1000, (t, n, a) => shutter(24 * t, n, a)],
+  // Relay: bright armature snap with two progressively smaller contact bounces.
+  "relay-click": [
+    110,
+    (t, n) =>
+      strike(t, 1710, 107, n) +
+      0.67 * strike(t - 0.009, 780, 87, n) +
+      0.29 * strike(t - 0.015, 2680, 158, n),
+  ],
+  // Gear: unevenly loaded brass teeth slow down and lock.
+  "gear-turn": [
+    540,
+    (t, n) =>
+      t < 0.44
+        ? ratchet(30 * t - 24 * t * t, 610, n) + 0.23 * wave(162 * t - 130 * t * t)
+        : strike(t - 0.44, 320, 50, n),
+  ],
+  // Tape: pawl lift, friction through the guide, then detent.
+  "tape-step": [
+    190,
+    (t, n, a) =>
+      0.6 * strike(t, 1240, 104, n) +
+      1.5 * sweep(t, 0.046, a) * Math.exp(-22 * t) +
+      strike(t - 0.083, 514, 71, n),
+  ],
+  // Go: hard stone contact rings above two hollow board modes.
+  "go-stone": [
+    260,
+    (t, n, a) =>
+      strike(t, 2680, 181, n) + 0.58 * strike(t - 0.001, 1205, 104, n) + 1.05 * board(t - 0.001, a),
+  ],
+  // Chess: a felt scrape into a weighty wooden base rocking onto the board.
+  "chess-piece": [
+    300,
+    (t, _, a) =>
+      0.5 * sweep(t, 0.064, a) +
+      board(t - 0.088, a) +
+      strike(t - 0.088, 182, 34, a) +
+      0.39 * strike(t - 0.109, 460, 70, a),
+  ],
+  // Checker: a light plastic rim skips once before settling flat.
+  checker: [
+    145,
+    (t, n, a) =>
+      strike(t, 1130, 105, n) + 0.65 * strike(t - 0.026, 1480, 90, n) + 0.48 * board(t - 0.026, a),
+  ],
+  // TV snow: line buzz and broadband hiss chopped by a rolling interference band.
+  "static-burst": [
+    325,
+    (t, n, a) => (n + 0.45 * a + 0.14 * wave(100 * t)) * (0.73 + 0.27 * wave(17 * t)),
+  ],
+  // Heart: two muffled pressure pulses of different pitch and weight.
+  heartbeat: [530, (t, _, a) => pulse(t, 57, a) + 0.72 * pulse(t - 0.196, 73, a)],
+  // Boom: swept sub-bass with an octave tail and a distant air reflection.
+  "deep-boom": [
+    2350,
+    (t, _, a) =>
+      thump(t) +
+      Math.exp(-2.7 * t) * (0.69 * wave(37 * t) + 0.43 * wave(74.3 * t) + 0.55 * a) +
+      0.34 * sweep(t, 0.18, a),
+  ],
+  // Rewind: rising capstan whine and speeding spool chatter brake to a stop.
+  rewind: [
+    920,
+    (t, n, a) =>
+      t < 0.79
+        ? (0.15 * wave(410 * t + 580 * t * t + 0.26 * wave(28 * t)) +
+            0.12 * wave(216 * t + 288 * t * t + 0.42 * wave(19 * t)) +
+            a +
+            0.18 * ratchet(19 * t + 54 * t * t, 1510, n)) *
+          Math.min(1, 30 * (0.79 - t))
+        : strike(t - 0.79, 310, 60, n),
+  ],
+  // Ruler: a sliding edge crosses graduations, slowing towards the marker.
+  "ruler-slide": [
+    540,
+    (t, n, a) =>
+      t < 0.45
+        ? 0.22 * ratchet(58 * t - 53 * t * t, 1890, n) + sweep(t, 0.18, a)
+        : strike(t - 0.45, 910, 70, n),
+  ],
+  // Desk bell: beating inharmonic modes and a short hammer knock.
+  bell: [
+    1900,
+    (t, n) =>
+      bell(t, 986) +
+      0.54 * bell(t, 992) +
+      0.42 * wave(1541 * t) * Math.exp(-8 * t) +
+      0.26 * wave(2190 * t) * Math.exp(-3 * t) +
+      0.24 * strike(t, 3320, 93, n),
+  ],
+  // Card arrival: paper rush cut short by a flat slap.
+  "card-in": [275, (t, n, a) => sweep(t, 0.14, a + 0.09 * n) + 0.57 * strike(t - 0.15, 352, 83, n)],
+  // Card departure: corner flick and a receding trail of air.
+  "card-out": [350, (t, n, a) => 0.42 * strike(t, 790, 110, n) + sweep(t, 0.075, a + 0.08 * n)],
+  // Frame slip: a chirp stuck in successively shorter buffers.
+  "glitch-skip": [
+    295,
+    (t, n) => {
+      const u = t % (t < 0.14 ? 0.067 : 0.029);
+      return Math.exp(-65 * u) * (wave(820 * u - 7100 * u * u) + 0.28 * n);
+    },
+  ],
+  // Data tear: gated static between two bands of stepped oscillator pitches.
+  "glitch-tear": [
+    245,
+    (t, n) =>
+      (Math.floor(t * 49) % 3 === 0 ? n : wave((160 + 95 * (Math.floor(t * 87) % 7)) * t)) *
+      Math.exp(-6 * t),
+  ],
+  // Stamp: pad compression under a sharp handle knock.
+  stamp: [280, (t, n, a) => strike(t, 160, 35, 1.6 * a) + 0.5 * strike(t - 0.008, 770, 78, n)],
+  // Page: two waves of rustling fibres with a small crease at the turn.
+  "page-turn": [
+    630,
+    (t, n, a) =>
+      sweep(t, 0.14, a + 0.16 * n) +
+      0.72 * sweep(t, 0.35, a + 0.12 * n) +
+      0.26 * strike(t - 0.21, 1480, 121, n),
+  ],
+  // Counter: a run of detents followed by the last digit locking.
+  "counter-roll": [
+    445,
+    (t, n) =>
+      t < 0.34 ? 0.35 * ratchet(41 * t - 34 * t * t, 1440, n) : strike(t - 0.34, 690, 70, n),
+  ],
 } satisfies Record<string, Recipe>;
 
 export type SfxName = keyof typeof sounds;
+export const soundNames = Object.keys(sounds) as SfxName[];
 
 /** Build a repeatable mono effect and locate its actual transient for picture sync. */
 export function synthesize(sound: SfxName) {
@@ -75,6 +273,8 @@ export function synthesize(sound: SfxName) {
   }
   const scale = 0.32 / Math.abs(samples[peak]!);
   for (let i = 0; i < samples.length; i++) samples[i] = samples[i]! * scale;
+  // Sync sustained mechanical sounds to engagement, before the motor reaches speed.
+  if (sound === "projector-start" || sound === "projector-loop") return { samples, peak: 96 };
   // For typing, sync the first keystroke even if a later strike is stronger.
   return { samples, peak: sound === "typing" ? 454 * 48 : peak };
 }
