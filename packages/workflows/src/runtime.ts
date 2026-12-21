@@ -124,7 +124,8 @@ export async function createRuntime(
 
   const { embeddedDir, objectDir } = studioDirectories(env, process.cwd());
   const connection =
-    overrides.db ?? (await openDb({ databaseUrl: config.databaseUrl, embeddedDir }));
+    overrides.db ??
+    (await openDb({ databaseUrl: config.databaseUrl, embeddedDir, surface: config.surface }));
   const db =
     !overrides.db && config.databaseUrl ? postgres(connection, config.databaseUrl) : connection;
   const backing = overrides.store ?? openObjectStore(config, objectDir);

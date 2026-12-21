@@ -16,6 +16,7 @@ async function connect() {
   const db = await openDb({
     databaseUrl: config.databaseUrl,
     embeddedDir,
+    surface: config.surface,
   });
   try {
     await migrate(db, resolve(root, "packages/db/migrations"));

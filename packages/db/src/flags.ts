@@ -1,4 +1,4 @@
-import type { Queryable } from "./client";
+import { runAsOwner, type Db, type Queryable } from "./client";
 
 /** Missing or malformed per-workspace switch values fail closed. */
 export async function publishingPaused(db: Queryable) {
@@ -28,13 +28,15 @@ export async function servicePublishingPaused(db: Queryable) {
 }
 
 /** Flip the service-wide kill switch (mu8 wires it into the send guard). */
-export async function setServicePublishingPaused(db: Queryable, paused: boolean, at: Date) {
-  await db.query(
-    `INSERT INTO service_flags (key, value, updated_at)
-     VALUES ('publishing_paused', $1::jsonb, $2)
-     ON CONFLICT (key) DO UPDATE
-     SET value = excluded.value, updated_at = excluded.updated_at`,
-    [JSON.stringify(paused), at],
+export async function setServicePublishingPaused(db: Db, paused: boolean, at: Date) {
+  await runAsOwner(db, (owner) =>
+    owner.query(
+      `INSERT INTO service_flags (key, value, updated_at)
+       VALUES ('publishing_paused', $1::jsonb, $2)
+       ON CONFLICT (key) DO UPDATE
+       SET value = excluded.value, updated_at = excluded.updated_at`,
+      [JSON.stringify(paused), at],
+    ),
   );
 }
 

@@ -1455,6 +1455,28 @@ describe("service_flags, openDb surfaces, and transaction-local binding", () => 
     }
   });
 
+  it("lets a workspace record a heartbeat but never touch the service-wide switch", async () => {
+    const two = await createTwoWorkspaces();
+    try {
+      const { db } = two.a;
+      await publisherHeartbeat(db, "dry_run", NOW);
+      await publisherHeartbeat(db, "dry_run", NOW);
+      await expect(setServicePublishingPaused(db, false, NOW)).rejects.toThrow(
+        /row-level security/,
+      );
+      await setServicePublishingPaused(two.admin, true, NOW);
+      expect(await servicePublishingPaused(two.b.db)).toBe(true);
+      await expect(
+        db.query("INSERT INTO service_flags (key,value) VALUES ('other','false')"),
+      ).rejects.toThrow(/row-level security/);
+      await db.query("UPDATE service_flags SET value='false' WHERE key='publishing_paused'");
+      expect(await servicePublishingPaused(db)).toBe(true);
+      await expect(db.query("DELETE FROM service_flags")).rejects.toThrow(/permission denied/);
+    } finally {
+      await two.close();
+    }
+  });
+
   it("binds desktop to the local workspace and keeps hosted unbound under studio_app", async () => {
     const dir = await mkdtemp(join(tmpdir(), "mu1-surface-"));
     const dbPath = join(dir, "pg");
