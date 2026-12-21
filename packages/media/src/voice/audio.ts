@@ -3,7 +3,11 @@ import { join } from "node:path";
 import type { Language, SpokenWord } from "@studio/core";
 import { ffmpeg, run, temporary } from "../ffmpeg/run";
 
+export type VoiceTiming = "model" | "aligned" | "estimated";
+
 export interface VoiceClip {
+  /** Providers with native timestamps may omit this. */
+  timing?: VoiceTiming;
   /** Canonical 24 kHz mono signed 16-bit WAV with a 44-byte header. */
   audio: Buffer;
   words: SpokenWord[];
@@ -11,6 +15,8 @@ export interface VoiceClip {
 
 export interface VoiceProvider {
   readonly name: string;
+  readonly cacheKey?: string;
+  readonly supportsPhonemes?: boolean;
   synthesize(text: string, voiceId: string, language: Language): Promise<VoiceClip>;
 }
 
@@ -41,19 +47,28 @@ export async function decode(file: string, dir: string) {
   return readFile(raw);
 }
 
-function estimate(text: string, measuredMs?: number) {
+/** Distribute the measured duration using syllable counts and punctuation pauses. */
+export function estimate(text: string, measuredMs?: number) {
   const words = text.split(/\s+/);
   const weights = words.map((word) => {
     const syllables = word.match(/[aeiouy]+|[अ-ह]/gi)?.length ?? 1;
     return 160 + 90 * syllables + (/[.!?,।]$/.test(word) ? 90 : 0);
   });
   const total = weights.reduce((sum, weight) => sum + weight, 0);
-  const scale = (measuredMs ?? total) / total;
+  // Reserve time for every word, even in a short gap between Whisper anchors.
+  const duration = measuredMs ?? total;
+  const reserve = measuredMs === undefined ? 0 : Math.min(1, duration / words.length);
+  const remaining = Math.max(0, duration - reserve * words.length);
+  const scale = remaining / total;
   let cursor = 0;
   return words.map((text, i) => {
-    const startMs = Math.floor(cursor * scale);
+    const startMs = reserve * i + Math.floor(cursor * scale);
     cursor += weights[i]!;
-    return { text, startMs, endMs: Math.floor(cursor * scale) };
+    return {
+      text,
+      startMs,
+      endMs: i === words.length - 1 ? duration : reserve * (i + 1) + Math.floor(cursor * scale),
+    };
   });
 }
 
@@ -85,7 +100,11 @@ export class SayVoice implements VoiceProvider {
       await run("say", ["-v", voiceId, "-o", path, "--", text]);
       const pcm = await decode(path, dir);
       if (!pcm.length) throw new Error("macOS say returned empty audio for voice " + voiceId);
-      return { audio: wav(pcm), words: estimate(text, pcm.length / bytesPerMs) };
+      return {
+        timing: "estimated" as const,
+        audio: wav(pcm),
+        words: estimate(text, pcm.length / bytesPerMs),
+      };
     });
   }
 }

@@ -15,6 +15,9 @@ const optional = z
   .optional()
   .transform((v) => (v === undefined || v.trim() === "" ? undefined : v.trim()));
 
+/** Built-in VOICE_PROVIDER values. Keep accepting custom provider names. */
+export const VOICE_PROVIDERS = ["fake", "say", "elevenlabs", "kokoro"] as const;
+
 const EnvSchema = z.object({
   // Only the exact word "live" publishes for real. Unset or "" means dry_run, and
   // any other value, padded ones such as " live" or "live\n" included, is an

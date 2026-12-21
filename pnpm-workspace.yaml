@@ -4,7 +4,9 @@ packages:
 allowBuilds:
   '@swc/core': false
   esbuild: true
+  'onnxruntime-node@1.21.0': false
   protobufjs: false
+  'sharp@0.34.5': false
 
 # https://pnpm.io/settings#patcheddependencies
 patchedDependencies:
