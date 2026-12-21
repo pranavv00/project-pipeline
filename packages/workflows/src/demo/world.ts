@@ -1,5 +1,5 @@
 import { DEFAULT_BRAIN_DIR } from "@studio/agents";
-import { DEMO_BRAND_ID, type Db } from "@studio/db";
+import { DEMO_BRAND_ID, runAsOwner, type Db } from "@studio/db";
 import { readFile, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { noteFolder, writeNote } from "../learning/brain";
@@ -78,6 +78,42 @@ async function summary(db: Db, ruled: number, ids: Inventory) {
   ];
 }
 
+/** Remove the recorded world. The owner bypasses row security, so every lookup names the workspace. */
+async function resetWorld(db: Db): Promise<Manifest | undefined> {
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT current_setting('app.workspace_id') AS id",
+  );
+  const workspace = rows[0]!.id;
+  return runAsOwner(db, (owner) =>
+    owner.transaction(async (tx) => {
+      await tx.query("SELECT set_config('app.workspace_id',$1,true)", [workspace]);
+      const previous = (
+        await tx.query<{ value: Manifest }>(
+          "SELECT value FROM system_flags WHERE workspace_id=$1 AND key=$2 FOR UPDATE",
+          [workspace, key],
+        )
+      ).rows[0]?.value;
+      if (!previous) return undefined;
+      await removeRows(tx, previous.ids);
+      if (previous.slots) {
+        // Keep subsequent operator edits, including changes to other profile fields.
+        await tx.query(
+          `UPDATE brands SET profile=jsonb_set(profile,'{postingSlots}',$2::jsonb)
+           WHERE id=$1 AND workspace_id=$4 AND profile->'postingSlots'=$3::jsonb`,
+          [
+            DEMO_BRAND_ID,
+            JSON.stringify(previous.slots.before),
+            JSON.stringify(previous.slots.after),
+            workspace,
+          ],
+        );
+      }
+      await tx.query("DELETE FROM system_flags WHERE workspace_id=$1 AND key=$2", [workspace, key]);
+      return previous;
+    }),
+  );
+}
+
 /** Build or remove a single, transactionally inventoried rehearsal in the operator database. */
 export async function demoWorld(host: Runtime, options: WorldOptions = {}) {
   if (host.config.publishMode !== "dry_run")
@@ -88,10 +124,15 @@ export async function demoWorld(host: Runtime, options: WorldOptions = {}) {
   const root = options.brainRoot ?? DEFAULT_BRAIN_DIR;
   const objects = new Set<string>();
   let before: Notes | undefined;
-  let reset: Manifest | undefined;
-  let lines: string[];
+  if (options.reset) {
+    const removed = await resetWorld(host.db);
+    if (!removed) return ["No simulated world to reset."];
+    await restore(root, removed.before, removed.after);
+    for (const name of removed.objects) await host.store.delete(name);
+    return ["Removed the simulated dry_run world."];
+  }
   try {
-    lines = await host.db.transaction(async (tx) => {
+    return await host.db.transaction(async (tx) => {
       // All nested activities share the outer snapshot, including baseline and manifest.
       // https://www.postgresql.org/docs/current/transaction-iso.html
       await tx.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
@@ -102,25 +143,6 @@ export async function demoWorld(host: Runtime, options: WorldOptions = {}) {
           [key],
         )
       ).rows[0]?.value;
-      if (options.reset) {
-        if (!previous) return ["No simulated world to reset."];
-        await removeRows(db, previous.ids);
-        if (previous.slots) {
-          // Keep subsequent operator edits, including changes to other profile fields.
-          await db.query(
-            `UPDATE brands SET profile=jsonb_set(profile,'{postingSlots}',$2::jsonb)
-             WHERE id=$1 AND profile->'postingSlots'=$3::jsonb`,
-            [
-              DEMO_BRAND_ID,
-              JSON.stringify(previous.slots.before),
-              JSON.stringify(previous.slots.after),
-            ],
-          );
-        }
-        await db.query("DELETE FROM system_flags WHERE key=$1", [key]);
-        reset = previous;
-        return ["Removed the simulated dry_run world."];
-      }
       if (previous) return ["Already built. No changes.", ...previous.summary];
       if (
         (
@@ -184,9 +206,4 @@ export async function demoWorld(host: Runtime, options: WorldOptions = {}) {
     for (const name of objects) await host.store.delete(name);
     throw error;
   }
-  if (reset) {
-    await restore(root, reset.before, reset.after);
-    for (const name of reset.objects) await host.store.delete(name);
-  }
-  return lines;
 }

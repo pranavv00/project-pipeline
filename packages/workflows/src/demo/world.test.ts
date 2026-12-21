@@ -9,7 +9,10 @@ import {
   hasReviewOfCurrentPackage,
   listBrands,
   listVideos,
+  migrate,
+  openDb,
   readBoard,
+  seedDemo,
   type Db,
 } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
@@ -238,6 +241,35 @@ it("preserves the operator's earlier research, open ideas, notes and objects", a
     expect(await readFile(note, "utf8")).toBe("An earlier broadcast.\n");
     expect((await store.get("outside.mp4")).toString()).toBe("External object");
     expect(await store.head("simulated/demo/tall.mp4")).toBeFalsy();
+  } finally {
+    await db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 180000);
+
+it("resets through the connection the app uses, which cannot lift the audit triggers", async () => {
+  const root = await mkdtemp(join(tmpdir(), "app-role-world-"));
+  const db = await openDb({ embeddedDir: join(root, "pg") });
+  try {
+    await migrate(db);
+    await seedDemo(db);
+    await expect(db.exec("ALTER TABLE reviews DISABLE TRIGGER ALL")).rejects.toThrow(/owner/);
+    const rt = await createRuntime(
+      {},
+      { db, clock: new ManualClock("2026-12-21T09:00:00Z"), store: new DiskStore(root) },
+    );
+    const options = { brainRoot: join(root, "brain"), days: 1, render: false };
+    const seed = await listBrands(db);
+    await demoWorld(rt, options);
+    expect((await listBrands(db)).length).toBeGreaterThan(seed.length);
+    expect(await demoWorld(rt, { ...options, reset: true })).toEqual([
+      "Removed the simulated dry_run world.",
+    ]);
+    expect(await listBrands(db)).toEqual(seed);
+    expect(await listVideos(db, {})).toEqual([]);
+    expect(await demoWorld(rt, { ...options, reset: true })).toEqual([
+      "No simulated world to reset.",
+    ]);
   } finally {
     await db.close();
     await rm(root, { recursive: true, force: true });

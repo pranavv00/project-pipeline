@@ -1,4 +1,4 @@
-import type { Db } from "@studio/db";
+import type { Db, Queryable } from "@studio/db";
 import type { ObjectStore } from "@studio/storage";
 
 // Only constant identifiers from this list enter SQL. Composite keys use their JSON array form.
@@ -60,8 +60,11 @@ const APPEND_ONLY: Record<string, string | undefined> = {
   reviews: "reviews_append_only",
 };
 
-/** Remove an owned set atomically. New foreign references abort the entire reset. */
-export async function removeRows(db: Db, ids: Inventory) {
+/**
+ * Remove an owned set atomically. New foreign references abort the entire reset.
+ * Only the tables' owner may lift a trigger, so `db` must be the owner's transaction.
+ */
+export async function removeRows(db: Queryable, ids: Inventory) {
   // The three audit tables are append-only. Take exclusive locks before the scoped
   // deletes. No other session can see a disabled trigger, even on rollback.
   // https://www.postgresql.org/docs/current/sql-altertable.html

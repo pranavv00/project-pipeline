@@ -37,7 +37,7 @@ export interface Db extends Queryable {
   close(): Promise<void>;
 }
 
-/** Internal handle shape used only by migrate() and built-in style seeding. */
+/** The tables' owner, for the few jobs `studio_app` may not do. */
 export interface OwnerDb extends Queryable {
   transaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
 }
@@ -50,9 +50,10 @@ type DbWithOwner = Db & { [OWNER_EXEC]?: OwnerRunner };
 
 /**
  * Runs `fn` with the underlying connection's session role (outside `studio_app`)
- * so migrations and built-in style seeds work when `openDb` is called first.
+ * for migrations, built-in styles, the service switch and removing the demo world.
+ * Row security does not apply here, so the caller must name the workspace itself.
  * In hosted deployments where the login role itself is non-privileged, RESET ROLE
- * stays unprivileged. Not re-exported from `@studio/db`.
+ * stays unprivileged.
  */
 export function runAsOwner<T>(db: Db, fn: (owner: OwnerDb) => Promise<T>): Promise<T> {
   const runner = (db as DbWithOwner)[OWNER_EXEC];
