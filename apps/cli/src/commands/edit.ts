@@ -23,7 +23,7 @@ import type { Command, CommandContext } from "../command";
 export const editCommand: Command = {
   name: "edit",
   usage:
-    'edit --brand <slug> --clip <file> --own [--look minimal|editorial] [--topic "<text>"] [--language hinglish|hi|en] [--length <seconds>] | edit --video <id> [--words | --correct <file>]',
+    'edit --brand <slug> --clip <file> --own [--look <name>] [--topic "<text>"] [--language hinglish|hi|en] [--length <seconds>] | edit --video <id> [--words | --correct <file>]',
   summary: "Edit a clip you filmed into a reviewed reel.",
   options: {
     brand: { type: "string" },

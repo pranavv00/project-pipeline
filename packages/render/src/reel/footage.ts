@@ -25,7 +25,10 @@ export function frameToCutMs(frame: number, fps: number, cutDurationMs: number):
 }
 
 /** Returns the framing track for `aspect`, throwing if the plan lacks one. */
-export function framingTrackFor(plan: Pick<EditPlan, "framing">, aspect: AspectRatio): FramingTrack {
+export function framingTrackFor(
+  plan: Pick<EditPlan, "framing">,
+  aspect: AspectRatio,
+): FramingTrack {
   const track = plan.framing.find((f) => f.aspect === aspect);
   if (!track) throw new Error(`edit plan has no framing track for ${aspect}`);
   return track;

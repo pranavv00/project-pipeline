@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { DesignTokens } from "@studio/core";
-import { chooseFont, measure, nearestWeight, type FontChoice } from "../layout/text";
+import { chooseFont, measure, nearestWeight, wrap, type FontChoice } from "../layout/text";
 import { fontCss } from "../remotion/ui";
 
 /**
@@ -123,4 +123,27 @@ export function fitSingleLine(
     size = Math.max(minSize, Math.floor(size * 0.94));
   }
   return minSize;
+}
+
+/**
+ * Breaks `text` into measured lines at the largest size that keeps every word
+ * whole within `maxLines` lines of `width`. Draw each line on its own with no
+ * browser wrapping, so what was measured is what is shown. Below `minSize` it
+ * splits words rather than let one leave the box.
+ */
+export function fitBlock(
+  text: string,
+  key: ReelFontKey,
+  weight: number,
+  box: { width: number; maxLines: number; maxSize: number; minSize: number },
+  letterSpacingEm = 0,
+): { lines: string[]; size: number } {
+  const whole = text.trim().replace(/\s+/g, " ");
+  const width = key === "serifItalic" ? box.width / SYNTHETIC_ITALIC_MARGIN : box.width;
+  const at = (size: number) => wrap(whole, reelFont(key, weight), size, width, letterSpacingEm);
+  for (let size = box.maxSize; size > box.minSize; size = Math.floor(size * 0.94)) {
+    const lines = at(size);
+    if (lines.length <= box.maxLines && lines.join(" ") === whole) return { lines, size };
+  }
+  return { lines: at(box.minSize), size: box.minSize };
 }

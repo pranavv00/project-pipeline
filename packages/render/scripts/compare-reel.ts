@@ -78,7 +78,7 @@ for (const { id, plan } of looks) {
   sampledDirs[id] = framesDir;
 
   // Attempt side-by-side comparison against kit output read in place (never copied into repo).
-  const refPath = join(KINOEDITS_ROOT, LOOKS[id].reference);
+  const refPath = join(KINOEDITS_ROOT, LOOKS[id].reference ?? "");
   try {
     if (!existsSync(refPath)) {
       console.warn(`${id}: reference not found or unreadable at ${refPath}`);

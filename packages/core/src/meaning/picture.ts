@@ -1,4 +1,4 @@
-import { CRAFT_RULES } from "../craft/registry";
+import { CRAFT_RULES, pictureChangeLimitMs } from "../craft/registry";
 import type {
   BeatKind,
   CameraMove,
@@ -50,13 +50,13 @@ export function opening(
   const title = last < 2 ? null : { first, last: Math.min(first + 5, last) };
   const tension = beats.map((b) => b.emphasis).filter((i): i is number => i !== null);
   const { minMs, maxMs } = CRAFT_RULES.first_picture_change.threshold;
-  const maxInterval = CRAFT_RULES.picture_change_interval.threshold.defaultMaxMs;
-  const latest = look.id === "minimal" ? Math.min(maxMs, maxInterval) : maxMs;
+  // Typography looks change the picture on every word, so only the others need an early cut.
+  const cuts = LOOKS[look.id].captions.mode !== "typography";
+  const latest = cuts ? Math.min(maxMs, pictureChangeLimitMs(look.id)) : maxMs;
   const preferred = (i: number) => words[i]!.cutStartMs >= minMs && words[i]!.cutStartMs <= latest;
   const index = tension.find(preferred) ?? words.findIndex((_, i) => preferred(i) && i > 0);
   // A sustained word can span the opening window without an onset inside it.
-  const sustained =
-    look.id === "minimal" && words.some((w) => w.cutStartMs < minMs && w.cutEndMs >= minMs);
+  const sustained = cuts && words.some((w) => w.cutStartMs < minMs && w.cutEndMs >= minMs);
   const firstCutMs = index >= 0 ? words[index]!.cutStartMs : sustained ? (minMs as CutMs) : null;
   const trimmed = cut.removed.some((r) => r.why === "outside_window");
   decisions.push(
@@ -117,8 +117,7 @@ export function cutaways(input: EditPlanInput, hook: Hook, decisions: PlanDecisi
     /fewer|too many|less|reduce|busy|remove/.test(request) && /card|cutaway|busy/.test(request);
   const change = /variant|layout|clipp|overlap|off.?screen/.test(request);
   const target = request.match(/\b[bc]\d+\b/)?.[0]?.toUpperCase();
-  const minimal = look.id === "minimal";
-  const limit = CRAFT_RULES.picture_change_interval.threshold.defaultMaxMs;
+  const limit = pictureChangeLimitMs(look.id);
   const closing = analysis.beats.at(-1)!;
   // Reserve a short closing emphasis when an earlier cutaway needs a final hold.
   const closingStart = words.find(
@@ -131,20 +130,16 @@ export function cutaways(input: EditPlanInput, hook: Hook, decisions: PlanDecisi
   for (const beat of analysis.beats) {
     const final = beat.words.last === words.length - 1;
     const original = graphics[beat.kinds[0]!];
-    const closingCard = minimal && final && closingStart !== undefined;
+    const closingCard = maxShare > 0 && final && closingStart !== undefined;
     const graphic = closingCard && cards.length && !original ? "big_type" : original;
     const startMs = closingCard ? closingStart : words[beat.words.first]!.cutStartMs;
     const duration = final
       ? end - startMs
-      : Math.min(
-          minimal ? limit : 3000,
-          Math.max(1200, words[beat.words.last]!.cutEndMs - startMs),
-        );
+      : Math.min(limit, Math.max(1200, words[beat.words.last]!.cutEndMs - startMs));
     const endMs = (startMs + duration) as CutMs;
     const previous = cards.at(-1);
-    const reserve = minimal && !final && closingStart !== undefined ? end - closingStart : 0;
+    const reserve = maxShare > 0 && !final && closingStart !== undefined ? end - closingStart : 0;
     const lateItem =
-      minimal &&
       (graphic === "tiles" || graphic === "flow") &&
       beat.items.slice(0, 3).some((item) => words[item.words.first]!.cutStartMs + 500 > endMs);
     const skip = !maxShare
@@ -157,7 +152,7 @@ export function cutaways(input: EditPlanInput, hook: Hook, decisions: PlanDecisi
             ? "Minimum card gap"
             : used + duration + reserve > end * maxShare
               ? "Card share exhausted"
-              : duration < 1200 || duration > (minimal ? limit : 3000) || endMs > end
+              : duration < 1200 || duration > limit || endMs > end
                 ? "Too little time to read"
                 : lateItem
                   ? "Items would arrive after the card leaves"
@@ -208,7 +203,7 @@ export function cutaways(input: EditPlanInput, hook: Hook, decisions: PlanDecisi
       });
     }
   }
-  if (minimal && cards.length && cards.at(-1)!.endMs !== end) {
+  if (cards.length && cards.at(-1)!.endMs !== end) {
     for (const card of cards.splice(0)) {
       decisions.push({
         stage: "cutaway",
@@ -231,12 +226,12 @@ export function cameraMoves(
 ) {
   const { look, transcript, captions, analysis } = input;
   const moves: CameraMove[] = [];
-  if (look.id === "minimal") {
+  if (LOOKS[look.id].captions.mode !== "typography") {
     const boundaries = new Set([
       ...captions.groups.map((g) => g.words.first),
       ...analysis.beats.map((b) => b.words.first),
     ]);
-    const interval = CRAFT_RULES.picture_change_interval.threshold.defaultMaxMs;
+    const interval = pictureChangeLimitMs(look.id);
     const phraseTimes = [...boundaries]
       .map((i) => transcript.words[i]!.cutStartMs)
       .sort((a, b) => a - b);
@@ -290,7 +285,9 @@ export function cameraMoves(
       subject: look.id,
       choice: "hold",
       reason:
-        look.id === "minimal" ? "No eligible phrase boundary" : "No alternating crops in this look",
+        LOOKS[look.id].captions.mode !== "typography"
+          ? "No eligible phrase boundary"
+          : "No alternating crops in this look",
       rejected: ["punch"],
     });
   return moves;

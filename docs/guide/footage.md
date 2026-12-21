@@ -10,7 +10,7 @@ This page is for you and for anyone building it. Most of it is not built yet: th
 - **One plan.** Everything decided about an edit is in one versioned, validated `EditPlan`: what is kept, what is said and when, what each sentence means, the hook, the look, the captions, the camera and the sounds. Rendering reads the plan and decides nothing.
 - **The same gates.** A filmed video is a row in the same 12-state machine, changed only through `applyVideoEvent`, packaged, reviewed by the independent reviewer, scheduled and published like any other. No footage path goes around the review.
 - **Your footage only.** A clip comes from a local file that you declare is yours. The declaration is stored with the video. Nothing is fetched from a URL.
-- **Six looks first.** `minimal`, `editorial`, `data`, `explainer`, `yellow` and `collage` need no cutout of you from the background. The other eight wait.
+- **Ten looks.** `minimal`, `editorial`, `data`, `explainer`, `yellow`, `collage`, `kinetic`, `tape`, `chat` and `marker` need no cutout of you from the background. The eight that do need one wait.
 - **No sound or model without a known source.** Sound effects are synthesised in code, like the music. Fonts are under the Open Font License. The speech model is pinned by its file digest.
 - **Hinglish is first class.** Captions are in Roman letters with the kinoedits spelling rules ("nahi", "hai", "hoon"), and its 2,134 test cases run as tests.
 - **Craft rules are code.** Hook, pacing, captions, sound and quality rules fail a video with a reason. They are not notes for an agent to remember.
@@ -73,9 +73,8 @@ A send-back works as usual, with one difference. When the reviewer blames the wo
 
 Nothing on this page runs today except the contracts and their tests. When the six units land, these remain:
 
-- Four of the six looks that need no cutout: `data`, `explainer`, `yellow` and `collage`. The first units build `minimal` and `editorial` only; until the others exist, the look chooser picks between those two.
 - The eight looks that need you cut out from the background (`billboard`, `cinematic`, `layercut`, `marquee`, `monitors`, `retro`, `threed`, `wine`). They wait for a cutout step with a checked matte.
-- 16:9 renders of a filmed video: the framing is computed for 16:9, but the six looks are drawn for 9:16 only.
+- 16:9 renders of a filmed video: the framing is computed for 16:9, but the ten looks are drawn for 9:16 only.
 - Using the looks on videos Studio writes itself.
 - Long-form editing of a 3 to 20 minute recording, with chapters and explanation panels.
 - Proof inserts (article cards, highlighted quotes, real screenshots) and music under your voice.

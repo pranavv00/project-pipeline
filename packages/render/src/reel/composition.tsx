@@ -7,8 +7,12 @@ import {
   type LookId,
 } from "@studio/core";
 import { CollageReel } from "./collage";
+import { ChatReel } from "./chat";
 import { DataReel } from "./data";
 import { ExplainerReel } from "./explainer";
+import { KineticReel } from "./kinetic";
+import { MarkerReel } from "./marker";
+import { TapeReel } from "./tape";
 import { YellowReel } from "./yellow";
 import { EditorialReel } from "./editorial";
 import { MinimalReel } from "./minimal";
@@ -24,6 +28,10 @@ export const IMPLEMENTED_REEL_LOOKS = [
   "data",
   "explainer",
   "yellow",
+  "kinetic",
+  "tape",
+  "chat",
+  "marker",
 ] as const satisfies readonly LookId[];
 
 export interface ReelProps extends Record<string, unknown> {
@@ -102,6 +110,14 @@ export function ReelComposition(props: ReelProps) {
       return <ExplainerReel {...viewProps} />;
     case "yellow":
       return <YellowReel {...viewProps} />;
+    case "kinetic":
+      return <KineticReel {...viewProps} />;
+    case "tape":
+      return <TapeReel {...viewProps} />;
+    case "chat":
+      return <ChatReel {...viewProps} />;
+    case "marker":
+      return <MarkerReel {...viewProps} />;
   }
 }
 

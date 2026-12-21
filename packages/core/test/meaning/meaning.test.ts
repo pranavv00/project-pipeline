@@ -439,3 +439,49 @@ it("schedules simultaneous cutaway and number sounds by the craft definition of 
     }
   }
 });
+
+it("treats a counting word in passing as a word, never as a statistic", () => {
+  for (const line of [
+    "One thing changed everything.",
+    "Two people came to my shop.",
+    "Do log mere paas aaye.",
+    "Ek simple system banaya.",
+    "It all started in 2019.",
+  ])
+    expect(
+      read(line).beats.flatMap((b) => b.numbers.map((n) => n.display)),
+      line,
+    ).toEqual([]);
+  for (const line of [
+    "40 people came to my shop.",
+    "Only 2 percent finish it.",
+    "It took 3 months to build.",
+    "Ab 80 percent kaam automatic hai.",
+  ])
+    expect(
+      read(line).beats.flatMap((b) => b.numbers),
+      line,
+    ).toHaveLength(1);
+});
+
+it("draws no figure card for one or two people in any look with cards", () => {
+  const line =
+    "Most of my friends never start anything. Two people came to my shop today. One of them stayed and we talked for a long while about life. That is how it began for me.";
+  for (const look of ["minimal", "yellow", "collage", "tape", "chat", "marker"] as const) {
+    const result = plan(fixture(line, look, 360));
+    expect(result.cutaways.map((c) => c.graphic)).not.toContain("stat");
+  }
+});
+
+it("reads a lone pehle inside a sentence as earlier, not as a step", () => {
+  expect(read("Main pehle bilkul yahi karta tha.").beats[0]!.items).toEqual([]);
+  expect(read("Pehle phone kholo phir message karo.").beats[0]!.kinds).toContain("process");
+});
+
+it("chooses a Studio look by what the speech does", () => {
+  const drawable = ["minimal", "editorial", "kinetic", "tape", "chat", "marker"] as const;
+  const pick = (s: string) => chooseLook(read(s), null, drawable);
+  expect(pick("Pehle phone kholo phir message karo. Bas ho gaya.").id).toBe("marker");
+  expect(pick("Kya log aapki madad karte hain? Sochna zaroor.").id).toBe("chat");
+  expect(pick("Aaj mausam accha hai.").id).toBe("minimal");
+});

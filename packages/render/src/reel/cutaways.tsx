@@ -11,7 +11,7 @@ import type {
   TranscriptWord,
 } from "@studio/core";
 import { countUp } from "../remotion/motion";
-import { fitSingleLine, reelFontCss } from "./fonts";
+import { fitBlock, fitSingleLine, reelFontCss } from "./fonts";
 import { FootageLayer } from "./footage-layer";
 import { ReelIcon } from "./icon";
 
@@ -332,8 +332,13 @@ function TornCardsPage({
         const rot = cutaway.variant % 2 === 1 ? -rotBase : rotBase;
         const top = count === 2 ? 540 : ([580, 530, 600][idx] ?? 560);
         const concept = iconForItem(beat, item);
-        const label = item.label;
-        const size = fitSingleLine(label, "hand", 800, cardW - 36, 48, 30, -0.01);
+        // Measured lines, inside the torn edge, so no label can run past its card.
+        const { lines, size } = fitBlock(item.label, "hand", 800, {
+          width: cardW - 52,
+          maxLines: 3,
+          maxSize: 48,
+          minSize: 24,
+        });
         return (
           <div
             key={`${item.words.first}-${idx}`}
@@ -378,18 +383,20 @@ function TornCardsPage({
             <div
               style={{
                 position: "absolute",
-                left: 16,
-                top: concept ? 292 : 196,
-                width: cardW - 32,
+                left: 26,
+                top: concept ? 262 : 170,
+                width: cardW - 52,
                 textAlign: "center",
                 ...reelFontCss("hand", 800),
                 fontSize: size,
                 lineHeight: 1.05,
                 color: "#ffffff",
-                overflowWrap: "anywhere",
+                whiteSpace: "pre",
               }}
             >
-              {label}
+              {lines.map((line, i) => (
+                <div key={i}>{line}</div>
+              ))}
             </div>
           </div>
         );
@@ -424,7 +431,13 @@ function FlowCutaway({ beat, cutaway, cutMs, words }: CutawayProps) {
             clamp01((cutMs - Math.max(cutaway.startMs, wordStart)) / 300),
           );
           const concept = iconForItem(beat, item);
-          const size = fitSingleLine(item.label, "sans", 700, 560, 62, 34, -0.02);
+          // Three strips have to fit one sheet, so a long label gets smaller type, not a taller strip.
+          const box = { width: concept ? 530 : 630, minSize: 28 };
+          const single = fitBlock(item.label, "sans", 700, { ...box, maxLines: 1, maxSize: 62 });
+          const { lines, size } =
+            single.size >= 38
+              ? single
+              : fitBlock(item.label, "sans", 700, { ...box, maxLines: 2, maxSize: 38 });
           return (
             <div
               key={idx}
@@ -439,7 +452,7 @@ function FlowCutaway({ beat, cutaway, cutMs, words }: CutawayProps) {
               <div
                 style={{
                   width: 720,
-                  padding: "32px 36px",
+                  padding: "24px 36px",
                   background: CARD_GREENS[(idx + cutaway.variant) % CARD_GREENS.length],
                   clipPath: tornPolygon(cutaway.variant * 17 + idx),
                   display: "flex",
@@ -452,9 +465,19 @@ function FlowCutaway({ beat, cutaway, cutMs, words }: CutawayProps) {
                 {concept ? (
                   <ReelIcon name={concept.icon} size={72} color="#ffffff" drawProgress={progress} />
                 ) : null}
-                <span style={{ ...reelFontCss("sans", 700), fontSize: size, color: "#ffffff" }}>
-                  {item.label}
-                </span>
+                <div
+                  style={{
+                    ...reelFontCss("sans", 700),
+                    fontSize: size,
+                    lineHeight: 1.2,
+                    whiteSpace: "pre",
+                    color: "#ffffff",
+                  }}
+                >
+                  {lines.map((line, i) => (
+                    <div key={i}>{line}</div>
+                  ))}
+                </div>
               </div>
               {idx < shown.length - 1 ? (
                 <svg width="48" height="44" viewBox="0 0 48 44" style={{ opacity: progress }}>

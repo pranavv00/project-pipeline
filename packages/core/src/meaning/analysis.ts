@@ -1,7 +1,7 @@
 import type { AnalyseSpeech, Beat, BeatKind, SpokenItem, TranscriptWord } from "../footage";
 import { words as tokens } from "../text";
 import { matchConcepts } from "./concepts";
-import { spokenNumbers } from "./numbers";
+import { isStatistic, spokenNumbers } from "./numbers";
 import { scoreHooks } from "./hooks";
 
 const ordinal =
@@ -16,7 +16,8 @@ const stop = new Set(
 function readBeat(ws: TranscriptWord[], offset: number, id: string): Beat {
   const t = ws.map((w) => tokens(w.roman).join(""));
   const text = t.join(" ");
-  const numbers = spokenNumbers(ws, offset);
+  const spoken = spokenNumbers(ws, offset);
+  const numbers = spoken.filter(isStatistic);
   const concepts = matchConcepts(ws, offset);
   const kinds: BeatKind[] = [];
   function item(first: number, end: number): SpokenItem | null {
@@ -60,9 +61,9 @@ function readBeat(ws: TranscriptWord[], offset: number, id: string): Beat {
           if (i === 1) return pair(i + 2, t.length, 0, i);
           return pair(0, i - 1, i - 1, i);
         }
-        if (numbers.length >= 2) {
-          const left = numbers.find((n) => n.words.last - offset < i);
-          const right = numbers.find((n) => n.words.first - offset > i);
+        if (spoken.length >= 2) {
+          const left = spoken.find((n) => n.words.last - offset < i);
+          const right = spoken.find((n) => n.words.first - offset > i);
           if (left && right)
             return pair(
               left.words.first - offset,
@@ -72,7 +73,7 @@ function readBeat(ws: TranscriptWord[], offset: number, id: string): Beat {
             );
         }
       }
-      if (word === "to" && numbers.length >= 2)
+      if (word === "to" && spoken.length >= 2)
         return pair(t[0] === "from" ? 1 : 0, i, i + 1, t.length);
     }
     return null;
@@ -85,7 +86,9 @@ function readBeat(ws: TranscriptWord[], offset: number, id: string): Beat {
       ? [i]
       : [],
   );
-  const process = markers.some((i) => step.test(t[i]!));
+  // "Main pehle yahi karta tha" means "earlier", so a lone "pehle" is not a step.
+  const process =
+    markers.some((i) => step.test(t[i]!)) && !(markers.length === 1 && t[markers[0]!] === "pehle");
   const items: SpokenItem[] = [];
   function add(start: number, end: number) {
     const part = item(start, end);

@@ -2,6 +2,7 @@ import { CRAFT_RULES } from "../craft/registry";
 import {
   LOOKS,
   type CaptionGroup,
+  type CaptionRules,
   type CaptionTrack,
   type CutMs,
   type EditPlanInput,
@@ -24,8 +25,11 @@ interface Phrase {
 // Work backwards. Each suffix can start as late as its first spoken word,
 // leaving the previous phrase the most reading time possible. If even that
 // fails, retain every word and let the checker report the remaining shortfall.
-function readableGroups({ words, gaps, cutDurationMs }: Transcript, supplied: CaptionGroup[]) {
-  const { maxWords, maxChars } = LOOKS.minimal.captions;
+function readableGroups(
+  { words, gaps, cutDurationMs }: Transcript,
+  { minWords, maxWords, maxChars }: CaptionRules,
+  supplied: CaptionGroup[],
+) {
   const suffix = new Map<number, Phrase>();
   for (let first = words.length - 1; first >= 0; first--) {
     const onset = words[first]!.cutStartMs;
@@ -53,7 +57,9 @@ function readableGroups({ words, gaps, cutDurationMs }: Transcript, supplied: Ca
       );
       const latest = end - requiredMs(chars);
       const start = Math.max(earliest, Math.min(onset, latest));
-      const shortfall = (tail?.shortfall ?? 0) + Math.max(0, start - latest);
+      // A group under the look's minimum fails outright, so any reading shortfall beats it.
+      const stub = last - first + 1 < minWords ? 1e6 : 0;
+      const shortfall = (tail?.shortfall ?? 0) + stub + Math.max(0, start - latest);
       const best = suffix.get(first);
       if (
         best &&
@@ -79,7 +85,12 @@ function readableGroups({ words, gaps, cutDurationMs }: Transcript, supplied: Ca
 }
 
 /** Repair short phrases and fill missing emphasis from spoken beats without moving word times. */
-export function minimalCaptions({ captions, transcript, analysis }: EditPlanInput): CaptionTrack {
+export function readableCaptions({
+  captions,
+  transcript,
+  analysis,
+  look,
+}: EditPlanInput): CaptionTrack {
   const { words, gaps } = transcript;
   const supplied = captions.groups;
   const tooFast = supplied.some((g) => {
@@ -89,7 +100,7 @@ export function minimalCaptions({ captions, transcript, analysis }: EditPlanInpu
       .join(" ");
     return g.endMs - g.startMs < requiredMs(text.length);
   });
-  const groups = tooFast ? readableGroups(transcript, supplied) : supplied;
+  const groups = tooFast ? readableGroups(transcript, LOOKS[look.id].captions, supplied) : supplied;
   const { min, max } = CRAFT_RULES.key_word_count.threshold;
   const selected = supplied.flatMap((g) => g.keyWords);
   if (groups === supplied && selected.length >= min && selected.length <= max) return captions;

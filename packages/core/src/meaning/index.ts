@@ -1,4 +1,4 @@
-import { minimalCaptions } from "./captions";
+import { readableCaptions } from "./captions";
 import {
   EditPlan,
   FOOTAGE_SCHEMA_VERSION,
@@ -57,8 +57,7 @@ export const buildEditPlan: BuildEditPlan = (input) => {
     )
   )
     return { ok: false, reason: "Beat or caption outside transcript" };
-  const captions =
-    look.id === "minimal" && supplied.mode === "phrase" ? minimalCaptions(input) : supplied;
+  const captions = supplied.mode === "typography" ? supplied : readableCaptions(input);
   const decisions: PlanDecision[] = [];
   const dropped = framed.filter((a) => !aspects.includes(a));
   if (dropped.length)

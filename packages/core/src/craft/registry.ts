@@ -352,5 +352,11 @@ export const CRAFT_RULES = {
   }),
 } as const;
 
+/** The longest a look may hold one picture, in ms. */
+export function pictureChangeLimitMs(look: LookId): number {
+  const { defaultMaxMs, byLook } = CRAFT_RULES.picture_change_interval.threshold;
+  return (byLook as Partial<Record<LookId, number>>)[look] ?? defaultMaxMs;
+}
+
 export type CraftRuleId = keyof typeof CRAFT_RULES;
 export const CRAFT_RULE_LIST = Object.values(CRAFT_RULES);

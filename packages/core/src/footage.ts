@@ -500,7 +500,7 @@ export type Hook = z.infer<typeof Hook>;
 // ---------------------------------------------------------------------------
 // Looks
 
-/** The six looks that need no cutout of the speaker. A plan may name only these. */
+/** The looks that need no cutout of the speaker. A plan may name only these. */
 export const NO_CUTOUT_LOOKS = [
   "minimal",
   "editorial",
@@ -508,6 +508,10 @@ export const NO_CUTOUT_LOOKS = [
   "explainer",
   "yellow",
   "collage",
+  "kinetic",
+  "tape",
+  "chat",
+  "marker",
 ] as const;
 /** Looks that wait for a subject cutout. A plan cannot name one. */
 export const LATER_LOOKS = [
@@ -550,7 +554,7 @@ export type CaptionRules = z.infer<typeof CaptionRules>;
 export interface LookSpec {
   /** One line: what it looks like. */
   summary: string;
-  /** False for all six; the looks that need a cutout are not in this table. */
+  /** Always false: the looks that need a cutout are not in this table. */
   needsCutout: false;
   aspects: readonly AspectRatio[];
   captions: CaptionRules;
@@ -558,13 +562,17 @@ export interface LookSpec {
   cutaways: { maxShare: number; minGapMs: number };
   /** Beats the look needs to make sense, by kind. Absent means none. */
   requires: Partial<Record<BeatKind, number>>;
-  /** The kit's own finished output of this look, read in place for comparison, never copied. */
-  reference: string;
+  /**
+   * The kit's own finished output of this look, read in place for comparison,
+   * never copied. Null for a look designed in Studio.
+   */
+  reference: string | null;
 }
 
 /**
- * The six looks, with the numbers from the kit's style modules and skills
- * (skills inventory section 2, engine inventory section 3).
+ * The looks. The first six take their numbers from the kit's style modules and
+ * skills (skills inventory section 2, engine inventory section 3). The last four
+ * were designed in Studio from docs/research/trending-edits.md.
  */
 export const LOOKS: Record<LookId, LookSpec> = {
   minimal: {
@@ -620,6 +628,45 @@ export const LOOKS: Record<LookId, LookSpec> = {
     cutaways: { maxShare: 0.5, minGapMs: 2500 },
     requires: {},
     reference: "Edited-video/styles/reel-a-collage.mp4",
+  },
+  kinetic: {
+    summary:
+      "Flat-colour posters, every spoken word stretched to fill the space beside the speaker",
+    needsCutout: false,
+    aspects: ["9:16"],
+    captions: { mode: "typography", minWords: 1, maxWords: 8, maxChars: 40, leadMs: 0 },
+    cutaways: { maxShare: 0, minGapMs: 0 },
+    requires: {},
+    reference: null,
+  },
+  tape: {
+    summary:
+      "Camcorder tape: scan lines, running counter, tracking error on each cut, blue menu cards",
+    needsCutout: false,
+    aspects: ["9:16"],
+    captions: { mode: "phrase", minWords: 1, maxWords: 4, maxChars: 24, leadMs: 40 },
+    cutaways: { maxShare: 0.3, minGapMs: 2500 },
+    requires: {},
+    reference: null,
+  },
+  chat: {
+    summary:
+      "The speaker in a call window, their words arriving as a message thread with attachments",
+    needsCutout: false,
+    aspects: ["9:16"],
+    captions: { mode: "phrase", minWords: 1, maxWords: 6, maxChars: 32, leadMs: 40 },
+    cutaways: { maxShare: 0.4, minGapMs: 2000 },
+    requires: {},
+    reference: null,
+  },
+  marker: {
+    summary: "Untouched footage with pen loops, underlines and doodles, notebook pages for cards",
+    needsCutout: false,
+    aspects: ["9:16"],
+    captions: { mode: "word_by_word", minWords: 1, maxWords: 4, maxChars: 24, leadMs: 40 },
+    cutaways: { maxShare: 0.35, minGapMs: 2200 },
+    requires: {},
+    reference: null,
   },
 };
 
