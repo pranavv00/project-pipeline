@@ -34,3 +34,13 @@ Goal: the operator opened Studio's dashboard and said, in their words, "wtf is t
 ## Report
 
 Put your final message at the top of `docs/reports/u1-console-design.md` in the worktree and return it. In this order: what the operator will notice first; what you changed on each screen and why; the performance table before and after, with what limits each number; the checks you ran and their results; every dependency added or removed; what you carried over from `main`; and what is left undone or unverified. Say plainly what you did not check.
+
+## Direction added by the operator after seeing the redesign
+
+Their words, on 2026-12-21: "i think ui is bit complex make it simple too and crazy ui too all at same time". This outranks polishing what was there.
+
+- **Simple.** Today is rebuilt around the one thing the operator does there: decide what is waiting for them. The next item that needs them comes first, large, with what they need to decide it and the two or three actions. When nothing needs them the screen says so in one line and says what happens next. Ideas, being made, scheduled and posted become a compact summary of the day that opens on demand, not four more columns of cards. The other screens and the rail get the same cut: less by default, detail when asked. All six screens stay reachable.
+- **Crazy.** Striking, not busier. The videos are the hero: real frames and covers, large, in 9:16, playing on hover or tap. Confident type, one accent colour, generous space, motion that means something. No gradient washes, glow or glass for their own sake.
+- If the two pull apart, simple wins.
+- Build the simplified Today as the main line. A second, clearly different take may be built at its own URL so the operator can compare; no more than two. Pick the stronger one and carry it through the other five screens without waiting.
+- A bolder look must not ship more JavaScript than the build inherited. Say what the video previews cost.
