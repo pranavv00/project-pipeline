@@ -1,3 +1,4 @@
+import type { CueName, LookPackId } from "@studio/core";
 import type { SfxCue } from "./cues";
 import type { SfxName } from "./sounds";
 
@@ -34,7 +35,7 @@ const clean = {
   impact: hit("impact-bass-1", 0.34),
   bell: hit("bell", 0.19),
   rewind: hit("rewind", 0.21),
-} satisfies Record<string, Omit<SfxCue, "atMs">>;
+} satisfies Record<CueName, Omit<SfxCue, "atMs">>;
 
 export type KitCueName = keyof typeof clean;
 type Kit = Record<KitCueName, Omit<SfxCue, "atMs">>;
@@ -106,6 +107,6 @@ export const soundKits = {
     ping: hit("notification", 0.17),
   },
   "paper-trail": { ...paper, card_out: hit("page-turn", 0.21), tick: hit("click-soft", 0.26) },
-} satisfies Record<string, Kit>;
+} satisfies Record<LookPackId, Kit>;
 
 export type KitLook = keyof typeof soundKits;

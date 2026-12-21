@@ -9,9 +9,10 @@ import {
   muxAudio,
   normalizeLoudness,
   preflight,
-  SynthMusic,
+  ScoreEngine,
   type Destination,
 } from "@studio/media";
+import { scorePlanForShort } from "@studio/core/score";
 import { temporary } from "@studio/media/ffmpeg";
 import type { ObjectStore } from "@studio/storage";
 import { pictureHash, checkpoint, timed, RenderTimeout } from "./checkpoint";
@@ -51,7 +52,10 @@ export async function renderProduction(
       mix = join(dir, "mix.wav"),
       sound = join(dir, "sound.wav");
     await store.getToFile(audioKey, voice);
-    await new SynthMusic().generate(inputs[0]!.durationMs, bed);
+    await new ScoreEngine().generate(
+      scorePlanForShort(inputs[0]!.scenes, inputs[0]!.durationMs),
+      bed,
+    );
     await mixNarration(voice, bed, mix);
     await normalizeLoudness(mix, sound);
     // Isolate resume files by video. A successful join retires even checkpoints

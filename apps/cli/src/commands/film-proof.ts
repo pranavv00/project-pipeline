@@ -14,12 +14,13 @@ import {
 import {
   FakeVoice,
   SayVoice,
-  SynthMusic,
+  ScoreEngine,
   buildVoiceTrack,
   mixFilmAudio,
   muxAudio,
   preflight,
 } from "@studio/media";
+import { scorePlanForFilm } from "@studio/core/score";
 import { temporary } from "@studio/media/ffmpeg";
 import { loadTokens } from "@studio/render";
 import { LOOK_PACKS, chapterInputs, renderFilm } from "@studio/render/driver";
@@ -129,11 +130,12 @@ export const filmProofCommand: Command = {
       const music = join(dir, "music.wav");
       const audio = join(dir, "mix.wav");
       await store.getToFile(voice.audioKey, narration);
-      await new SynthMusic().generate(voice.durationMs, music);
+      await new ScoreEngine().generate(scorePlanForFilm(film, voice.durationMs), music);
       const mix = await mixFilmAudio(film, {
         voice: narration,
         words: voice.lines.flatMap((line) => line.words),
         music,
+        durationMs: voice.durationMs,
         output: audio,
       });
       const output = join(root, "chapter-1.mp4");

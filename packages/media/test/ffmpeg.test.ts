@@ -1,3 +1,4 @@
+import { scorePlanForShort } from "@studio/core/score";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import {
@@ -8,7 +9,7 @@ import {
   normalizeLoudness,
   preflight,
   probe,
-  SynthMusic,
+  ScoreEngine,
 } from "../src";
 import { ffmpeg, temporary } from "../src/ffmpeg/run";
 
@@ -102,9 +103,9 @@ it("joins scenes, ducks original music and muxes a fast-start MP4", () =>
     await clip(scene, { size: "640x360", audio: false });
     await concatVideos([scene, scene], picture);
     await tone(voice, 1);
-    const music = new SynthMusic();
+    const music = new ScoreEngine();
     expect(music.licence).toBe("made in-house");
-    await music.generate(2000, bed);
+    await music.generate(scorePlanForShort([{ startMs: 0 }], 2000), bed);
     expect((await probe(bed)).durationMs).toBe(2000);
     await mixNarration(voice, bed, mix);
     await muxAudio(picture, mix, output);
