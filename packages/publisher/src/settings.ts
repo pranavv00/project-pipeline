@@ -42,3 +42,14 @@ export function validVaultKey(value: string | undefined): value is string {
   const bytes = Buffer.from(value ?? "", "base64");
   return bytes.length === 32 && bytes.toString("base64") === value;
 }
+
+/** Resolve the quota project without loading credentials. */
+export function publishingProject(env: Env = process.env) {
+  return env.GOOGLE_PROJECT_ID || "default";
+}
+
+/** Parse previous keys only when binding a vault. Validation stays inside the vault. */
+export function previousVaultKeys(env: Env) {
+  const keys = env.VAULT_PREVIOUS_KEYS?.trim();
+  return keys ? keys.split(",").map((key) => key.trim()) : [];
+}

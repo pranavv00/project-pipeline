@@ -26,6 +26,7 @@ const holds = {
   review: "blocked",
   stale: "blocked",
   state: "blocked",
+  unexplained: "blocked",
 } as const satisfies Record<PublicationHold, string>;
 
 /** Classify automatic wakeups independently of whether they are due yet. */

@@ -1,3 +1,7 @@
+import { randomBytes } from "node:crypto";
+import type { Client } from "@temporalio/client";
+import { temporalActivities } from "../src/temporal/activities";
+import { dispatchPublishing } from "../src/temporal/publishing-dispatch";
 import { Fault } from "@studio/publisher";
 import { releasePublication } from "../src/publishing/operator";
 // https://vitest.dev/api/
@@ -279,4 +283,103 @@ it("stops failed lookups and makes a manual recheck read-only", async () => {
   await rt.publisher.tick();
   expect((await listPublications(db, id))[1]?.status_reason).toBe("absent");
   expect(fake.posts).toHaveLength(0);
+});
+
+it("registers activities and dispatches past a blocked live hold with a broken vault", async () => {
+  vi.stubEnv("PUBLISH_MODE", "live");
+  try {
+    const held = await createVideoAt(db, "scheduled");
+    const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "live");
+    await db.query(
+      `INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,mode,status,status_reason)
+       VALUES ($1,$2,'youtube',$3,$4,'live','held','auth')`,
+      [held, account.id, held + ":youtube", clock.now()],
+    );
+    const worker = await createRuntime(
+      { PUBLISH_MODE: "live", VAULT_KEY: "broken" },
+      { db, clock, store: rt.store },
+    );
+    expect(() => worker.publisher).toThrow(/VAULT_KEY/);
+    temporalActivities(worker);
+    const start = vi.fn().mockResolvedValue({});
+    await dispatchPublishing({ workflow: { start } } as unknown as Client, worker);
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      "publishingWorkflow",
+      expect.objectContaining({ args: [id] }),
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("uses the same injected project for dispatch, worker and operator release", async () => {
+  const worker = await createRuntime(
+    { GOOGLE_PROJECT_ID: "studio-test" },
+    { db, clock, store: rt.store },
+  );
+  worker.publisher.fake!.youtube.script.push("auth");
+  await runPublishing(worker, id, wake);
+  const [youtube] = await listPublications(db, id);
+  expect(youtube!.project).toBe("studio-test");
+  await db.query("UPDATE accounts SET status='active' WHERE id=$1", [youtube!.account_id]);
+  const start = vi.fn().mockResolvedValue({});
+  await dispatchPublishing({ workflow: { start } } as unknown as Client, worker);
+  expect(start).toHaveBeenCalledOnce();
+  await releasePublication(db, id, "youtube", "dry_run", clock.now(), worker.publishing.project);
+  expect((await listPublications(db, id))[0]?.status).toBe("scheduled");
+});
+
+it("reads an old grant via runtime settings and seals the refreshed token with the active key", async () => {
+  const old = randomBytes(32).toString("base64");
+  const active = randomBytes(32).toString("base64");
+  const env = {
+    PUBLISH_MODE: "live",
+    GOOGLE_OAUTH_CLIENT_ID: "demo",
+    GOOGLE_OAUTH_CLIENT_SECRET: "test",
+    GOOGLE_OAUTH_REDIRECT_URI: "https://example.org/return",
+  };
+  const worker = (key: string, previous = "") =>
+    createRuntime(
+      { ...env, VAULT_KEY: key, VAULT_PREVIOUS_KEYS: previous },
+      { db, clock, store: rt.store },
+    );
+  const account = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "live");
+  const channels = {
+    items: [{ id: "channel", contentDetails: { relatedPlaylists: { uploads: "playlist" } } }],
+  };
+  const http = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        access_token: "old-access",
+        refresh_token: "refresh",
+        scope:
+          "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl",
+        expires_in: 3600,
+      }),
+    )
+    .mockResolvedValueOnce(Response.json(channels))
+    .mockResolvedValueOnce(Response.json({ access_token: "new-access", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json(channels));
+  vi.stubGlobal("fetch", http);
+  vi.stubEnv("PUBLISH_MODE", "live");
+  try {
+    const first = await worker(old);
+    await first.publisher.connect!(account.id, "code", "state", "state");
+    clock.advance(DAY);
+    const rotated = await worker(active, randomBytes(32).toString("base64") + ", " + old);
+    expect((await rotated.publisher.checkHealth(account.id)).reason).toBeNull();
+    expect(http).toHaveBeenCalledTimes(4);
+    const activeOnly = await worker(active);
+    await activeOnly.publisher.rotate!(account.id);
+    await expect(first.publisher.rotate!(account.id)).rejects.toThrow("auth");
+    const rows = JSON.stringify((await db.query("SELECT * FROM accounts")).rows);
+    for (const secret of [active, old, "old-access", "new-access"])
+      expect(rows.includes(secret)).toBe(false);
+    const bad = await worker(active, old + ",invalid");
+    expect(() => bad.publisher).toThrow(/^VAULT_KEY must be 32 bytes encoded as base64$/);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
 });

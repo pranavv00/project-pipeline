@@ -38,6 +38,7 @@ const cases = {
   stale: [false, false],
   review: [false, false],
   state: [false, false],
+  unexplained: [false, false],
 } satisfies Record<PublicationHold, [boolean, boolean]>;
 
 it.each(Object.keys(cases) as PublicationHold[])("applies the %s hold policy", (reason) => {

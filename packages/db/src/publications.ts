@@ -14,6 +14,7 @@ export type PublicationHold =
   | "account"
   | "brand"
   | "state"
+  | "unexplained"
   | "unconfirmed"
   | "lookup_failed"
   | "absent"

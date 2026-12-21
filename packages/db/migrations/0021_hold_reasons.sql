@@ -12,7 +12,7 @@ BEGIN
 
   -- An unexplained legacy hold must remain blocked. 'unknown' would initiate a lookup.
   IF NEW.status = 'held' AND NEW.status_reason IS NULL THEN
-    NEW.status_reason := 'state';
+    NEW.status_reason := 'unexplained';
   END IF;
 
   IF NEW.slot_kind IS NULL OR (TG_OP = 'UPDATE' AND NEW.slot_reason IS DISTINCT FROM OLD.slot_reason
@@ -42,5 +42,5 @@ ALTER TABLE publications
   ADD CONSTRAINT held_requires_reason CHECK (status <> 'held' OR status_reason IS NOT NULL),
   ADD CONSTRAINT publication_hold_reason CHECK (status_reason IN
     ('auth','quota','unknown','refused','processing','paused','preflight','review','stale',
-     'account','brand','state','unconfirmed','lookup_failed','absent','unpublished'));
+     'account','brand','state','unexplained','unconfirmed','lookup_failed','absent','unpublished'));
 ALTER TABLE publications ALTER COLUMN project SET DEFAULT 'default';

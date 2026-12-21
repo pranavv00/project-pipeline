@@ -52,7 +52,7 @@ export async function dispatchPublishing(client: Client, rt: Runtime) {
       return resumable(
         row,
         { status: row.account_status, mode: row.account_mode },
-        { mode, paused, project: rt.publisher.project, now: +at },
+        { mode, paused, project: rt.publishing.project, now: +at },
       );
     }
     const active = row.status === "publishing" || row.status === "published";

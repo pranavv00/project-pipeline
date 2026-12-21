@@ -8,13 +8,17 @@ type Delivery = Pick<
 >;
 
 // Use the acceptance receipt's check time even if acceptance came after the slot.
-function nextStep(row: Destination, gated: number | undefined, started: number) {
+function nextStep(row: Destination, gated: number | undefined, started: number, paused: boolean) {
   if (row.status === "published") return row.check;
   if (row.status === "publishing") return row.updated + STALE_CLAIM;
-  if (row.status === "held" && row.canResume) {
-    if (wakeup(row.reason) === "switch") return 0;
+  // Histories recorded before canResume used the switch and lookup deadline alone.
+  if (row.status === "held") {
+    const wake = wakeup(row.reason);
+    const canResume = row.canResume ?? (wake === "lookup" || !paused);
+    if (!canResume) return null;
+    if (wake === "switch") return 0;
     const deadline = row.updated + UNKNOWN_RECHECK;
-    if (wakeup(row.reason) === "lookup" && deadline <= started) return deadline;
+    if (wake === "lookup" && deadline <= started) return deadline;
   }
   if (row.status !== "scheduled") return null;
   if (row.check !== null) return row.check;
@@ -41,7 +45,7 @@ async function drive(acts: Delivery, videoId: VideoId, wait: WaitUntil) {
   while (!result.blocked && ["scheduled", "published", "measured"].includes(result.state)) {
     const [next] = result.destinations
       .flatMap((row) => {
-        const at = nextStep(row, gated.get(row.platform), started);
+        const at = nextStep(row, gated.get(row.platform), started, result.paused);
         return at === null || deferred.has(row.platform) ? [] : [{ row, at }];
       })
       .sort((a, b) => a.at - b.at);
@@ -55,7 +59,8 @@ async function drive(acts: Delivery, videoId: VideoId, wait: WaitUntil) {
     const after = result.destinations.find((d) => d.platform === row.platform);
     if (!after) continue;
     // A quota move is a new reservation. Finish the peer and yield to the scheduler.
-    if (after.slot !== row.slot && after.slotReason === "quota") deferred.add(row.platform);
+    if (after.slot !== row.slot && ["quota", "quota or rate limit"].includes(after.slotReason))
+      deferred.add(row.platform);
     if (after.slot === row.slot && after.status === "scheduled" && result.now >= row.slot - GATE)
       gated.set(row.platform, row.slot);
   }

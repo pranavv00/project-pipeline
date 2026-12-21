@@ -20,7 +20,7 @@ it("migrates legacy publication reasons and rejects unrecognized values", async 
       { status_reason: "auth", slot_kind: "slot" },
       { status_reason: "paused", slot_kind: "displaced" },
       { status_reason: null, slot_kind: "operator" },
-      { status_reason: "state", slot_kind: "legacy" },
+      { status_reason: "unexplained", slot_kind: "legacy" },
     ]);
     await expect(
       db.exec("INSERT INTO publications(status_reason) VALUES ('invented')"),

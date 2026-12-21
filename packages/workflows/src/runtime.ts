@@ -28,7 +28,7 @@ import { join } from "node:path";
 import { readdirSync } from "node:fs";
 import { migrate, openDb, seedDemo, type Db } from "@studio/db";
 import { graphReader } from "./research/graph";
-import { bindPublisher } from "./publishing/publisher";
+import { type bindPublisher, workerPublisher } from "./publishing/publisher";
 import { openObjectStore, type ObjectStore } from "@studio/storage";
 
 /**
@@ -46,6 +46,7 @@ export interface Runtime {
   collectors?: Collectors;
   sources: readonly ResearchSource[];
   store: ObjectStore;
+  readonly publishing: ReturnType<typeof workerPublisher>["settings"];
   readonly publisher: ReturnType<typeof bindPublisher>;
   close(): Promise<void>;
 }
@@ -91,8 +92,14 @@ export async function createRuntime(
 
   const store = overrides.store ?? openObjectStore(config);
   // Non-publishing commands (including the emergency stop) work even if the vault is down.
-  let publisher = overrides.publisher;
-  const getPublisher = () => (publisher ??= bindPublisher(db, clock, store, config, env));
+  const { settings: publishing, getPublisher } = workerPublisher(
+    db,
+    clock,
+    store,
+    config,
+    env,
+    overrides.publisher,
+  );
   const ledger = { db, clock, project: env.GOOGLE_PROJECT_ID };
   const instagramSource: ResearchSource =
     config.publishMode === "dry_run"
@@ -137,6 +144,7 @@ export async function createRuntime(
         : sources,
     whisperModel: env.WHISPER_MODEL || model,
     store,
+    publishing,
     get publisher() {
       return getPublisher();
     },

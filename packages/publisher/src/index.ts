@@ -1,3 +1,4 @@
+import { previousVaultKeys } from "./settings";
 import { changeVariant } from "./variants";
 import { loadConfig, type Clock, type VideoId, type AccountId } from "@studio/core";
 import { getAccount, listPublications, publisherHeartbeat, type Db } from "@studio/db";
@@ -60,7 +61,7 @@ export function createPublisher(options: Options) {
         c,
         options.http ?? fetch,
         options.clients ?? {},
-        options.previousKeys,
+        options.previousKeys ?? previousVaultKeys(env),
         env.VAULT_KEY ?? process.env.VAULT_KEY,
       );
   const adapters = fake ?? real!;

@@ -18,8 +18,8 @@ Implemented the publisher-boundary refactor in the working tree. All five audit 
 **Decisions**
 
 - Account and authorization holds require an active account and matching project, consistent with the send gate.
-- Kept `previousKeys` and wired it through the worker binding and shared adapters. A test exercises an actual mocked upload and discovery read using an earlier key. Rotation is supplied programmatically.
-- Legacy holds without a reason become `state`, which remains blocked.
+- The original binding accepted `previousKeys` only programmatically. The publisher now reads `VAULT_PREVIOUS_KEYS` from the runtime environment for old tokens and seals new tokens with `VAULT_KEY`.
+- Legacy holds without a reason become `unexplained` and remain held through whole-video release.
 
 ### Verification
 
