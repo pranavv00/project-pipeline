@@ -93,10 +93,13 @@ export function createProductionActivities(
        AND event->>'type'='review_sent_back' ORDER BY id DESC LIMIT 1`,
       [videoId, repair.eventId],
     );
+    const sentBack = rows[0] && { id: Number(rows[0].id), detail: rows[0].detail ?? "" };
+    // The operator's own note on a later release adds to what the review said.
+    const note = sentBack?.id === Number(repair.eventId) ? "" : repair.detail;
     return {
-      attempt: Number(rows[0]?.id ?? repair.eventId),
-      sentBack: rows.length > 0,
-      detail: rows[0]?.detail ?? repair.detail,
+      attempt: sentBack && !note ? sentBack.id : repair.eventId,
+      sentBack: !!sentBack,
+      detail: [sentBack?.detail, note].filter(Boolean).join("\n"),
     };
   }
   const feedback = async (videoId: VideoId) => (await asked(videoId))?.detail ?? "";

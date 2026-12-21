@@ -74,7 +74,15 @@ it("lists exact actions, enforces the review gate and audits every operator tran
     reviewer: "operator",
     verdict: "pass",
   });
-  await command("release", [blocked], { to: "rendered" });
+  await command("release", [blocked], { to: "rendered", note: "The title is misleading" });
+  expect(
+    (
+      await rt.db.query(
+        "SELECT detail FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
+        [blocked],
+      )
+    ).rows,
+  ).toEqual([{ detail: "The title is misleading" }]);
   await command("reject", [rejected], { reason: "off brand" });
   expect(await getVideo(rt.db, rejected)).toMatchObject({
     state: "failed",

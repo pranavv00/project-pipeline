@@ -54,7 +54,9 @@ export async function operatorActions(
 }
 
 type Decision =
-  { type: "approve" } | { type: "reject"; reason: string } | { type: "release"; to: ActiveState };
+  | { type: "approve" }
+  | { type: "reject"; reason: string }
+  | { type: "release"; to: ActiveState; note?: string };
 
 /** Lock the package while saving an operator sign-off and its matching state event. */
 export function decideVideo(
@@ -127,7 +129,8 @@ export function decideVideo(
         AND status_reason NOT IN ('unknown','lookup_failed','unexplained')${to === "scheduled" ? "" : "\n        AND private_id IS NULL"}`,
       [id, to === "scheduled" ? "scheduled" : "cancelled", at],
     );
-    return applyVideoEvent(tx, id, { type: "human_released", to }, options);
+    const detail = decision.type === "release" ? decision.note?.trim() || undefined : undefined;
+    return applyVideoEvent(tx, id, { type: "human_released", to }, { ...options, detail });
   });
 }
 

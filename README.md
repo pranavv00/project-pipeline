@@ -128,7 +128,7 @@ Usage:
   pnpm studio inbox                                                                                     Show holds, reasons and permitted decisions.
   pnpm studio approve <video>                                                                           Approve a held topic or sign off its reviewed package.
   pnpm studio reject <video> --reason <text>                                                            Reject a held video and record why.
-  pnpm studio release <video> --to <state> | --platform youtube|instagram                               Return a held video to an allowed stage.
+  pnpm studio release <video> --to <state> [--note <text>] | --platform youtube|instagram               Return a held video to an allowed stage.
   pnpm studio kill-switch on|off|status                                                                 Pause or resume publishing across all brands.
   pnpm studio accounts                                                                                  Show account status, token age and last reported quota.
   pnpm studio alerts [--send]                                                                           List open alerts and optionally send unsent alerts to Telegram.
@@ -167,6 +167,7 @@ See [troubleshooting](docs/guide/troubleshooting.md) for the evidence, recovery 
 ## The guide
 
 - [Operating](docs/guide/operating.md) covers commands, holds, alerts and schedules.
+- [Films](docs/guide/films.md) covers documentaries told in chapters, how to resume one, and what they cost.
 - [Dashboard](docs/guide/dashboard.md) covers sign-in, decisions and the six screens.
 - [How it works](docs/guide/how-it-works.md) traces the 12 states, agents and delivery.
 - [Going live](docs/guide/going-live.md) covers settings, grants, rotation and unverified paths.
