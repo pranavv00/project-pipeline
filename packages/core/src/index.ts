@@ -21,3 +21,4 @@ export * from "./hinglish";
 export * from "./film";
 export * from "./look-pack";
 export * from "./cues";
+export * from "./sim";
