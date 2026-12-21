@@ -18,7 +18,9 @@ it("documents exactly the application settings, with a description for every ass
         for (const match of source.matchAll(/\benv(?:\.|\[["'])([A-Z][A-Z_0-9]*)\b/g))
           keys.add(match[1]!);
         for (const match of source.matchAll(/redirect\(["']([A-Z_]+)["']\)/g)) keys.add(match[1]!);
-        // Indirect reads through config, OAuth field names and destructuring.
+        // Indirect reads through config, OAuth field names, provider presets and destructuring.
+        for (const match of source.matchAll(/\bkey:\s*"([A-Z][A-Z_0-9]*_API_KEY)"/g))
+          keys.add(match[1]!);
         for (const pattern of [
           /const EnvSchema = z\.object\(\{([\s\S]*?)\n\}/g,
           /const OAUTH_ENV = \{([\s\S]*?)\n\}/g,

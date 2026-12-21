@@ -27,6 +27,7 @@ const EnvSchema = z.object({
     .optional()
     .transform((v) => (v === "" ? undefined : v))
     .pipe(PublishMode.default("dry_run")),
+  STUDIO_PROVIDERS_FILE: optional,
   AGENT_MODE: optional.pipe(AgentMode.default("fixture")),
   SOURCES_MODE: optional.pipe(SourcesMode.default("fixture")),
   STUDIO_SURFACE: optional.pipe(Surface.default("desktop")),
@@ -48,6 +49,7 @@ const EnvSchema = z.object({
  */
 export interface Config {
   publishMode: PublishMode;
+  providersFile?: string;
   agentMode: AgentMode;
   /** fixture replays recorded source responses; live polls the real APIs and feeds. */
   sourcesMode: SourcesMode;
@@ -84,6 +86,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       : undefined;
   return {
     publishMode: e.PUBLISH_MODE,
+    providersFile: e.STUDIO_PROVIDERS_FILE,
     agentMode: e.AGENT_MODE,
     sourcesMode: e.SOURCES_MODE,
     surface: e.STUDIO_SURFACE,

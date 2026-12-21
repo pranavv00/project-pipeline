@@ -40,6 +40,7 @@ export interface LiveRunnerOptions {
   /** The SDK's `query`. Injected so tests can stub it. */
   query: QueryFn;
   model?: string;
+  effort?: Options["effort"];
   clock?: Clock;
   budget?: BudgetPolicy;
   /** Spend cap for a single attempt, enforced by the SDK. */
@@ -55,7 +56,9 @@ export interface LiveRunnerOptions {
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
 /** Runs agents through the Claude Agent SDK. Each attempt is one fresh, single-shot query. */
-export function createLiveRunner(options: LiveRunnerOptions): AgentRunner {
+export function createLiveRunner(
+  options: LiveRunnerOptions,
+): AgentRunner & { ask: <T>(request: AgentRequest<T>, feedback?: string) => Promise<Attempt> } {
   const model = options.model ?? DEFAULT_MODEL;
   const deps = {
     db: options.db,
@@ -69,6 +72,7 @@ export function createLiveRunner(options: LiveRunnerOptions): AgentRunner {
     const prompt = request.images?.length ? withImages(text, request.images) : text;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), options.timeoutMs ?? 5 * 60_000);
+    // https://code.claude.com/docs/en/agent-sdk/typescript and https://platform.claude.com/docs/en/api/messages/create
     const sdkOptions = buildOptions(request, {
       model,
       abort,
@@ -77,6 +81,7 @@ export function createLiveRunner(options: LiveRunnerOptions): AgentRunner {
       maxUsd: options.maxUsdPerAttempt ?? 2,
     });
 
+    if (options.effort) sdkOptions.effort = options.effort;
     let result: SDKResultMessage | undefined;
     let assistantError: string | undefined;
     let thrown: unknown;
@@ -96,6 +101,7 @@ export function createLiveRunner(options: LiveRunnerOptions): AgentRunner {
   }
 
   return {
+    ask,
     mode: "live",
     run: (request) => runAttempts(deps, request, (feedback) => ask(request, feedback)),
   };

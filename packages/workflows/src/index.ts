@@ -38,3 +38,4 @@ export * from "./alerts";
 export * from "./results/orchestration";
 export * from "./results/activities";
 export * from "./footage";
+export { manageProviders } from "@studio/agents";
