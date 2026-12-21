@@ -23,6 +23,9 @@ import {
   isOwnLabel,
   routeReview,
   winningTitle,
+  type PackageDraft,
+  type RenderedVideo,
+  type Script,
   type VideoId,
   type VideoEvent,
   type HoldReason,
@@ -55,6 +58,7 @@ import {
 } from "./checks";
 import { inspectMedia } from "./media";
 import { evidence, lastOrders } from "./inputs";
+import { livePages, relevantText } from "./pages";
 import { reviewRendered } from "./orchestration";
 import type { ReviewActivities, ReviewInput, ReviewResult, Packaged, Assessment } from "./types";
 
@@ -106,16 +110,64 @@ function packageHash(content: unknown) {
   return createHash("sha256").update(JSON.stringify(content)).digest("hex");
 }
 
+// YouTube refuses a description over 5,000 bytes, and the delivery reference still has to fit.
+// https://developers.google.com/youtube/v3/docs/videos#snippet.description
+const MAX_DESCRIPTION_BYTES = 4900;
+
+/** Summary, a film's chapter times, every source, and hashtags. Source titles go first when space is short. */
+export function describeVideo(
+  draft: Pick<PackageDraft, "summary" | "hashtags">,
+  script: Script,
+  media: readonly RenderedVideo[],
+): string[] {
+  const times = chapterTimes(script, media.find((m) => m.aspect === "16:9")?.scenes ?? []);
+  const build = (credits: string[]) => [
+    draft.summary,
+    ...(times.length ? [times.join("\n")] : []),
+    ...credits,
+    draft.hashtags.join(" "),
+  ];
+  const full = build(script.sources.map((s) => s.title + " — " + s.url));
+  const short = build([script.sources.map((s) => s.url).join("\n")]);
+  const fits = [full, short].find(
+    (parts) => Buffer.byteLength(parts.join("\n\n")) <= MAX_DESCRIPTION_BYTES,
+  );
+  if (!fits) throw new z.ZodError([]);
+  return fits;
+}
+
+/** A film's chapter list for YouTube, which needs three or more, from 0:00, each ten seconds or longer. */
+function chapterTimes(script: Script, scenes: RenderedVideo["scenes"]): string[] {
+  const starts = (script.chapters ?? []).flatMap((chapter) => {
+    const line = script.lines.findIndex((l) => l.chapterId === chapter.id);
+    // Scene ids are the line ids with their own letter, so the first line names the first scene.
+    const id = script.lines[line]?.id.replace("L", "S");
+    const scene = scenes.find((s) => s.sceneId === id);
+    return scene ? [{ title: chapter.title, at: scene.startMs }] : [];
+  });
+  const kept = starts.filter(({ at }, i) => {
+    const next = starts[i + 1]?.at ?? scenes.at(-1)!.endMs;
+    return next - at >= 10_000;
+  });
+  if (kept.length < 3) return [];
+  return kept.map(({ title, at }, i) => {
+    const seconds = i ? Math.floor(at / 1000) : 0;
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} ${title}`;
+  });
+}
+
 /** Bind object storage, agent budgets, machine checks and transactional review writes. */
 export function createReviewActivities(rt: Runtime, options: ReviewOptions = {}): ReviewActivities {
   const { db, agents, clock, store } = rt;
-  function forBrand(brandId: BrandId): Runtime["agents"] {
+  function forBrand(brandId: BrandId, script?: Pick<Script, "chapters">): Runtime["agents"] {
+    const scope = { brandId, chapters: script?.chapters?.length };
     return {
       mode: agents.mode,
-      run: (request) => agents.run({ ...request, scope: { ...request.scope, brandId } }),
+      run: (request) => agents.run({ ...request, scope: { ...request.scope, ...scope } }),
     };
   }
-  const readSource = options.readSource ?? offlineSources;
+  // A live writer cites real pages. Recorded scripts cite recorded ones.
+  const readSource = options.readSource ?? (agents.mode === "live" ? livePages : offlineSources);
   const thumbnails = options.thumbnails ?? renderThumbnails;
   const inspect = options.inspect ?? inspectMedia;
   async function move(tx: Db, input: ReviewInput, event: VideoEvent, detail: string) {
@@ -154,7 +206,11 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
     for (const platform of ["instagram", "youtube"] as const) {
       const ref = p.renders[platform];
       const actual = data.renders[platform];
-      if (ref.id !== actual.id || ref.version !== actual.version || ref.aspect !== actual.aspect)
+      if (
+        ref?.id !== actual?.id ||
+        ref?.version !== actual?.version ||
+        ref?.aspect !== actual?.aspect
+      )
         return { hold: "stage_failed", detail: "Package references a different render." };
     }
     const { title, description, caption, tags, hashtags } = p;
@@ -263,7 +319,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         return { text: p.thumbnails[i]!, path };
       }),
     );
-    const answer = await reviewVideo(forBrand(video.brandId), videoId, {
+    const answer = await reviewVideo(forBrand(video.brandId, data.script), videoId, {
       video: { frames, captions: data.captions, onScreen: data.onScreen },
       package: {
         title,
@@ -273,7 +329,16 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         hashtags,
         thumbnails: covers,
       },
-      sources,
+      // The checks below read whole pages. The reviewer reads the parts that matter.
+      sources: sources.map((s) => ({
+        ...s,
+        page: relevantText(
+          s.page,
+          data.script.lines.flatMap((l) =>
+            l.claims.filter((c) => c.sourceUrl === s.url).map((c) => c.text),
+          ),
+        ),
+      })),
     });
     const checked = checkEvidence(ReviewAnswer.parse(redact(answer)), {
       // The delivery reference is a digest, not a numeric claim.
@@ -354,7 +419,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         const data = await evidence(db, videoId);
         if (!brand || !data) return stop("stage_failed", "Missing production artifacts.");
         const { draft, fallback } = await draftPackage(
-          forBrand(brand.id),
+          forBrand(brand.id, data.origin === "footage" ? undefined : data.script),
           videoId,
           data.origin === "footage" ? data.narration : data.script,
           brand.name,
@@ -379,11 +444,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         const description = (
           data.origin === "footage"
             ? [draft.summary, draft.hashtags.join(" ")]
-            : [
-                draft.summary,
-                ...data.script.sources.map((s) => s.title + " — " + s.url),
-                draft.hashtags.join(" "),
-              ]
+            : describeVideo(draft, data.script, data.media)
         ).join("\n\n");
         const delivery = prepareDelivery(videoId, {
           title: winningTitle(draft),

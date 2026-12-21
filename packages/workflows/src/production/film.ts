@@ -83,7 +83,10 @@ export interface Stage {
     videoId: VideoId,
     key: string,
   ) => Promise<{ content?: unknown; meta: Record<string, unknown> } | undefined>;
+  /** What the review asked for, when this attempt is a rework. */
   feedback: (videoId: VideoId) => Promise<string>;
+  /** The agents, told the review's feedback with every request. */
+  producer: (feedback: string) => Runtime["agents"];
   progress: (videoId: VideoId, stage: string, activity: string) => Promise<void>;
   event: (videoId: VideoId, action: VideoEvent, key: string, actor: string) => Promise<void>;
   agent: <T extends object>(work: () => Promise<T | Outcome<T>>) => Promise<Outcome<T>>;
@@ -135,6 +138,13 @@ export function joinChapters(
   });
 }
 
+/** The chapters whose lines a review names, as "L304" is in C2. */
+export function chaptersNamed(feedback: string): Set<string> {
+  return new Set(
+    Array.from(feedback.matchAll(/\bL(\d+)\d{2}\b/g), ([, n]) => "C" + (Number(n) - 1)),
+  );
+}
+
 /** The hook as a claim against everything the chapters saved. */
 function hookClaim(
   { hook }: FilmOutline,
@@ -179,7 +189,12 @@ export function createFilmActivities(
     script.lines.filter((l) => l.chapterId === chapter.id);
 
   async function outlineOf(videoId: VideoId): Promise<FilmOutline> {
-    const row = await saved(videoId, "outline");
+    // A rework keeps the film's chapters and changes what they say or show.
+    const row =
+      (await saved(videoId, "outline")) ??
+      ((await stage.feedback(videoId))
+        ? await getLatestArtifact(db, videoId, "film_outline")
+        : undefined);
     if (row) return FilmOutline.parse(row.content);
     await progress(videoId, "film_outliner", "Outlining the chapters");
     const { brand, video, style, scope } = await context(videoId);
@@ -197,7 +212,7 @@ export function createFilmActivities(
         seconds: seconds ? { min: seconds * 0.8, max: seconds * 1.15 } : lengthSec,
         lookPacks: lookPacks ?? LookPackId.options,
       },
-      lessons: [await stage.feedback(videoId)].filter(Boolean),
+      lessons: [],
       notes: await notesForRole("film_outliner", brand.slug),
     });
     await save(videoId, "outline", {
@@ -248,6 +263,7 @@ export function createFilmActivities(
     const script = await scriptOf(videoId);
     const { ruler } = await outlineOf(videoId);
     const notes = await notesForRole("scene_planner", brand.slug);
+    const planner = stage.producer(await stage.feedback(videoId));
     const scenes: Scene[] = [];
     for (const chapter of script.chapters!) {
       const key = "chapter-plan:" + chapter.id;
@@ -259,7 +275,7 @@ export function createFilmActivities(
         const drawn =
           chapter.kind === "hook" || chapter.kind === "credits"
             ? [bookend(lines, script)]
-            : await planChapter(agents, {
+            : await planChapter(planner, {
                 brand,
                 scope,
                 notes,
@@ -369,9 +385,16 @@ export function createFilmActivities(
         const chapters = outlineChapters(outline);
         const notes = await notesForRole("writer", brand.slug);
         const drafts: ChapterDraft[] = [];
+        const feedback = await stage.feedback(videoId);
+        const writer = stage.producer(feedback);
+        const named = chaptersNamed(feedback);
         for (const [index, chapter] of chapters.entries()) {
           const key = "chapter:" + chapter.id;
-          const row = await saved(videoId, key);
+          const row =
+            (await saved(videoId, key)) ??
+            (named.size && !named.has(chapter.id)
+              ? await getLatestArtifact(db, videoId, "chapter_script", chapter.id)
+              : undefined);
           if (row) {
             drafts.push(ChapterDraft.parse(row.content));
             continue;
@@ -385,7 +408,7 @@ export function createFilmActivities(
           let draft: ChapterDraft | undefined;
           for (let attempt = 0; attempt < 2; attempt++) {
             await progress(videoId, "writer", "Writing " + chapter.title);
-            draft = await writeChapter(agents, {
+            draft = await writeChapter(writer, {
               brand,
               outline,
               chapter,

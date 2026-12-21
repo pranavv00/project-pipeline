@@ -102,12 +102,17 @@ export function checkEvidence(
     const unexpected = numbers(line.text).find((n) => !cited.has(n));
     if (unexpected) lower("facts", `${line.id}: uncited figure ${unexpected}.`);
   }
+  // A checked quotation is meant to match its source.
+  const unquoted = (text: string) =>
+    (script.quotes ?? []).reduce((rest, q) => rest.replaceAll(q.text, " … "), text);
   const shown = captions.join(" ");
   const written = script.lines.map((l) => l.text).join(" ");
   if (numbers(written).join("|") !== numbers(shown).join("|"))
     lower("facts", "Caption figures differ from the sourced narration.");
   if (
-    [...pages.values()].some((page) => copiesWording(written, page) || copiesWording(shown, page))
+    [...pages.values()].some(
+      (page) => copiesWording(unquoted(written), page) || copiesWording(unquoted(shown), page),
+    )
   ) {
     lower("originality", "Rewrite the passage copied from a cited source.");
     result.originalityIn = "script";
@@ -116,7 +121,11 @@ export function checkEvidence(
     // The credits under a description are the sources' own titles and links, not our copy.
     const description = pkg.description
       .split("\n")
-      .filter((line) => !script.sources.some((s) => line.includes(s.url)))
+      .filter(
+        (line) =>
+          !script.sources.some((s) => line.includes(s.url)) &&
+          !script.chapters?.some((c) => /^[\d:]+ /.test(line) && line.endsWith(" " + c.title)),
+      )
       .join("\n");
     const copy = [
       pkg.title,

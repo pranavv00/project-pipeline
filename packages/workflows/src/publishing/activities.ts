@@ -2,6 +2,7 @@ import type { AccountId, VideoId } from "@studio/core";
 import {
   applyVideoEvent,
   getAccount,
+  getLatestArtifact,
   getVideo,
   IllegalTransitionError,
   listPublications,
@@ -11,6 +12,7 @@ import {
   raiseAlert,
   type Publication,
 } from "@studio/db";
+import { DeliveryPackage, destinations } from "@studio/publisher/contracts";
 import { resumable, wakeup } from "@studio/publisher/policy";
 import type { Runtime } from "../runtime";
 import type { PublishingActivities, PublishingResult } from "./types";
@@ -120,8 +122,13 @@ export function createPublishingActivities(rt: PublishingRuntime): PublishingAct
           ).rows[0]?.actor === "publisher";
         if (heldByPublisher || ["scheduled", "published", "measured"].includes(video.state)) {
           const rows = await listPublications(db, id);
+          const pkg = DeliveryPackage.safeParse(
+            (await getLatestArtifact(db, id, "package"))?.content,
+          );
+          // An unreadable package expects both, so it can never pass as complete.
+          const expected = pkg.success ? destinations(pkg.data).length : 2;
           if (
-            (video.state === "scheduled" && rows.length !== 2) ||
+            (video.state === "scheduled" && rows.length !== expected) ||
             rows.some((p) => p.mode !== publisher.mode)
           )
             return snapshot(id, "Missing publication or publication mode mismatch");

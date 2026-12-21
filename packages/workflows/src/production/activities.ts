@@ -464,6 +464,7 @@ export function createProductionActivities(
       context,
       saved,
       feedback,
+      producer,
       progress,
       event,
       agent,

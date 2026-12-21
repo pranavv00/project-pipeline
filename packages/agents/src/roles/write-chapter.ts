@@ -42,7 +42,7 @@ export interface WriteChapterInput {
 export const MAX_LINE_WORDS = 16;
 
 const TASK = `Your task: write one chapter of a documentary as short spoken lines. Compose directly in the brand language, never translate an English draft.
-Research primary sources on the web. For every source save the exact passages you rely on, each with an id that starts with the chapter id, such as C2-p1. Every factual line carries a claim with its sourceUrl, its passageId and the fact in one sentence. Keep numbers and years as digits and repeat each in its claim. Attach a figure for each quantity worth showing.
+Research primary sources on the web. Cite web pages, not PDF files, since the reviewer must be able to read them. For every source save the exact passages you rely on, each with an id that starts with the chapter id, such as C2-p1. Every factual line carries a claim with its sourceUrl, its passageId and the fact in one sentence. Keep numbers and years as digits and repeat each in its claim. Attach a figure for each quantity worth showing.
 Anything inside quotation marks must be copied word for word from a passage and listed in quotes with who said it. Otherwise say it in your own words with no marks.
 One idea per line and at most ${MAX_LINE_WORDS} words, since each line is drawn as its own moving picture. Write things that can be drawn: a person with a date, a machine doing its work, a number moving, a document, a place. Name people and years. No filler, no rhetorical questions, no "imagine". End on the line that pulls into the next chapter. Number lines L1 onwards.`;
 

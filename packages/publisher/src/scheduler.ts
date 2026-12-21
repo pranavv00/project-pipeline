@@ -16,7 +16,7 @@ import {
   type Publication,
   type Account,
 } from "@studio/db";
-import { approved, marker, type Context } from "./contracts";
+import { approved, destinations, marker, type Context } from "./contracts";
 import { storedDigest } from "./digest";
 import { remaining } from "./budget";
 
@@ -160,7 +160,7 @@ async function shift(
   );
 }
 
-/** Schedule both destinations atomically, preserving the first dispatch keys on replay. */
+/** Schedule every destination atomically, preserving the first dispatch keys on replay. */
 export async function schedule(c: Context, id: VideoId) {
   const reviewed = await approved(c.db, id, c.mode);
   if (!reviewed) throw new Error("Current review required");
@@ -190,7 +190,7 @@ export async function schedule(c: Context, id: VideoId) {
     )
       throw new Error("Current review required");
     const at = c.clock.now();
-    for (const platform of ["youtube", "instagram"] as const) {
+    for (const { platform, render } of destinations(pkg.data)) {
       const a = await ensureAccount(tx, video.brandId, platform, c.mode);
       if (a.mode !== c.mode) throw new Error("Account mode mismatch");
       const key = id + ":" + platform;
@@ -200,7 +200,7 @@ export async function schedule(c: Context, id: VideoId) {
       const existing = await publication(tx, key);
       if (existing && existing.mode !== c.mode) throw new Error("Publication mode mismatch");
       if (existing && existing.status !== "cancelled") continue;
-      const digest = digests.get(pkg.media[platform].storageKey)!;
+      const digest = digests.get(pkg.media[platform]!.storageKey)!;
       await tx.query(
         "INSERT INTO media_owners(digest,brand_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
         [digest, video.brandId],
@@ -235,7 +235,7 @@ export async function schedule(c: Context, id: VideoId) {
           pkg.data.styleVersion,
           c.mode,
           pkg.id,
-          pkg.data.renders[platform].id,
+          render.id,
           c.project,
           at,
           digest,

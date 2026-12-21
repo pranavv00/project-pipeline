@@ -142,11 +142,12 @@ async function gate(c: Context, p: Publication) {
   )
     throw new Fault("review");
   const pkg = await approved(c.db, p.video_id, c.mode);
-  if (!pkg || pkg.id !== p.package_id || pkg.data.renders[p.platform].id !== p.render_id)
+  const media = pkg?.media[p.platform];
+  if (!pkg || !media || pkg.id !== p.package_id || pkg.data.renders[p.platform]?.id !== p.render_id)
     throw new Fault("review");
   const text = p.platform === "youtube" ? pkg.data.description : pkg.data.caption;
   if (c.mode === "live" && !text.endsWith(marker(p.idempotency_key))) throw new Fault("review");
-  return { account: a, data: pkg.data, media: pkg.media[p.platform] };
+  return { account: a, data: pkg.data, media };
 }
 
 async function receipt(c: Context, p: Publication, a: Account, id: string) {

@@ -1,20 +1,25 @@
+import { writeFile } from "node:fs/promises";
 import { expect, it, vi } from "vitest";
 import {
   ManualClock,
   RENDER_SIZES,
   RenderedVideo,
+  REVIEW_CHECKS,
   ScenePlan,
   Script,
+  VideoPackage,
   type FilmOutline,
   type FrameCheck,
+  type ReviewCheck,
 } from "@studio/core";
-import { getLatestArtifact, listArtifacts } from "@studio/db";
+import { getLatestArtifact, getVideo, listArtifacts } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import type { AgentRequest, ChapterDraft } from "@studio/agents";
 import { DiskStore } from "@studio/storage";
 import { temporary } from "@studio/media/ffmpeg";
 import type { FilmRequest } from "@studio/render/driver";
 import { createRuntime, type Runtime } from "../runtime";
+import { runReview, type ReviewOptions } from "../review/activities";
 import { runProduction } from "./local";
 
 const chapter = (title: string, year: number, look: "engraving" | "crt_green" | "winter") => ({
@@ -299,6 +304,72 @@ it("redraws only a failing scene, and says its line in plain type if that fails 
       target ??= sceneIds(prompt).find((id) => id.startsWith("S3") && id !== "S301");
       const looks = calls.filter((c) => c === "vision_check").length;
       return frames(prompt, looks < 3 && target ? [target] : []);
+    },
+  );
+});
+
+const reviewOptions: ReviewOptions = {
+  readSource: (url) =>
+    Promise.resolve(draft(url.split("/").at(-1)!).sources[0]!.passages![0]!.text),
+  thumbnails: (_tokens, texts, dir) =>
+    Promise.all(
+      texts.map(async (text, i) => {
+        const path = `${dir}/${i}.png`;
+        await writeFile(path, text);
+        return path;
+      }),
+    ),
+  inspect: () => Promise.resolve({ frames: ["frame.png"], quality: [] }),
+};
+
+/** The reviewer's scores, all five except the ones given. */
+function scored(low: Partial<Record<ReviewCheck, string>> = {}) {
+  return {
+    scores: Object.fromEntries(
+      REVIEW_CHECKS.map((c) => [c, { score: low[c] ? 2 : 5, reason: low[c] ?? "Good" }]),
+    ),
+    confident: true,
+    originalityIn: "script",
+    thumbnail: 1,
+    summary: "Read in full",
+  };
+}
+
+it("packages, reviews and schedules a finished film for YouTube alone", async () => {
+  await world(
+    async ({ rt, run }) => {
+      const { videoId } = await run();
+      const { brandId } = (await getVideo(rt.db, videoId))!;
+      await rt.db.query("UPDATE brands SET autonomy_mode='automatic' WHERE id=$1", [brandId]);
+      const result = await runReview(rt, videoId, reviewOptions);
+      expect(result).toMatchObject({ state: "reviewed" });
+      const pkg = VideoPackage.parse((await getLatestArtifact(rt.db, videoId, "package"))!.content);
+      expect(Object.keys(pkg.renders)).toEqual(["youtube"]);
+      expect(pkg.description).toContain("https://example.com/C3");
+      expect(pkg.description).toMatch(/^0:00 The Engine$/m);
+      const posts = await rt.publisher.schedule(videoId);
+      expect(posts.map((p) => p.platform)).toEqual(["youtube"]);
+    },
+    ({ role }) => (role === "reviewer" ? scored() : undefined),
+  );
+});
+
+it("rewrites only the chapter a review names, with the review in hand", async () => {
+  const seen: string[] = [];
+  await world(
+    async ({ rt, calls, run }) => {
+      const { videoId } = await run();
+      const result = await runReview(rt, videoId, reviewOptions);
+      expect(result).toMatchObject({ state: "approved" });
+      calls.length = 0;
+      expect(await run()).toMatchObject({ videoId, state: "rendered" });
+      expect(calls.filter((c) => c.startsWith("writer"))).toEqual(["writer C2"]);
+      expect(calls).not.toContain("film_outliner");
+      expect(seen.at(-1)).toContain("L303 is vague");
+    },
+    ({ role, prompt }) => {
+      if (role === "writer") seen.push(prompt);
+      return role === "reviewer" ? scored({ facts: "L303 is vague." }) : undefined;
     },
   );
 });

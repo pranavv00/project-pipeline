@@ -5,7 +5,9 @@ import type { ObjectStore } from "@studio/storage";
 import { measureLoudness, preflight } from "@studio/media";
 import { ffmpeg } from "@studio/media/ffmpeg";
 
-/** Check the actual files, and sample the middle of each rendered scene. */
+const MAX_FRAMES = 40;
+
+/** Check the actual files, and sample the middle of rendered scenes, evenly when there are many. */
 export async function inspectMedia(store: ObjectStore, renders: RenderedVideo[], dir: string) {
   const frames: string[] = [];
   const quality: string[] = [];
@@ -27,7 +29,9 @@ export async function inspectMedia(store: ObjectStore, renders: RenderedVideo[],
     const lufs = await measureLoudness(file);
     if (!Number.isFinite(lufs) || Math.abs(lufs - TARGET_LUFS) > 1)
       quality.push(`${render.aspect} loudness ${lufs} LUFS, expected ${TARGET_LUFS} ±1.`);
-    for (const scene of render.scenes) {
+    // A film has far more scenes than a reviewer can look at. Production already checked each one.
+    const step = Math.ceil(render.scenes.length / MAX_FRAMES);
+    for (const scene of render.scenes.filter((_, i) => i % step === 0)) {
       const path = join(dir, `sample-${frames.length}.png`);
       // https://ffmpeg.org/ffmpeg.html#Main-options
       await ffmpeg([

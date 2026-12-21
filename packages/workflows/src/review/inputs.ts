@@ -39,15 +39,21 @@ const captionData = z.union([
     .transform((captions) => [{ captions }]),
 ]);
 
-function validateRenders(portrait: Artifact, landscape: Artifact | undefined) {
+/** Shorts are vertical first. A film has only its wide cut. */
+function validateRenders(portrait: Artifact | undefined, landscape: Artifact | undefined) {
+  const youtube = landscape ?? portrait;
+  if (!youtube) return;
   const ref = (a: Artifact, aspect: RenderedVideo["aspect"]) => ({
     aspect,
     id: a.id,
     version: a.version,
   });
-  const instagram = ref(portrait, "9:16");
-  const renders = { instagram, youtube: landscape ? ref(landscape, "16:9") : instagram };
-  const media = (landscape ? [portrait, landscape] : [portrait]).map((a) => {
+  const renders = {
+    ...(portrait ? { instagram: ref(portrait, "9:16") } : {}),
+    youtube: landscape ? ref(landscape, "16:9") : ref(youtube, "9:16"),
+  };
+  const media = [portrait, landscape].flatMap((a) => {
+    if (!a) return [];
     const render = RenderedVideo.parse(a.content);
     if (
       !render.scenes.length ||
@@ -75,16 +81,19 @@ export async function production(db: Queryable, id: VideoId) {
     (await getLatestArtifact(db, id, "captions")) ?? (await getLatestArtifact(db, id, "voice"));
   const portrait = await getLatestArtifact(db, id, "render", "9:16");
   const landscape = await getLatestArtifact(db, id, "render", "16:9");
-  if (!script || !plan || !captions || !portrait) return;
-  const { media, renders } = validateRenders(portrait, landscape);
-  const styleVersion = portrait.meta.styleVersion;
+  if (!script || !plan || !captions) return;
   const written = Script.parse(script.content);
+  const valid = validateRenders(portrait, landscape);
+  // Only a film may go without its vertical cut. A short missing one is unfinished.
+  if (!valid || (!portrait && !written.chapters)) return;
+  const { media, renders } = valid;
+  const styleVersion = (portrait ?? landscape)?.meta.styleVersion;
   return {
     script: written,
     media,
     renders,
     styleVersion: typeof styleVersion === "string" ? styleVersion : written.styleSlug,
-    signature: [script.id, plan.id, captions.id, portrait.id, landscape?.id].join("/"),
+    signature: [script.id, plan.id, captions.id, portrait?.id, landscape?.id].join("/"),
     order: order.parse(plan.content).scenes.map((s) => s.component),
     onScreen: drawn
       .parse(plan.content)
@@ -104,7 +113,9 @@ export async function footageProduction(db: Queryable, id: VideoId) {
   const landscape = await getLatestArtifact(db, id, "render", "16:9");
   const video = await getVideo(db, id);
   if (!clip || !planRow || !portrait || !video) return;
-  const { media, renders } = validateRenders(portrait, landscape);
+  const valid = validateRenders(portrait, landscape);
+  if (!valid) return;
+  const { media, renders } = valid;
   const plan = EditPlan.parse(planRow.content);
   const spanWords = (first: number, last: number) =>
     plan.transcript.words

@@ -115,7 +115,7 @@ it.each([
   const content = VideoPackage.parse(pkg?.content);
   expect(content.thumbnailKey).toBe(content.thumbnailKeys[1]);
   expect(content.description).toContain("https://kestrel.example/release");
-  expect(content.renders.instagram.version).toBe(1);
+  expect(content.renders.instagram!.version).toBe(1);
   expect(await listReviews(rt.db, id)).toMatchObject([
     { packageArtifactId: pkg!.id, verdict: "pass" },
   ]);

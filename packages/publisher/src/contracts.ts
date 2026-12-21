@@ -33,10 +33,18 @@ export const DeliveryPackage = z.object({
   styleVersion: z.string().min(1),
   renders: z.object({
     youtube: z.object({ aspect: AspectRatio, id: ArtifactId }),
-    instagram: z.object({ aspect: AspectRatio, id: ArtifactId }),
+    instagram: z.object({ aspect: AspectRatio, id: ArtifactId }).optional(),
   }),
 });
 export type DeliveryPackage = z.infer<typeof DeliveryPackage>;
+
+/** Where a package goes: every platform it has a render for. */
+export function destinations({ renders }: Pick<DeliveryPackage, "renders">) {
+  return (["youtube", "instagram"] as const).flatMap((platform) => {
+    const render = renders[platform];
+    return render ? [{ platform, render }] : [];
+  });
+}
 
 /** A short reference lets an ambiguous write be reconciled without disclosing internal IDs. */
 export function marker(key: string) {
@@ -73,9 +81,8 @@ export async function approved(db: Queryable, id: VideoId, mode: PublishMode = p
     )
       return;
   }
-  const media = {} as Record<Account["platform"], RenderedVideo>;
-  for (const platform of ["youtube", "instagram"] as const) {
-    const ref = data.data.renders[platform];
+  const media: Partial<Record<Account["platform"], RenderedVideo>> = {};
+  for (const { platform, render: ref } of destinations(data.data)) {
     const render = await getLatestArtifact(db, id, "render", ref.aspect);
     const result = RenderedVideo.safeParse(render?.content);
     if (

@@ -36,7 +36,8 @@ export const VideoPackage = PackageDraft.extend({
   styleVersion: text,
   thumbnailKey: text,
   thumbnailKeys: z.array(text).length(3).refine(distinct),
-  renders: z.strictObject({ youtube: reference, instagram: reference }),
+  /** A film is 16:9 only, so it has no Instagram render and is never posted there. */
+  renders: z.strictObject({ youtube: reference, instagram: reference.optional() }),
 }).refine(
   (p) =>
     p.thumbnailKeys.includes(p.thumbnailKey) &&
