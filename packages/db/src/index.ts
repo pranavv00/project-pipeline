@@ -21,3 +21,4 @@ export * from "./lessons";
 export * from "./dashboard";
 export * from "./brand-admin";
 export * from "./results";
+export * from "./workspaces";

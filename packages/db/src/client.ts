@@ -1,4 +1,4 @@
-import { redact } from "@studio/core";
+import { Surface, UserId, WorkspaceId, redact } from "@studio/core";
 import { mkdir, mkdtemp, readdir, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { PGlite, types } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
@@ -37,6 +37,36 @@ export interface Db extends Queryable {
   close(): Promise<void>;
 }
 
+/** Internal handle shape used only by migrate() and built-in style seeding. */
+export interface OwnerDb extends Queryable {
+  transaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
+}
+
+type OwnerRunner = <T>(fn: (owner: OwnerDb) => Promise<T>) => Promise<T>;
+
+const OWNER_EXEC = Symbol("studio.ownerExec");
+
+type DbWithOwner = Db & { [OWNER_EXEC]?: OwnerRunner };
+
+/**
+ * Runs `fn` with the underlying connection's session role (outside `studio_app`)
+ * so migrations and built-in style seeds work when `openDb` is called first.
+ * In hosted deployments where the login role itself is non-privileged, RESET ROLE
+ * stays unprivileged. Not re-exported from `@studio/db`.
+ */
+export function runAsOwner<T>(db: Db, fn: (owner: OwnerDb) => Promise<T>): Promise<T> {
+  const runner = (db as DbWithOwner)[OWNER_EXEC];
+  if (runner) return runner(fn);
+  return fn(db);
+}
+
+/** Desktop's single local workspace and owner user id (seeded by migration 0023). */
+export const LOCAL_WORKSPACE_ID = WorkspaceId.parse("00000000-0000-4000-8000-000000000001");
+export const LOCAL_OWNER_USER_ID = UserId.parse("local-owner");
+
+const APP_ROLE = "studio_app";
+const SET_TRANSACTION_ONLY = /^\s*SET\s+TRANSACTION\s+[^;]+;?\s*$/i;
+
 const toParam = (value: unknown): unknown => (value instanceof Date ? value.toISOString() : value);
 // The review activity writes its JSON checkpoint directly through Queryable.
 // Sanitize before either driver stores it, so replay and routing see the same answer.
@@ -61,10 +91,40 @@ export function toVector(values: readonly number[]): string {
 pg.types.setTypeParser(pg.types.builtins.INT8, Number);
 pg.types.setTypeParser(pg.types.builtins.NUMERIC, Number);
 
-export function connectPostgres(connectionString: string): Db {
-  const pool = new pg.Pool({ connectionString, max: 10 });
+async function probeAppRole(conn: { query(sql: string): Promise<{ rows: unknown[] }> }): Promise<{
+  isApp: boolean;
+  hasRole: boolean;
+}> {
+  const { rows } = await conn.query(
+    `SELECT current_user = '${APP_ROLE}' AS is_app,
+            EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_ROLE}') AS has_role`,
+  );
+  const row = rows[0] as { is_app: boolean; has_role: boolean } | undefined;
+  return { isApp: Boolean(row?.is_app), hasRole: Boolean(row?.has_role) };
+}
 
-  const wrap = (conn: pg.Pool | pg.PoolClient): Queryable => ({
+export function connectPostgres(connectionString: string, options: { appRole?: boolean } = {}): Db {
+  const pool = new pg.Pool({ connectionString, max: 10 });
+  const appRole = options.appRole ?? false;
+  const switchedClients = new WeakSet<pg.PoolClient>();
+
+  // SET ROLE per checked-out physical client (not inside pool.on('connect'), which
+  // does not await async handlers) so app queries never run as the table owner.
+  // https://www.postgresql.org/docs/current/sql-set.html
+  async function ensureRole(client: pg.PoolClient) {
+    if (!appRole || switchedClients.has(client)) return;
+    const { isApp, hasRole } = await probeAppRole(client);
+    if (isApp) {
+      switchedClients.add(client);
+      return;
+    }
+    if (hasRole) {
+      await client.query(`SET ROLE ${APP_ROLE}`);
+      switchedClients.add(client);
+    }
+  }
+
+  const wrap = (conn: pg.PoolClient): Queryable => ({
     async query<T>(sql: string, params?: readonly unknown[]) {
       const result = await conn.query(sql, toParams(sql, params));
       return { rows: result.rows as T[], rowCount: result.rowCount ?? 0 };
@@ -74,25 +134,56 @@ export function connectPostgres(connectionString: string): Db {
     },
   });
 
-  return {
-    driver: "postgres",
-    ...wrap(pool),
-    async transaction(fn) {
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN");
-        const out = await fn(wrap(client));
-        await client.query("COMMIT");
-        return out;
-      } catch (err) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw err;
-      } finally {
-        client.release();
-      }
-    },
-    close: () => pool.end(),
+  const withClient = async <T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> => {
+    const client = await pool.connect();
+    try {
+      await ensureRole(client);
+      return await fn(client);
+    } finally {
+      client.release();
+    }
   };
+
+  const runInTx = async <T>(client: pg.PoolClient, fn: (tx: Queryable) => Promise<T>) => {
+    await client.query("BEGIN");
+    try {
+      const out = await fn(wrap(client));
+      await client.query("COMMIT");
+      return out;
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    }
+  };
+
+  const ownerRunner: OwnerRunner = async (fn) => {
+    const client = await pool.connect();
+    try {
+      const { rows } = await client.query<{ switched: boolean }>(
+        "SELECT current_user <> session_user AS switched",
+      );
+      if (rows[0]?.switched) await client.query("RESET ROLE");
+      const owner: OwnerDb = {
+        ...wrap(client),
+        transaction: (work) => runInTx(client, work),
+      };
+      return await fn(owner);
+    } finally {
+      // Destroy the owner client so a non-studio_app session never re-enters the pool.
+      client.release(true);
+    }
+  };
+
+  const db: DbWithOwner = {
+    driver: "postgres",
+    query: <T>(sql: string, params?: readonly unknown[]) =>
+      withClient((client) => wrap(client).query<T>(sql, params)),
+    exec: (sql) => withClient((client) => wrap(client).exec(sql)),
+    transaction: (fn) => withClient((client) => runInTx(client, fn)),
+    close: () => pool.end(),
+    [OWNER_EXEC]: ownerRunner,
+  };
+  return db;
 }
 
 // Publish a nonempty directory atomically. Even two stale-lock cleaners can only
@@ -142,7 +233,10 @@ async function lockEmbedded(dir: string) {
  * Pass no directory for a throwaway in-memory database.
  * One process at a time may open a given directory.
  */
-export async function openEmbedded(dataDir?: string): Promise<Db> {
+export async function openEmbedded(
+  dataDir?: string,
+  options: { appRole?: boolean } = {},
+): Promise<Db> {
   const release = dataDir ? await lockEmbedded(dataDir) : undefined;
   const lite = await PGlite.create({
     dataDir,
@@ -156,6 +250,22 @@ export async function openEmbedded(dataDir?: string): Promise<Db> {
     throw error;
   });
 
+  const appRole = options.appRole ?? false;
+  let switched = false;
+
+  async function ensureRole() {
+    if (!appRole || switched) return;
+    const { isApp, hasRole } = await probeAppRole(lite);
+    if (isApp) {
+      switched = true;
+      return;
+    }
+    if (hasRole) {
+      await lite.exec(`SET ROLE ${APP_ROLE}`);
+      switched = true;
+    }
+  }
+
   const wrap = (conn: Pick<PGlite, "query" | "exec">): Queryable => ({
     async query<T>(sql: string, params?: readonly unknown[]) {
       const result = await conn.query<T>(sql, toParams(sql, params));
@@ -166,19 +276,126 @@ export async function openEmbedded(dataDir?: string): Promise<Db> {
     },
   });
 
-  return {
+  if (appRole) await ensureRole();
+
+  const ownerRunner: OwnerRunner = async (fn) => {
+    const wasSwitched = switched;
+    if (wasSwitched) {
+      await lite.exec("RESET ROLE");
+      switched = false;
+    }
+    try {
+      const owner: OwnerDb = {
+        ...wrap(lite),
+        transaction: (work) => lite.transaction((tx) => work(wrap(tx))),
+      };
+      return await fn(owner);
+    } finally {
+      if (appRole) {
+        const { hasRole } = await probeAppRole(lite);
+        if (hasRole) {
+          await lite.exec(`SET ROLE ${APP_ROLE}`);
+          switched = true;
+        }
+      }
+    }
+  };
+
+  const db: DbWithOwner = {
     driver: "pglite",
-    ...wrap(lite),
-    transaction: (fn) => lite.transaction((tx) => fn(wrap(tx))),
+    async query<T>(sql: string, params?: readonly unknown[]) {
+      await ensureRole();
+      return wrap(lite).query<T>(sql, params);
+    },
+    async exec(sql) {
+      await ensureRole();
+      return wrap(lite).exec(sql);
+    },
+    async transaction(fn) {
+      await ensureRole();
+      return lite.transaction((tx) => fn(wrap(tx)));
+    },
     async close() {
       await lite.close();
       await release?.();
     },
+    [OWNER_EXEC]: ownerRunner,
   };
+  return db;
 }
 
-/** Real Postgres when a URL is given, the embedded database otherwise. */
-export async function openDb(options: { databaseUrl?: string; embeddedDir?: string }): Promise<Db> {
-  if (options.databaseUrl) return connectPostgres(options.databaseUrl);
-  return openEmbedded(options.embeddedDir ?? ".studio/pglite");
+/**
+ * Returns a `Db` whose every `query`, `exec`, and `transaction` sets
+ * `app.workspace_id` and `app.user_id` with transaction-local `set_config(..., true)`.
+ * Once the transaction commits or rolls back, the settings clear automatically so
+ * pooled connections never carry one workspace into another request.
+ * https://www.postgresql.org/docs/current/sql-set.html
+ */
+export function forWorkspace(db: Db, workspaceId: WorkspaceId, userId?: UserId): Db {
+  const wsId = WorkspaceId.parse(workspaceId);
+  const uid = userId === undefined ? "" : UserId.parse(userId);
+  const ownerRunner = (db as DbWithOwner)[OWNER_EXEC];
+
+  const bind = (tx: Queryable) =>
+    tx.query(
+      "SELECT set_config('app.workspace_id', $1, true), set_config('app.user_id', $2, true)",
+      [wsId, uid],
+    );
+
+  const scoped: DbWithOwner = {
+    driver: db.driver,
+    query: <T>(sql: string, params?: readonly unknown[]) =>
+      db.transaction(async (tx) => {
+        await bind(tx);
+        return tx.query<T>(sql, params);
+      }),
+    exec: (sql) =>
+      db.transaction(async (tx) => {
+        await bind(tx);
+        return tx.exec(sql);
+      }),
+    transaction: (fn) =>
+      db.transaction(async (inner) => {
+        // Defer set_config past a leading SET TRANSACTION (used by demo-world for
+        // REPEATABLE READ), because Postgres forbids queries before it.
+        let bound = false;
+        const ensureBound = async () => {
+          if (bound) return;
+          await bind(inner);
+          bound = true;
+        };
+        const tx: Queryable = {
+          async query<T>(sql: string, params?: readonly unknown[]) {
+            if (!bound && !SET_TRANSACTION_ONLY.test(sql)) await ensureBound();
+            return inner.query<T>(sql, params);
+          },
+          async exec(sql) {
+            if (!bound && !SET_TRANSACTION_ONLY.test(sql)) await ensureBound();
+            return inner.exec(sql);
+          },
+        };
+        return fn(tx);
+      }),
+    close: () => db.close(),
+    ...(ownerRunner ? { [OWNER_EXEC]: ownerRunner } : {}),
+  };
+  return scoped;
+}
+
+/**
+ * Real Postgres when a URL is given, the embedded database otherwise.
+ * App connections run as `studio_app` once migrated. On `desktop` (default) the
+ * returned handle is bound to the local workspace; on `hosted` it is unbound and
+ * sees no tenant rows until wrapped with `forWorkspace`.
+ */
+export async function openDb(options: {
+  databaseUrl?: string;
+  embeddedDir?: string;
+  surface?: Surface;
+}): Promise<Db> {
+  const surface = Surface.parse(options.surface ?? "desktop");
+  const db = options.databaseUrl
+    ? connectPostgres(options.databaseUrl, { appRole: true })
+    : await openEmbedded(options.embeddedDir ?? ".studio/pglite", { appRole: true });
+  return surface === "desktop" ? forWorkspace(db, LOCAL_WORKSPACE_ID, LOCAL_OWNER_USER_ID) : db;
 }
