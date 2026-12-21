@@ -8,6 +8,7 @@ import { CoverComposition, type CoverProps } from "./cover";
 import { loadBundledFonts } from "./fonts";
 import { SpecimenComposition } from "./specimen";
 import { sceneFrames, videoFrames } from "./scene";
+import { DEFAULT_REEL_PLAN, REEL_COMPOSITION_ID, ReelComposition, reelMetadata } from "../reel";
 
 void loadBundledFonts();
 
@@ -95,6 +96,16 @@ export function RemotionRoot() {
         defaultProps={{ tokens: loadTokens("demo"), look: "demo" }}
         width={1080}
         height={2120}
+        fps={30}
+        durationInFrames={1}
+      />
+      <Composition
+        id={REEL_COMPOSITION_ID}
+        component={ReelComposition}
+        defaultProps={{ plan: DEFAULT_REEL_PLAN, aspect: "9:16" as const, cutSrc: "" }}
+        calculateMetadata={reelMetadata}
+        width={1080}
+        height={1920}
         fps={30}
         durationInFrames={1}
       />

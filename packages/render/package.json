@@ -7,6 +7,7 @@
     "./layout": "./src/layout/safe-area.ts",
     "./driver": "./src/driver/index.ts",
     "./renderer": "./src/driver/renderer.ts",
+    "./reel": "./src/reel/index.ts",
     "./compositions": "./src/remotion/compositions.tsx",
     "./scene": "./src/remotion/scene.tsx",
     "./samples": "./src/samples.ts",
