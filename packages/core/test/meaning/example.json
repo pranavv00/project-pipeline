@@ -1,0 +1,499 @@
+{
+  "schemaVersion": 1,
+  "clipSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "cut": {
+    "schemaVersion": 1,
+    "sourceSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "sourceDurationMs": 5500,
+    "cutDurationMs": 5500,
+    "settings": {
+      "silenceThresholdDb": -32,
+      "minSilenceMs": 450,
+      "padMs": 120,
+      "minKeepMs": 250,
+      "joinFadeMs": 10
+    },
+    "kept": [
+      {
+        "sourceStartMs": 0,
+        "sourceEndMs": 5500,
+        "cutStartMs": 0
+      }
+    ],
+    "removed": [],
+    "verified": null
+  },
+  "transcript": {
+    "schemaVersion": 1,
+    "engine": {
+      "name": "fake",
+      "model": "manual",
+      "modelSha256": null
+    },
+    "language": "hinglish",
+    "cutDurationMs": 5500,
+    "words": [
+      {
+        "heard": "Kya",
+        "roman": "Kya",
+        "language": "hi",
+        "sourceStartMs": 0,
+        "sourceEndMs": 460,
+        "cutStartMs": 0,
+        "cutEndMs": 460,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "aap",
+        "roman": "aap",
+        "language": "hi",
+        "sourceStartMs": 500,
+        "sourceEndMs": 960,
+        "cutStartMs": 500,
+        "cutEndMs": 960,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "jaante",
+        "roman": "jaante",
+        "language": "hi",
+        "sourceStartMs": 1000,
+        "sourceEndMs": 1460,
+        "cutStartMs": 1000,
+        "cutEndMs": 1460,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "hain",
+        "roman": "hain",
+        "language": "hi",
+        "sourceStartMs": 1500,
+        "sourceEndMs": 1960,
+        "cutStartMs": 1500,
+        "cutEndMs": 1960,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "kitna",
+        "roman": "kitna",
+        "language": "hi",
+        "sourceStartMs": 2000,
+        "sourceEndMs": 2460,
+        "cutStartMs": 2000,
+        "cutEndMs": 2460,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "paisa",
+        "roman": "paisa",
+        "language": "hi",
+        "sourceStartMs": 2500,
+        "sourceEndMs": 2960,
+        "cutStartMs": 2500,
+        "cutEndMs": 2960,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "bacha",
+        "roman": "bacha",
+        "language": "hi",
+        "sourceStartMs": 3000,
+        "sourceEndMs": 3460,
+        "cutStartMs": 3000,
+        "cutEndMs": 3460,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "hai?",
+        "roman": "hai?",
+        "language": "hi",
+        "sourceStartMs": 3500,
+        "sourceEndMs": 3960,
+        "cutStartMs": 3500,
+        "cutEndMs": 3960,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "40",
+        "roman": "40",
+        "language": "hi",
+        "sourceStartMs": 4000,
+        "sourceEndMs": 4460,
+        "cutStartMs": 4000,
+        "cutEndMs": 4460,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "lakh",
+        "roman": "lakh",
+        "language": "hi",
+        "sourceStartMs": 4500,
+        "sourceEndMs": 4960,
+        "cutStartMs": 4500,
+        "cutEndMs": 4960,
+        "confidence": 0.95,
+        "corrected": false
+      },
+      {
+        "heard": "rupaye.",
+        "roman": "rupaye.",
+        "language": "hi",
+        "sourceStartMs": 5000,
+        "sourceEndMs": 5460,
+        "cutStartMs": 5000,
+        "cutEndMs": 5460,
+        "confidence": 0.95,
+        "corrected": false
+      }
+    ],
+    "gaps": []
+  },
+  "aspects": ["9:16"],
+  "framing": [
+    {
+      "schemaVersion": 1,
+      "aspect": "9:16",
+      "detector": "centre",
+      "confidence": 1,
+      "sourceWidth": 1080,
+      "sourceHeight": 1920,
+      "keys": [
+        {
+          "sourceMs": 0,
+          "crop": {
+            "left": 0,
+            "top": 0,
+            "right": 1,
+            "bottom": 1
+          },
+          "face": null
+        }
+      ]
+    }
+  ],
+  "beats": [
+    {
+      "id": "B1",
+      "words": {
+        "first": 0,
+        "last": 7
+      },
+      "kinds": ["question"],
+      "emphasis": 5,
+      "numbers": [],
+      "items": [],
+      "comparison": null,
+      "concepts": [
+        {
+          "name": "money",
+          "icon": "money",
+          "word": 5
+        }
+      ]
+    },
+    {
+      "id": "B2",
+      "words": {
+        "first": 8,
+        "last": 10
+      },
+      "kinds": ["number"],
+      "emphasis": 8,
+      "numbers": [
+        {
+          "words": {
+            "first": 8,
+            "last": 10
+          },
+          "value": 4000000,
+          "unit": "rupees",
+          "display": "40 lakh rupaye"
+        }
+      ],
+      "items": [],
+      "comparison": null,
+      "concepts": [
+        {
+          "name": "money",
+          "icon": "money",
+          "word": 10
+        }
+      ]
+    }
+  ],
+  "hook": {
+    "candidates": [
+      {
+        "sourceStartMs": 0,
+        "sourceEndMs": 3960,
+        "firstWords": "Kya aap jaante hain kitna paisa bacha hai?",
+        "scores": {
+          "strength": 0.93,
+          "standalone": 0.95,
+          "payoff": 0.95,
+          "delivery": 0.888
+        },
+        "total": 0.933,
+        "reasons": [
+          "Direct question",
+          "Following statement B2 offers a possible payoff",
+          "2.0 words/s, confidence 0.95, 0 pauses. Pitch, volume and eye contact unavailable."
+        ]
+      },
+      {
+        "sourceStartMs": 4000,
+        "sourceEndMs": 5460,
+        "firstWords": "40 lakh rupaye.",
+        "scores": {
+          "strength": 0.86,
+          "standalone": 0.95,
+          "payoff": 0.6,
+          "delivery": 0.891
+        },
+        "total": 0.835,
+        "reasons": [
+          "Concrete number in the first two seconds",
+          "Self-contained close",
+          "2.1 words/s, confidence 0.95, 0 pauses. Pitch, volume and eye contact unavailable."
+        ]
+      }
+    ],
+    "chosen": 0,
+    "title": {
+      "first": 4,
+      "last": 7
+    },
+    "firstCutMs": 2500
+  },
+  "look": {
+    "id": "minimal",
+    "how": "operator",
+    "rule": "operator",
+    "reason": "Operator chose minimal. data (two number beats) failed but unavailable or ineligible. explainer (two process/list kinds or learning, steps or idea) failed but unavailable or ineligible. wine (money, salary, company or growth) matched but unavailable or ineligible. marquee (technology concept) failed but unavailable or ineligible. retro (three verdict or emphasis kinds) failed but unavailable or ineligible. editorial (two questions) failed but unavailable or ineligible. cinematic (default) matched but unavailable or ineligible. minimal (fallback) matched"
+  },
+  "captions": {
+    "mode": "phrase",
+    "groups": [
+      {
+        "words": {
+          "first": 0,
+          "last": 1
+        },
+        "startMs": 0,
+        "endMs": 960,
+        "keyWords": []
+      },
+      {
+        "words": {
+          "first": 2,
+          "last": 3
+        },
+        "startMs": 1000,
+        "endMs": 1960,
+        "keyWords": []
+      },
+      {
+        "words": {
+          "first": 4,
+          "last": 5
+        },
+        "startMs": 2000,
+        "endMs": 2960,
+        "keyWords": [5]
+      },
+      {
+        "words": {
+          "first": 6,
+          "last": 7
+        },
+        "startMs": 3000,
+        "endMs": 3960,
+        "keyWords": []
+      },
+      {
+        "words": {
+          "first": 8,
+          "last": 9
+        },
+        "startMs": 4000,
+        "endMs": 4960,
+        "keyWords": [8]
+      },
+      {
+        "words": {
+          "first": 10,
+          "last": 10
+        },
+        "startMs": 5000,
+        "endMs": 5500,
+        "keyWords": []
+      }
+    ]
+  },
+  "cutaways": [
+    {
+      "id": "C1",
+      "beat": "B2",
+      "graphic": "stat",
+      "startMs": 4000,
+      "endMs": 5500,
+      "variant": 0
+    }
+  ],
+  "camera": [],
+  "sounds": [
+    {
+      "id": "S1",
+      "effect": "pop",
+      "hitMs": 2533,
+      "gainDb": -8,
+      "cause": {
+        "change": "hook_cut",
+        "ref": "B1"
+      }
+    },
+    {
+      "id": "S2",
+      "effect": "click",
+      "hitMs": 4033,
+      "gainDb": -8,
+      "cause": {
+        "change": "cutaway_in",
+        "ref": "C1"
+      }
+    },
+    {
+      "id": "S3",
+      "effect": "sparkle",
+      "hitMs": 5433,
+      "gainDb": -14,
+      "cause": {
+        "change": "number_land",
+        "ref": "B2"
+      }
+    }
+  ],
+  "decisions": [
+    {
+      "stage": "window",
+      "subject": "cut",
+      "choice": "whole cut",
+      "reason": "Keep the supplied edit intact",
+      "rejected": ["trimming"]
+    },
+    {
+      "stage": "hook",
+      "subject": "B1",
+      "choice": "Kya aap jaante hain kitna paisa bacha hai?",
+      "reason": "Direct question. Following statement B2 offers a possible payoff. 2.0 words/s, confidence 0.95, 0 pauses. Pitch, volume and eye contact unavailable.",
+      "rejected": ["40 lakh rupaye. (score 0.835, outside opening)"]
+    },
+    {
+      "stage": "hook",
+      "subject": "title",
+      "choice": "kitna paisa bacha hai?",
+      "reason": "Contiguous opening words around emphasis",
+      "rejected": ["rewritten promise"]
+    },
+    {
+      "stage": "hook",
+      "subject": "first cut",
+      "choice": "2500 ms",
+      "reason": "Spoken onset in the hook interval, preferring emphasis",
+      "rejected": ["off-word cut"]
+    },
+    {
+      "stage": "beat",
+      "subject": "B1",
+      "choice": "question",
+      "reason": "Emphasis on paisa by negation, number, concept and word length. money at word 5.",
+      "rejected": ["plain statement"]
+    },
+    {
+      "stage": "beat",
+      "subject": "B2",
+      "choice": "number",
+      "reason": "Emphasis on 40 by negation, number, concept and word length. 40 lakh rupaye = 4000000, money at word 10.",
+      "rejected": ["plain statement"]
+    },
+    {
+      "stage": "look",
+      "subject": "look",
+      "choice": "minimal",
+      "reason": "Operator chose minimal. data (two number beats) failed but unavailable or ineligible. explainer (two process/list kinds or learning, steps or idea) failed but unavailable or ineligible. wine (money, salary, company or growth) matched but unavailable or ineligible. marquee (technology concept) failed but unavailable or ineligible. retro (three verdict or emphasis kinds) failed but unavailable or ineligible. editorial (two questions) failed but unavailable or ineligible. cinematic (default) matched but unavailable or ineligible. minimal (fallback) matched",
+      "rejected": ["automatic selection"]
+    },
+    {
+      "stage": "caption",
+      "subject": "captions",
+      "choice": "phrase",
+      "reason": "Use supplied groups and framing unchanged",
+      "rejected": ["regrouping"]
+    },
+    {
+      "stage": "cutaway",
+      "subject": "B1",
+      "choice": "hold footage",
+      "reason": "Protect the opening face",
+      "rejected": ["question"]
+    },
+    {
+      "stage": "cutaway",
+      "subject": "C1",
+      "choice": "stat variant 0",
+      "reason": "B2 leads with number",
+      "rejected": ["plain footage"]
+    },
+    {
+      "stage": "camera",
+      "subject": "minimal",
+      "choice": "hold",
+      "reason": "No eligible phrase boundary",
+      "rejected": ["punch"]
+    },
+    {
+      "stage": "sound",
+      "subject": "B1 hook_cut at 2500 ms",
+      "choice": "S1 pop",
+      "reason": "Table gain, one frame after the visible change",
+      "rejected": ["on-frame transient"]
+    },
+    {
+      "stage": "sound",
+      "subject": "C1 cutaway_in at 4000 ms",
+      "choice": "S2 click",
+      "reason": "Table gain, one frame after the visible change",
+      "rejected": ["on-frame transient"]
+    },
+    {
+      "stage": "sound",
+      "subject": "B2 number_tick at 4000 ms",
+      "choice": "silence",
+      "reason": "No table entry",
+      "rejected": ["unmapped effect"]
+    },
+    {
+      "stage": "sound",
+      "subject": "B2 number_land at 5400 ms",
+      "choice": "S3 sparkle",
+      "reason": "Table gain, one frame after the visible change",
+      "rejected": ["on-frame transient"]
+    },
+    {
+      "stage": "sound",
+      "subject": "C1 cutaway_out at 5500 ms",
+      "choice": "silence",
+      "reason": "No table entry",
+      "rejected": ["unmapped effect"]
+    }
+  ]
+}
