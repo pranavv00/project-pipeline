@@ -1,3 +1,4 @@
+import { minimalCaptions } from "./captions";
 import {
   EditPlan,
   FOOTAGE_SCHEMA_VERSION,
@@ -14,7 +15,7 @@ export { chooseLook, reviseLook } from "./look";
 
 /** Assemble and validate the complete edit once, returning an explicit refusal on inconsistent inputs. */
 export const buildEditPlan: BuildEditPlan = (input) => {
-  const { clip, cut, analysis, look, transcript, framing, captions } = input;
+  const { clip, cut, analysis, look, transcript, framing, captions: supplied } = input;
   const { beats, hookCandidates } = analysis;
   const missing = missingRequirement(analysis, look.id);
   if (missing) return { ok: false, reason: look.id + " requires a " + missing + " beat" };
@@ -48,7 +49,7 @@ export const buildEditPlan: BuildEditPlan = (input) => {
         (b.kinds.includes("number") && !b.numbers.length) ||
         (b.emphasis !== null && (b.emphasis < 0 || b.emphasis >= transcript.words.length)),
     ) ||
-    captions.groups.some(
+    supplied.groups.some(
       (g) =>
         g.words.first < 0 ||
         g.words.first > g.words.last ||
@@ -56,6 +57,8 @@ export const buildEditPlan: BuildEditPlan = (input) => {
     )
   )
     return { ok: false, reason: "Beat or caption outside transcript" };
+  const captions =
+    look.id === "minimal" && supplied.mode === "phrase" ? minimalCaptions(input) : supplied;
   const decisions: PlanDecision[] = [];
   const dropped = framed.filter((a) => !aspects.includes(a));
   if (dropped.length)
@@ -120,12 +123,15 @@ export const buildEditPlan: BuildEditPlan = (input) => {
       stage: "caption",
       subject: "captions",
       choice: captions.mode,
-      reason: "Use supplied groups and framing unchanged",
-      rejected: ["regrouping"],
+      reason:
+        captions === supplied
+          ? "Use supplied groups and framing unchanged"
+          : "Fit readable phrases and select spoken emphasis",
+      rejected: captions === supplied ? ["regrouping"] : ["unchanged caption groups"],
     },
   );
   const cards = cutaways(input, hook, decisions);
-  const camera = cameraMoves(input, hook, cards, decisions);
+  const camera = cameraMoves({ ...input, captions }, hook, cards, decisions);
   const sounds = scheduleSounds(input, hook, cards, camera, decisions);
   const parsed = EditPlan.safeParse({
     schemaVersion: FOOTAGE_SCHEMA_VERSION,

@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { captionCase } from "@studio/core";
 import type { Beat, EditPlan, TranscriptWord } from "@studio/core";
 import { measureReelText, reelFontCss } from "./fonts";
 import { frameToCutMs, type PixelRect } from "./footage";
@@ -54,54 +55,47 @@ interface BeatWindow {
   lines: Array<Array<{ index: number; word: TranscriptWord }>>;
 }
 
-/** Greedy line wrapping using measured advance widths from `layout/text.ts` (never character counting). */
-function wrapMeasuredWords(
-  words: ReadonlyArray<{ index: number; word: TranscriptWord }>,
-  size: number,
-  maxWidth: number,
-  emphasisIndex: number | null,
-): Array<Array<{ index: number; word: TranscriptWord }>> | null {
-  const spaceW = measureReelText(" ", "sans", 800, size, -0.035);
-  const lines: Array<Array<{ index: number; word: TranscriptWord }>> = [];
-  let line: Array<{ index: number; word: TranscriptWord }> = [];
-  let lineW = 0;
-  for (const entry of words) {
-    const isEm = entry.index === emphasisIndex;
-    const text = isEm ? stripTrailPunct(entry.word.roman) : entry.word.roman;
-    const ww = isEm
-      ? measureReelText(text, "serifItalic", 400, Math.round(size * 1.18), -0.01)
-      : measureReelText(text, "sans", 800, size, -0.035);
-    if (ww > maxWidth + spaceW * 0.5) return null;
-    if (line.length > 0 && lineW + spaceW + ww > maxWidth) {
-      lines.push(line);
-      line = [entry];
-      lineW = ww;
-    } else {
-      lineW = line.length > 0 ? lineW + spaceW + ww : ww;
-      line.push(entry);
-    }
-  }
-  if (line.length > 0) lines.push(line);
-  return lines;
+type PageWord = BeatWindow["words"][number];
+
+const spaceEm = measureReelText(" ", "sans", 800, 1, -0.035);
+
+/** Measure once in em, then reflow the same advances across all four layouts. */
+function measurePage(words: PageWord[], emphasis: number, marker: number | null) {
+  return words.map((entry) => {
+    const text = entry.word.roman;
+    const width =
+      entry.index === emphasis
+        ? measureReelText(text, "serifItalic", 400, 1.18, -0.01) + 0.08
+        : measureReelText(text, "sans", 800, 1, -0.035) + (entry.index === marker ? 0.1 : 0);
+    return { entry, width };
+  });
 }
 
-/** Fits `mainWords` into `(maxW, maxH)` stepping down from 120 px to 56 px floor. */
 function fitMeasuredBlock(
-  mainWords: ReadonlyArray<{ index: number; word: TranscriptWord }>,
-  leadWords: ReadonlyArray<{ index: number; word: TranscriptWord }>,
-  maxW: number,
-  maxH: number,
-  emphasisIndex: number | null,
+  measured: ReturnType<typeof measurePage>,
+  hasLead: boolean,
+  box: PixelRect,
 ) {
-  const leadH = leadWords.length > 0 ? Math.round(36 * 1.25) + 22 : 0;
+  const available = box.h - (hasLead ? 72 : 0) - 16;
   for (const size of SIZES) {
-    const lines = wrapMeasuredWords(mainWords, size, maxW, emphasisIndex);
-    if (lines && leadH + lines.length * Math.round(size * 1.05) + 16 <= maxH) {
+    const lines: PageWord[][] = [];
+    let lineWidth = 0;
+    for (const { entry, width } of measured) {
+      if (!lines.length || lineWidth + (spaceEm + width) * size > box.w) {
+        lines.push([]);
+        lineWidth = 0;
+      }
+      lines.at(-1)!.push(entry);
+      lineWidth += (width + (lineWidth ? spaceEm : 0)) * size;
+    }
+    if (
+      size === 56 ||
+      (measured.every((w) => w.width * size <= box.w) && lines.length * size * 1.05 <= available)
+    ) {
       return { size, lines };
     }
   }
-  const fallbackLines = wrapMeasuredWords(mainWords, 56, maxW, null) ?? [[...mainWords]];
-  return { size: 56, lines: fallbackLines };
+  throw new Error("No editorial sizes configured");
 }
 
 /**
@@ -116,30 +110,85 @@ export function buildEditorialWindows(plan: EditPlan): BeatWindow[] {
   const order = [0, 1, 2, 3].map((k) => (startOffset + k * step) % 4);
   let prevLayout = -1;
 
-  const beatBounds = plan.beats.map((beat, i) => {
+  // Long analysis beats can span two or three pages. Balance the remainder
+  // instead of stranding a single word on the next page.
+  const sentences: Beat[] = [];
+  for (const beat of plan.beats) {
+    const previous = sentences.at(-1);
+    const { first, last } = beat.words;
+    // A one-word tail at the analysis word cap belongs on the preceding page.
+    if (
+      previous &&
+      first === last &&
+      allWords[last]!.cutEndMs - allWords[previous.words.last]!.cutEndMs < 1000 &&
+      !/[.?!]$/.test(allWords[previous.words.last]!.roman)
+    ) {
+      previous.words.last = last;
+      previous.numbers.push(...beat.numbers);
+      previous.concepts.push(...beat.concepts);
+      previous.emphasis = beat.emphasis ?? previous.emphasis;
+    } else {
+      sentences.push({
+        ...beat,
+        words: { first, last },
+        numbers: [...beat.numbers],
+        concepts: [...beat.concepts],
+      });
+    }
+  }
+  const pages = sentences.flatMap((beat) => {
+    const parts: Beat[] = [];
+    let first = beat.words.first;
+    while (first <= beat.words.last) {
+      const remaining = beat.words.last - first + 1;
+      const duration = allWords[beat.words.last]!.cutEndMs - allWords[first]!.cutStartMs;
+      const count = Math.max(Math.ceil(remaining / 9), Math.ceil(duration / 3400));
+      let last = Math.min(beat.words.last, first + Math.max(3, Math.ceil(remaining / count)) - 1);
+      if (beat.words.last - last < 3 && remaining <= 9) last = beat.words.last;
+      if (last < beat.words.last) {
+        for (let j = last; j >= first + 3; j--) {
+          if (/[,;:]$/.test(allWords[j]!.roman) && beat.words.last - j >= 3) {
+            last = j;
+            break;
+          }
+        }
+      }
+      parts.push({ ...beat, words: { first, last } });
+      first = last + 1;
+    }
+    return parts;
+  });
+
+  const beatBounds = pages.map((beat, i) => {
     const startMs =
       i === 0
         ? 0
         : Math.min(
             Math.max(
               allWords[beat.words.first]!.cutStartMs - 80,
-              allWords[plan.beats[i - 1]!.words.last]!.cutEndMs + 120,
+              allWords[pages[i - 1]!.words.last]!.cutEndMs + 120,
             ),
             allWords[beat.words.first]!.cutStartMs + 250,
           );
     return startMs;
   });
 
-  return plan.beats.map((beat, i) => {
-    const words = allWords
-      .slice(beat.words.first, beat.words.last + 1)
-      .map((word, offset) => ({ index: beat.words.first + offset, word }));
-    const emphasisIndex = beat.emphasis;
+  return pages.map((beat, i) => {
+    const words = allWords.slice(beat.words.first, beat.words.last + 1).map((word, offset) => ({
+      index: beat.words.first + offset,
+      word: { ...word, roman: captionCase(word.roman) },
+    }));
+    const question = beat.kinds.includes("question") && pages[i + 1]?.id !== beat.id;
+    const emphasisIndex =
+      words.find((w) => w.index === beat.emphasis)?.index ??
+      words.reduce((best, w) =>
+        stripTrailPunct(w.word.roman).length > stripTrailPunct(best.word.roman).length ? w : best,
+      ).index;
     // Marker: first spoken number word or concept word distinct from emphasis.
     let markerIndex: number | null = null;
     const candidates = [
       ...beat.numbers.map((n) => n.words.first),
-      ...beat.concepts.map((c) => c.word),
+      ...beat.concepts.filter((c) => c.name !== "person").map((c) => c.word),
     ];
     for (const c of candidates) {
       if (c >= beat.words.first && c <= beat.words.last && c !== emphasisIndex) {
@@ -147,17 +196,40 @@ export function buildEditorialWindows(plan: EditPlan): BeatWindow[] {
         break;
       }
     }
-    // Optional lead-in phrase (2..4 words) on longer beats when neither emphasis nor marker sits in it.
-    let leadCount = 0;
-    if (words.length >= 5) {
-      for (const w of words) {
-        if (leadCount >= 4 || w.index === emphasisIndex || w.index === markerIndex) break;
-        leadCount++;
-      }
-      if (leadCount < 2 || leadCount > words.length - 2) leadCount = 0;
+    if (markerIndex === null) {
+      markerIndex =
+        words.find(
+          ({ index, word }) => index !== emphasisIndex && stripTrailPunct(word.roman).length >= 9,
+        )?.index ?? null;
     }
-    const mainWords = words.slice(leadCount);
-    const leadWords = words.slice(0, leadCount);
+    for (const { word, index } of words) {
+      if (index === emphasisIndex || index === markerIndex)
+        word.roman = stripTrailPunct(word.roman);
+      if (question && index === beat.words.last) word.roman = stripTrailPunct(word.roman) + "?";
+    }
+    // Only subordinate a short introductory clause. Never leave the page
+    // waiting for the headline while an arbitrary prefix is spoken.
+    const intro = words.findIndex(({ word }) => /[,;:]$/.test(word.roman)) + 1;
+    const leadCount =
+      intro >= 2 &&
+      intro <= 4 &&
+      words.length - intro >= 3 &&
+      words[intro]!.word.cutStartMs - words[0]!.word.cutStartMs <= 600 &&
+      words
+        .slice(0, intro)
+        .every(({ index }) => index !== emphasisIndex && index !== markerIndex) &&
+      measureReelText(
+        words
+          .slice(0, intro)
+          .map((w) => w.word.roman)
+          .join(" "),
+        "lead",
+        600,
+        40,
+      ) <= 450
+        ? intro
+        : 0;
+    const measured = measurePage(words.slice(leadCount), emphasisIndex, markerIndex);
 
     let chosen: {
       layoutIndex: number;
@@ -168,11 +240,11 @@ export function buildEditorialWindows(plan: EditPlan): BeatWindow[] {
       const li = order[(i + k) % 4]!;
       if (li === prevLayout) continue;
       const box = EDITORIAL_LAYOUTS[li]!.type;
-      const fit = fitMeasuredBlock(mainWords, leadWords, box.w, box.h, emphasisIndex);
+      const fit = fitMeasuredBlock(measured, leadCount > 0, box);
       if (!chosen || fit.size > chosen.size) {
         chosen = { layoutIndex: li, size: fit.size, lines: fit.lines };
       }
-      if (chosen.size >= 74) break;
+      if (chosen.size === SIZES[0]) break;
     }
     if (!chosen) throw new Error("no editorial layout differs from the previous one");
     prevLayout = chosen.layoutIndex;
@@ -184,8 +256,11 @@ export function buildEditorialWindows(plan: EditPlan): BeatWindow[] {
       rot: Math.max(-4, Math.min(4, layout.card.rot + tiltNudge)),
       scale: layout.card.scale,
     };
+    const blockHeight = (leadCount ? 72 : 0) + chosen.lines.length * chosen.size * 1.05;
+    const top =
+      layout.type.y + (chosen.layoutIndex >= 2 ? Math.max(0, layout.type.h - blockHeight - 16) : 0);
     const startMs = beatBounds[i]!;
-    const endMs = i === plan.beats.length - 1 ? plan.cut.cutDurationMs : beatBounds[i + 1]!;
+    const endMs = i === pages.length - 1 ? plan.cut.cutDurationMs : beatBounds[i + 1]!;
     return {
       beat,
       index: i,
@@ -197,7 +272,7 @@ export function buildEditorialWindows(plan: EditPlan): BeatWindow[] {
       leadCount,
       layoutIndex: chosen.layoutIndex,
       cardPose,
-      typeBox: { ...layout.type },
+      typeBox: { ...layout.type, y: top, h: layout.type.h - (top - layout.type.y) },
       fontSize: chosen.size,
       lines: chosen.lines,
     };
@@ -305,20 +380,17 @@ export function EditorialReel({
   const ruleProgress = easeOutCubic(Math.max(0, Math.min(1, cutMs / 900)));
   const footProgress = Math.max(0, Math.min(1, cutMs / Math.max(1, plan.cut.cutDurationMs)));
   const topicLabel =
-    active.beat.concepts[0]?.name ?? plan.beats[0]?.concepts[0]?.name ?? active.beat.id;
+    plan.beats.flatMap((b) => b.concepts).find((c) => c.name !== "person")?.name ?? "Note";
   const leadWords = active.words.slice(0, active.leadCount);
   const beatExitOpacity =
     active.index < windows.length - 1 && cutMs > active.endMs - 200
       ? Math.max(0, (active.endMs - cutMs) / 200)
       : 1;
-  const isQuestion = active.beat.kinds.includes("question");
+  const isQuestion =
+    active.beat.kinds.includes("question") && windows[active.index + 1]?.beat.id !== active.beat.id;
   const useRing = isQuestion || active.index % 2 === 1;
 
-  const renderWord = (
-    entry: { index: number; word: TranscriptWord },
-    allowEmphasis: boolean,
-    isLastInBeat: boolean,
-  ) => {
+  const renderWord = (entry: { index: number; word: TranscriptWord }, allowEmphasis: boolean) => {
     const isEm = allowEmphasis && entry.index === active.emphasisIndex;
     const isMk = allowEmphasis && !isEm && entry.index === active.markerIndex;
     const rawAppear = (cutMs - (entry.word.cutStartMs - 20)) / 180;
@@ -332,10 +404,7 @@ export function EditorialReel({
     const strokeProgress = isFinalFrame
       ? 1
       : easeOutCubic(Math.max(0, Math.min(1, (cutMs - (entry.word.cutStartMs + 100)) / 300)));
-    let text = isEm || isMk ? stripTrailPunct(entry.word.roman) : entry.word.roman;
-    if (isQuestion && isLastInBeat && !text.endsWith("?")) {
-      text = `${stripTrailPunct(text)}?`;
-    }
+    const text = entry.word.roman;
     return (
       <span
         key={entry.index}
@@ -345,8 +414,11 @@ export function EditorialReel({
         style={{
           display: "inline-block",
           position: "relative",
-          opacity: appear,
-          transform: `translateY(${Math.round((1 - appear) * 18)}px)`,
+          maxWidth: "100%",
+          whiteSpace: "normal",
+          overflowWrap: "anywhere",
+          opacity: 0.32 + 0.68 * appear,
+          transform: `translateY(${Math.round((1 - appear) * 8)}px)`,
           ...(isEm
             ? {
                 ...reelFontCss("serifItalic", 400),
@@ -476,7 +548,7 @@ export function EditorialReel({
           <div
             style={{
               ...reelFontCss("lead", 600),
-              fontSize: 34,
+              fontSize: 40,
               lineHeight: 1.24,
               color: "rgba(26, 22, 19, 0.62)",
               marginBottom: 22,
@@ -486,7 +558,7 @@ export function EditorialReel({
             {leadWords.map((entry, idx) => (
               <Fragment key={entry.index}>
                 {idx > 0 ? " " : null}
-                {renderWord(entry, false, false)}
+                {renderWord(entry, false)}
               </Fragment>
             ))}
           </div>
@@ -505,7 +577,7 @@ export function EditorialReel({
               {line.map((entry, wordIdx) => (
                 <Fragment key={entry.index}>
                   {wordIdx > 0 ? " " : null}
-                  {renderWord(entry, true, entry.index === active.words.at(-1)!.index)}
+                  {renderWord(entry, true)}
                 </Fragment>
               ))}
             </div>

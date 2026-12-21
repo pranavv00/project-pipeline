@@ -46,11 +46,29 @@ export function FootageLayer({
   originY = height * 0.43,
   applyCamera = true,
 }: FootageLayerProps) {
-  const { key } = framingAtFrame(plan, aspect, frame, fps);
+  const { key, track } = framingAtFrame(plan, aspect, frame, fps);
   const camera = applyCamera
     ? cameraAtMs(plan.camera, frameToCutMs(frame, fps, plan.cut.cutDurationMs))
     : { scale: 1 };
-  const crop = videoCropStyle(key, width, height);
+  // Cover the viewport with the framed picture at one uniform source scale.
+  // Face coordinates are relative to that picture, not the decoded video.
+  const { crop: box, face } = key;
+  const framedWidth = (box.right - box.left) * track.sourceWidth;
+  const framedHeight = (box.bottom - box.top) * track.sourceHeight;
+  const scale = Math.max(width / framedWidth, height / framedHeight);
+  const w = framedWidth * scale;
+  const h = framedHeight * scale;
+  const focusX = face ? (face.left + face.right) / 2 : 0.5;
+  const focusY = face ? (face.top + face.bottom) / 2 : 0.43;
+  const crop = {
+    ...videoCropStyle(key, w, h),
+    left:
+      -box.left * track.sourceWidth * scale -
+      Math.max(0, Math.min(w - width, w * focusX - width / 2)),
+    top:
+      -box.top * track.sourceHeight * scale -
+      Math.max(0, Math.min(h - height, h * focusY - height * 0.43)),
+  };
   return (
     <div
       data-reel-footage-wrapper

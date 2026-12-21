@@ -1,3 +1,4 @@
+import { CRAFT_RULES } from "../craft/registry";
 import type {
   BeatKind,
   CameraMove,
@@ -29,7 +30,7 @@ function variant(key: string, revision: number) {
 
 /** Anchor the strip and first change to spoken words, preferring tension inside the hook interval. */
 export function opening(
-  { analysis, transcript, cut }: EditPlanInput,
+  { analysis, transcript, cut, look }: EditPlanInput,
   decisions: PlanDecision[],
 ): Hook {
   const { words } = transcript;
@@ -48,9 +49,15 @@ export function opening(
   const first = clause >= 0 ? clause : Math.max(0, Math.min(focus - 3, last - 5));
   const title = last < 2 ? null : { first, last: Math.min(first + 5, last) };
   const tension = beats.map((b) => b.emphasis).filter((i): i is number => i !== null);
-  const inRange = (i: number) => words[i]!.cutStartMs >= 1500 && words[i]!.cutStartMs <= 3600;
-  const index = tension.find(inRange) ?? words.findIndex((_, i) => inRange(i) && i > 0);
-  const firstCutMs = index >= 0 ? words[index]!.cutStartMs : null;
+  const { minMs, maxMs } = CRAFT_RULES.first_picture_change.threshold;
+  const maxInterval = CRAFT_RULES.picture_change_interval.threshold.defaultMaxMs;
+  const latest = look.id === "minimal" ? Math.min(maxMs, maxInterval) : maxMs;
+  const preferred = (i: number) => words[i]!.cutStartMs >= minMs && words[i]!.cutStartMs <= latest;
+  const index = tension.find(preferred) ?? words.findIndex((_, i) => preferred(i) && i > 0);
+  // A sustained word can span the opening window without an onset inside it.
+  const sustained =
+    look.id === "minimal" && words.some((w) => w.cutStartMs < minMs && w.cutEndMs >= minMs);
+  const firstCutMs = index >= 0 ? words[index]!.cutStartMs : sustained ? (minMs as CutMs) : null;
   const trimmed = cut.removed.some((r) => r.why === "outside_window");
   decisions.push(
     {
@@ -90,7 +97,9 @@ export function opening(
       reason:
         index >= 0
           ? "Spoken onset in the hook interval, preferring emphasis"
-          : "No spoken word starts between 1500 and 3600 ms, so the opening shot holds",
+          : sustained
+            ? "A sustained word spans the opening cut"
+            : `No spoken word starts between ${minMs} and ${latest} ms`,
       rejected: ["off-word cut"],
     },
   );
@@ -108,16 +117,36 @@ export function cutaways(input: EditPlanInput, hook: Hook, decisions: PlanDecisi
     /fewer|too many|less|reduce|busy|remove/.test(request) && /card|cutaway|busy/.test(request);
   const change = /variant|layout|clipp|overlap|off.?screen/.test(request);
   const target = request.match(/\b[bc]\d+\b/)?.[0]?.toUpperCase();
+  const minimal = look.id === "minimal";
+  const limit = CRAFT_RULES.picture_change_interval.threshold.defaultMaxMs;
+  const closing = analysis.beats.at(-1)!;
+  // Reserve a short closing emphasis when an earlier cutaway needs a final hold.
+  const closingStart = words.find(
+    (word, i) =>
+      i >= closing.words.first &&
+      word.cutStartMs >= Math.max(3000, end - limit) &&
+      word.cutStartMs <= end - 1200,
+  )?.cutStartMs;
   let used = 0;
   for (const beat of analysis.beats) {
-    const graphic = graphics[beat.kinds[0]!];
-    const startMs = words[beat.words.first]!.cutStartMs;
     const final = beat.words.last === words.length - 1;
+    const original = graphics[beat.kinds[0]!];
+    const closingCard = minimal && final && closingStart !== undefined;
+    const graphic = closingCard && cards.length && !original ? "big_type" : original;
+    const startMs = closingCard ? closingStart : words[beat.words.first]!.cutStartMs;
     const duration = final
       ? end - startMs
-      : Math.min(3000, Math.max(1200, words[beat.words.last]!.cutEndMs - startMs));
+      : Math.min(
+          minimal ? limit : 3000,
+          Math.max(1200, words[beat.words.last]!.cutEndMs - startMs),
+        );
     const endMs = (startMs + duration) as CutMs;
     const previous = cards.at(-1);
+    const reserve = minimal && !final && closingStart !== undefined ? end - closingStart : 0;
+    const lateItem =
+      minimal &&
+      (graphic === "tiles" || graphic === "flow") &&
+      beat.items.slice(0, 3).some((item) => words[item.words.first]!.cutStartMs + 500 > endMs);
     const skip = !maxShare
       ? "Look has no cards"
       : !graphic
@@ -126,13 +155,17 @@ export function cutaways(input: EditPlanInput, hook: Hook, decisions: PlanDecisi
           ? "Protect the opening face"
           : previous && startMs - previous.endMs < minGapMs
             ? "Minimum card gap"
-            : used + duration > end * maxShare
+            : used + duration + reserve > end * maxShare
               ? "Card share exhausted"
-              : duration < 1200 || duration > 3000 || endMs > end
+              : duration < 1200 || duration > (minimal ? limit : 3000) || endMs > end
                 ? "Too little time to read"
-                : transcript.gaps.some((g) => g.cutStartMs < endMs && g.cutEndMs > startMs)
-                  ? "Untrusted speech interval"
-                  : null;
+                : lateItem
+                  ? "Items would arrive after the card leaves"
+                  : reserve && closingStart !== undefined && endMs + minGapMs > closingStart
+                    ? "Leave space for the closing card"
+                    : transcript.gaps.some((g) => g.cutStartMs < endMs && g.cutEndMs > startMs)
+                      ? "Untrusted speech interval"
+                      : null;
     if (skip || !graphic) {
       decisions.push({
         stage: "cutaway",
@@ -175,6 +208,17 @@ export function cutaways(input: EditPlanInput, hook: Hook, decisions: PlanDecisi
       });
     }
   }
+  if (minimal && cards.length && cards.at(-1)!.endMs !== end) {
+    for (const card of cards.splice(0)) {
+      decisions.push({
+        stage: "cutaway",
+        subject: card.id,
+        choice: "hold footage",
+        reason: "No eligible closing card to hold through the last word",
+        rejected: [card.graphic],
+      });
+    }
+  }
   return cards;
 }
 
@@ -192,15 +236,33 @@ export function cameraMoves(
       ...captions.groups.map((g) => g.words.first),
       ...analysis.beats.map((b) => b.words.first),
     ]);
-    for (const index of [...boundaries].sort((a, b) => a - b)) {
-      const atMs = transcript.words[index]!.cutStartMs;
-      if (
-        atMs < (hook.firstCutMs ?? 1500) ||
-        atMs - (moves.at(-1)?.atMs ?? 0) < 1000 ||
-        (hook.firstCutMs !== null && atMs !== hook.firstCutMs && atMs - hook.firstCutMs < 1000) ||
-        cards.some((c) => atMs >= c.startMs && atMs < c.endMs)
-      )
-        continue;
+    const interval = CRAFT_RULES.picture_change_interval.threshold.defaultMaxMs;
+    const phraseTimes = [...boundaries]
+      .map((i) => transcript.words[i]!.cutStartMs)
+      .sort((a, b) => a - b);
+    const changes: number[] = [];
+    const first = hook.firstCutMs;
+    if (first !== null) changes.push(first);
+    let cursor: number = first ?? 0;
+    // Prefer a phrase boundary in the second half of each window. Fall back
+    // to a word onset, then a timed crop for unusually long sustained speech.
+    for (const card of [
+      ...cards,
+      { startMs: transcript.cutDurationMs, endMs: transcript.cutDurationMs },
+    ]) {
+      while (card.startMs - cursor > interval) {
+        const eligible = (time: number) =>
+          time >= cursor + interval / 2 && time <= cursor + interval;
+        cursor =
+          phraseTimes.findLast(eligible) ??
+          transcript.words.findLast((w) => eligible(w.cutStartMs))?.cutStartMs ??
+          cursor + interval;
+        changes.push(cursor);
+      }
+      cursor = card.endMs;
+    }
+    for (const time of changes) {
+      const atMs = time as CutMs;
       const scale = moves.length % 2 ? 1 : 1.14;
       const id = "M" + String(moves.length + 1);
       const previous = moves.at(-1);
@@ -216,8 +278,9 @@ export function cameraMoves(
         stage: "camera",
         subject: id,
         choice: String(scale) + "x",
-        reason: "Alternate at a visible phrase boundary",
-        rejected: ["mid-phrase zoom"],
+        reason:
+          atMs === first ? "Cut on the hook" : "Alternate crops within the picture change interval",
+        rejected: ["holding the same shot"],
       });
     }
   }

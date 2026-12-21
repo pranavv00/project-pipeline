@@ -1,3 +1,6 @@
+import { groupCaptions } from "../../src/captions";
+import { checkPlan } from "../../src/craft";
+import { LOOKS } from "../../src/footage";
 import { expect, it } from "vitest";
 import {
   CutList,
@@ -314,6 +317,7 @@ it("puts the first cut on a spoken word between 1.5 and 3.6 s, or holds", () => 
   expect(inputA.transcript.words.some((w) => w.cutStartMs === planA.hook.firstCutMs)).toBe(true);
 
   const inputB = fixture("Kya hua yaar?", "minimal", 4000);
+  Object.assign(inputB.transcript.words[0]!, { cutEndMs: 900, sourceEndMs: 900 });
   const planB = plan(inputB);
   expect(planB.hook.firstCutMs).toBeNull();
 
@@ -373,4 +377,60 @@ it("the same input gives the same plan, and revision 1 changes only the card the
   expect(p1.look).toEqual(p0.look);
   expect(p1.captions).toEqual(p0.captions);
   expect(p1.camera).toEqual(p0.camera);
+});
+
+it("passes minimal craft checks on supplied and automatically grouped demo speech", () => {
+  for (const text of [
+    demo,
+    demo + " Yahi sach hai, aur yahi sabse bada sawaal hai.",
+    "Pehle app kholo phir save karo. Chai, coffee aur paani.",
+    "40 lakh bache. Aur kuch baat bhi hai. 20 din lage. 10 din lage. Aur ab sab kaam poora ho gaya. 30 din lage. Sab theek hai.",
+  ]) {
+    for (const step of [320, 400, 500]) {
+      const input = fixture(text, "minimal", step);
+      const grouped = groupCaptions(input.transcript, LOOKS.minimal.captions);
+      for (const captions of [input.captions, grouped]) {
+        const result = plan({ ...input, captions });
+        expect(checkPlan(result).findings, text + " " + step).toEqual([]);
+        expect(result.camera[0]?.atMs).toBe(result.hook.firstCutMs);
+        expect(
+          result.captions.groups.flatMap((g) =>
+            Array.from({ length: g.words.last - g.words.first + 1 }, (_, i) => i + g.words.first),
+          ),
+        ).toEqual(input.transcript.words.map((_, i) => i));
+      }
+    }
+  }
+});
+
+it("places the first minimal cut inside a sustained word when no onset fits", () => {
+  const result = plan(fixture("Haan phir kaam poora hua.", "minimal", 2100));
+  expect(result.hook.firstCutMs).toBe(1500);
+  expect(result.camera[0]?.atMs).toBe(result.hook.firstCutMs);
+  expect(checkPlan(result).findings).toEqual([]);
+});
+
+it("repairs neighbouring phrases while preserving an overlong word intact", () => {
+  const longWord = "antidisestablishmentarianism";
+  const result = plan(fixture(`I said it is ${longWord} and the rest is clear.`, "minimal", 300));
+  expect(checkPlan(result).findings.map((finding) => finding.rule)).toEqual([
+    "caption_group_chars",
+    "caption_read_time",
+  ]);
+  expect(result.captions.groups.find((group) => group.words.first === 4)?.words.last).toBe(4);
+});
+
+it("schedules simultaneous cutaway and number sounds by the craft definition of loud", () => {
+  for (const gainDb of [-19, -18, -17, -13, -12, -6]) {
+    for (const effect of ["click_soft", "tick", "pop"] as const) {
+      const input = fixture(demo, "minimal", 500);
+      input.sounds = {
+        cutaway_in: { effect: "click", gainDb: -16 },
+        number_tick: { effect, gainDb },
+      };
+      const p = plan(input);
+      expect(p.sounds).toHaveLength(effect === "pop" && gainDb > -18 ? 1 : 2);
+      expect(checkPlan(p).findings.filter((f) => f.rule === "sound_loud_spacing")).toEqual([]);
+    }
+  }
 });

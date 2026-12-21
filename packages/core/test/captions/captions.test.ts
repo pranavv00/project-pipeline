@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { CutList, EditPlan, LOOKS, Transcript, TranscriptGap } from "../../src/footage";
 import {
+  captionSpelling,
   checkCoverage,
   correctTranscript,
   groupCaptions,
@@ -344,4 +345,15 @@ it("no cue is longer than two lines of 42 characters", () => {
     }
     expect(cues.flatMap((c) => c.lines).join(" ")).toBe(text);
   }
+});
+
+it("capitalises the standalone English pronoun, preserving punctuation and other words", () => {
+  expect(
+    "if i told you"
+      .split(" ")
+      .map((word) => captionSpelling(word, "en"))
+      .join(" "),
+  ).toBe("if I told you");
+  expect(captionSpelling("i,", "en")).toBe("I,");
+  expect(captionSpelling("inside", "en")).toBe("inside");
 });
