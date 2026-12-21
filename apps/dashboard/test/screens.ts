@@ -1,7 +1,8 @@
 // Screenshots of a running dashboard through headless Chrome's DevTools protocol.
 // https://chromedevtools.github.io/devtools-protocol/
 //
-//   node --import tsx test/screens.ts --base http://127.0.0.1:3210 [--only today-board,design]
+//   From the root, run pnpm studio demo-world before starting the dashboard.
+//   node --import tsx test/screens.ts --base http://127.0.0.1:3210 --only today,styles
 //   node --import tsx test/screens.ts --base http://127.0.0.1:3210 --path /autopilot --name autopilot
 //
 // Shots land in docs/screens/ as PNG. Set CHROME_PATH to use another browser binary.
@@ -88,8 +89,6 @@ export const SHOTS: Shot[] = [
     steps: [`await __click('.decision [data-action="approve"]')`, `await __wait(700)`],
     after: [UNDO],
   },
-  { name: "today-empty", path: "/today?brand=kisan-weekly", ...desktop },
-  { name: "today-empty-phone", path: "/today?brand=kisan-weekly", ...phone },
   {
     name: "palette",
     path: "/today",
@@ -232,6 +231,21 @@ async function capture(cdp: Cdp, base: string, shot: Shot) {
       awaitPromise: true,
     });
     await s("Runtime.evaluate", { expression: helpers });
+    if (shot.path === "/styles") {
+      const ready = (await s("Runtime.evaluate", {
+        expression: `(async () => {
+          for (let i = 0; i < 60; i++) {
+            const posters = document.querySelectorAll(".sample-poster");
+            if (posters.length && [...posters].every(el => el.querySelector(".sample-still > *"))) return true;
+            await __wait(100);
+          }
+          return false;
+        })()`,
+        awaitPromise: true,
+        returnByValue: true,
+      })) as { result: { value: boolean } };
+      if (!ready.result.value) throw new Error("Style samples did not load");
+    }
     for (const step of shot.steps ?? []) {
       const r = (await s("Runtime.evaluate", {
         expression: `(async () => { ${step}; })()`,

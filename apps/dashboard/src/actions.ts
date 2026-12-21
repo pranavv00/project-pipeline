@@ -48,7 +48,7 @@ const explained = [
  */
 export async function decide(input: Decision): Promise<DecisionResult> {
   try {
-    const rt = await runtime();
+    const rt = await runtime("action");
     const id = VideoId.parse(input.id);
     const decision =
       input.target === "reject"
@@ -109,7 +109,7 @@ const FRESHNESS_GAP_MS = 30 * 60_000;
  */
 export async function reschedule(input: Reschedule): Promise<RescheduleResult> {
   try {
-    const rt = await runtime();
+    const rt = await runtime("action");
     const id = VideoId.parse(input.videoId);
     const platform = Platform.parse(input.platform);
     const row = (
@@ -172,14 +172,14 @@ export async function reschedule(input: Reschedule): Promise<RescheduleResult> {
 
 /** Set a desired pause value, never toggle based on stale client state. */
 export async function switchPublishing(data: FormData) {
-  const rt = await runtime();
+  const rt = await runtime("action");
   await setPublishingPaused(rt.db, data.get("intent") !== "resume", rt.clock.now());
   revalidatePath("/", "layout");
 }
 
 /** Change the brand's future approval policy. */
 export async function autonomy(data: FormData) {
-  const rt = await runtime();
+  const rt = await runtime("action");
   await setBrandAutonomy(
     rt.db,
     BrandId.parse(data.get("brand")),
@@ -191,7 +191,7 @@ export async function autonomy(data: FormData) {
 
 /** Pause one destination, retaining its credentials and independent sibling. */
 export async function pause(data: FormData) {
-  const rt = await runtime();
+  const rt = await runtime("action");
   await rt.db.transaction(async (tx) => {
     const a = await getAccount(tx, AccountId.parse(data.get("id")));
     if (a.mode !== rt.mode || a.status !== "active") throw new Error("Account changed");
@@ -202,7 +202,7 @@ export async function pause(data: FormData) {
 
 /** Attach or resume a fake destination in dry run. Real accounts connect through /oauth/start. */
 export async function connectFake(data: FormData) {
-  const rt = await runtime();
+  const rt = await runtime("action");
   if (rt.mode !== "dry_run") throw new Error("Fake accounts exist only in dry run");
   const account = await ensureAccount(
     rt.db,

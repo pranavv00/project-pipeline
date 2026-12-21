@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts"],
+  "compilerOptions": { "types": ["node", "next", "next/image-types/global"] }
+}

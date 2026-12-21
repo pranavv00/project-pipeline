@@ -6,7 +6,7 @@
     "dev": "node node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1",
     "build": "next build --webpack",
     "start": "node node_modules/next/dist/bin/next start -H 127.0.0.1",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "smoke": "node --import tsx test/smoke.ts",
     "budget": "node --import tsx test/budget.ts",
     "screens": "node --import tsx test/screens.ts"

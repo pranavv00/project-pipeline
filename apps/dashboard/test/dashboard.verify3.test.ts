@@ -267,3 +267,13 @@ it("never renders an OAuth code into a dashboard page", async () => {
     expect(page).not.toMatch(/name="code"/);
   }
 });
+
+it("refuses to release an unsure review even when the hold names a sensitive topic", async () => {
+  const id = await heldAfterReview("needs_human", "sensitive_topic");
+  for (const target of ["approve", "reviewed"]) {
+    const result = await decide(await displayed(id, target));
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.message).toContain("Release unavailable");
+  }
+  expect(await listReviews(db, id)).toHaveLength(1);
+});

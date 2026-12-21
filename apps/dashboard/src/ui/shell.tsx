@@ -55,6 +55,13 @@ export function Shell(props: ShellProps) {
       <RailNav waiting={waiting} />
       <div className="rail-foot">
         <KillSwitch paused={paused} />
+        {process.env.DASHBOARD_PASSPHRASE?.trim() ? (
+          <form action="/session" method="post">
+            <button className="sign-out" name="logout" value="1">
+              Sign out
+            </button>
+          </form>
+        ) : null}
         <LiveStatus heartbeat={props.heartbeat} />
       </div>
     </div>
