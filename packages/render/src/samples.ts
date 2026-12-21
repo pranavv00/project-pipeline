@@ -25,6 +25,23 @@ type Sample<K extends ComponentId> = { props: ComponentInput[K]; narration: stri
 type Samples = { [K in ComponentId]: Sample<K> };
 
 const ENGLISH: Samples = {
+  chapter_title: {
+    props: {
+      number: 1,
+      title: "The Dream of Reckoning",
+      years: { from: 1703, to: 1854 },
+      ruler: { from: 1600, to: 2024 },
+    },
+    narration: "The Dream of Reckoning",
+  },
+  name_card: {
+    props: { name: "Ada Lovelace", role: "Writer and mathematician", dates: "1843" },
+    narration: "Ada Lovelace",
+  },
+  typewriter_page: {
+    props: { text: "A machine could weave algebra." },
+    narration: "A machine could weave algebra.",
+  },
   headline_card: {
     props: {
       kicker: "Today in tech",
@@ -207,6 +224,23 @@ const ENGLISH: Samples = {
 };
 
 const HINDI: Samples = {
+  chapter_title: {
+    props: {
+      number: 1,
+      title: "गणना का सपना",
+      years: { from: 1703, to: 1854 },
+      ruler: { from: 1600, to: 2024 },
+    },
+    narration: "गणना का सपना",
+  },
+  name_card: {
+    props: { name: "एडा लवलेस", role: "लेखिका और गणितज्ञ", dates: "1843" },
+    narration: "एडा लवलेस",
+  },
+  typewriter_page: {
+    props: { text: "मशीन बीजगणित बुन सकती थी।" },
+    narration: "मशीन बीजगणित बुन सकती थी।",
+  },
   headline_card: {
     props: {
       kicker: "आज की टेक ख़बर",

@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMPONENT_IDS } from "../src/components";
-import {
-  COMPONENT_NOTES,
-  COMPONENT_PROPS,
-  ScenePlan,
-  validateScenePlan,
-  type Scene,
-} from "../src/scene";
+import { PARTS, COMPONENT_PROPS, ScenePlan, validateScenePlan, type Scene } from "../src/scene";
 import { Script, estimateDurationSec } from "../src/script";
 import { timeScenes, type VoiceTrack } from "../src/media";
 
@@ -136,10 +130,10 @@ describe("Script", () => {
 });
 
 describe("the component registry", () => {
-  it("has props and a note for each of the 19 components", () => {
-    expect(COMPONENT_IDS).toHaveLength(19);
+  it("has props and a note for each of the 22 components", () => {
+    expect(COMPONENT_IDS).toHaveLength(22);
     expect(Object.keys(COMPONENT_PROPS).sort()).toEqual([...COMPONENT_IDS].sort());
-    expect(Object.keys(COMPONENT_NOTES).sort()).toEqual([...COMPONENT_IDS].sort());
+    expect(Object.keys(PARTS).sort()).toEqual([...COMPONENT_IDS].sort());
   });
 
   it("caps text so it cannot overflow", () => {

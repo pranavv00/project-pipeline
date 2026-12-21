@@ -1,0 +1,374 @@
+{
+  "ruler": {
+    "from": 1600,
+    "to": 2024
+  },
+  "script": {
+    "workingTitle": "The Dream of Reckoning",
+    "language": "en",
+    "styleSlug": "film-proof",
+    "chapters": [
+      {
+        "id": "C1",
+        "kind": "chapter",
+        "number": 1,
+        "title": "The Dream of Reckoning",
+        "years": {
+          "from": 1703,
+          "to": 1854
+        },
+        "look": "engraving",
+        "mood": "wonder"
+      }
+    ],
+    "lines": [
+      {
+        "id": "L1",
+        "chapterId": "C1",
+        "beat": "chapter-title",
+        "text": "Long before computers, four thinkers asked what could be turned into a calculation.",
+        "claims": []
+      },
+      {
+        "id": "L2",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "In 1703, Gottfried Wilhelm Leibniz described a way to write numbers using just zero and one.",
+        "claims": [
+          {
+            "sourceUrl": "https://gheinz.de/news/leibniz/Leibniz_1703_Dualsystem.pdf",
+            "text": "In his 1703 memoir, Leibniz describes a number system using only 0 and 1."
+          }
+        ]
+      },
+      {
+        "id": "L3",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "He showed how the same quantity could be written twice. In binary, two is one zero.",
+        "claims": [
+          {
+            "sourceUrl": "https://gheinz.de/news/leibniz/Leibniz_1703_Dualsystem.pdf",
+            "text": "Leibniz gives 10 as the binary notation for 2."
+          }
+        ]
+      },
+      {
+        "id": "L4",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "Charles Babbage imagined an Analytical Engine with a store for numbers and a mill to do the arithmetic.",
+        "claims": [
+          {
+            "sourceUrl": "https://www.fourmilab.ch/babbage/sketch.html",
+            "text": "Menabrea describes the store and mill of Charles Babbage's Analytical Engine."
+          }
+        ]
+      },
+      {
+        "id": "L5",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "Punched cards would tell the engine which operations to perform, and where to send the numbers.",
+        "claims": [
+          {
+            "sourceUrl": "https://www.fourmilab.ch/babbage/sketch.html",
+            "text": "Menabrea describes separate cards for operations and for the variables involved."
+          }
+        ]
+      },
+      {
+        "id": "L6",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "Ada Lovelace translated the account and added notes of her own. She compared the machine to a loom.",
+        "claims": [
+          {
+            "sourceUrl": "https://www.fourmilab.ch/babbage/sketch.html",
+            "text": "Lovelace translated Menabrea's account and compared the Engine to Jacquard's loom in Note A."
+          }
+        ]
+      },
+      {
+        "id": "L7",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "She wrote that “the Analytical Engine weaves algebraical patterns just as the Jacquard-loom weaves flowers and leaves.”",
+        "claims": [
+          {
+            "sourceUrl": "https://www.fourmilab.ch/babbage/sketch.html",
+            "text": "Lovelace uses the Jacquard loom as an analogy in Note A."
+          }
+        ]
+      },
+      {
+        "id": "L8",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "In another note, she laid out a sequence of operations for calculating a Bernoulli number.",
+        "claims": [
+          {
+            "sourceUrl": "https://www.fourmilab.ch/babbage/sketch.html",
+            "text": "Note G includes a diagram and table for computing a Bernoulli number."
+          }
+        ]
+      },
+      {
+        "id": "L9",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "In 1854, George Boole published The Laws of Thought and proposed expressing reasoning in the language of algebra.",
+        "claims": [
+          {
+            "sourceUrl": "https://www.gutenberg.org/files/15114/15114-pdf.pdf",
+            "text": "In 1854, Boole published An Investigation of the Laws of Thought, with the stated aim of expressing reasoning in a calculus."
+          }
+        ]
+      },
+      {
+        "id": "L10",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "He used letters for classes of things. The product of two letters meant the things in both classes.",
+        "claims": [
+          {
+            "sourceUrl": "https://www.gutenberg.org/files/15114/15114-pdf.pdf",
+            "text": "In chapter II, Boole uses xy for things shared by classes x and y."
+          }
+        ]
+      },
+      {
+        "id": "L11",
+        "chapterId": "C1",
+        "beat": "chapter",
+        "text": "Digits, operations, rules. What else could a machine be told to do?",
+        "claims": []
+      }
+    ],
+    "quotes": [
+      {
+        "text": "the Analytical Engine weaves algebraical patterns just as the Jacquard-loom weaves flowers and leaves",
+        "who": "Ada Lovelace",
+        "passageId": "lovelace-note-a"
+      }
+    ],
+    "sources": [
+      {
+        "url": "https://gheinz.de/news/leibniz/Leibniz_1703_Dualsystem.pdf",
+        "title": "Explication de l’arithmétique binaire (1703)",
+        "publisher": "Académie royale des sciences",
+        "passages": [
+          {
+            "id": "leibniz-two",
+            "text": "Ainsi je n’y employe point d’autres caracteres que 0 & 1; & puis allant à deux, je recommence. C’est-pourquoy deux s’écrit icy par 10."
+          }
+        ]
+      },
+      {
+        "url": "https://www.fourmilab.ch/babbage/sketch.html",
+        "title": "Sketch of the Analytical Engine, with notes by Ada Lovelace",
+        "publisher": "Scientific Memoirs",
+        "passages": [
+          {
+            "id": "menabrea-store",
+            "text": "the collection of columns of Variables may be regarded as a store of numbers, accumulated there by the mill"
+          },
+          {
+            "id": "lovelace-note-a",
+            "text": "We may say most aptly, that the Analytical Engine weaves algebraical patterns just as the Jacquard-loom weaves flowers and leaves."
+          },
+          {
+            "id": "lovelace-note-g",
+            "text": "We append to this Note a Diagram and Table, containing the details of the computation for B₇ (B₁, B₃, B₅ being supposed given)."
+          }
+        ]
+      },
+      {
+        "url": "https://www.gutenberg.org/files/15114/15114-pdf.pdf",
+        "title": "An Investigation of the Laws of Thought (1854)",
+        "publisher": "Walton and Maberly",
+        "passages": [
+          {
+            "id": "boole-calculus",
+            "text": "to give expression to them in the symbolical language of a Calculus"
+          },
+          {
+            "id": "boole-classes",
+            "text": "If x alone stands for “white things,” and y for “sheep,” let xy stand for “white sheep.”"
+          }
+        ]
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "S2",
+      "component": "name_card",
+      "props": {
+        "name": "Gottfried Wilhelm Leibniz",
+        "role": "Binary arithmetic",
+        "dates": "1703"
+      },
+      "lineIds": ["L2"],
+      "transition": "fade",
+      "anchors": [
+        {
+          "lineId": "L2",
+          "word": "Leibniz",
+          "action": "reveal"
+        }
+      ]
+    },
+    {
+      "id": "S3",
+      "component": "comparison",
+      "props": {
+        "title": "One quantity, two ways to write it",
+        "left": {
+          "heading": "Decimal",
+          "points": ["2"]
+        },
+        "right": {
+          "heading": "Binary",
+          "points": ["10"]
+        }
+      },
+      "lineIds": ["L3"],
+      "transition": "cut"
+    },
+    {
+      "id": "S4",
+      "component": "name_card",
+      "props": {
+        "name": "Charles Babbage",
+        "role": "Designer of the Analytical Engine",
+        "dates": "1842 memoir"
+      },
+      "lineIds": ["L4"],
+      "transition": "fade",
+      "anchors": [
+        {
+          "lineId": "L4",
+          "word": "Babbage",
+          "action": "reveal"
+        }
+      ]
+    },
+    {
+      "id": "S5",
+      "component": "flow_chain",
+      "props": {
+        "title": "Inside the Analytical Engine",
+        "steps": [
+          {
+            "label": "Cards",
+            "detail": "Choose the operations"
+          },
+          {
+            "label": "Store",
+            "detail": "Keeps working values"
+          },
+          {
+            "label": "Mill",
+            "detail": "Performs the arithmetic"
+          }
+        ]
+      },
+      "lineIds": ["L5"],
+      "transition": "cut"
+    },
+    {
+      "id": "S6",
+      "component": "name_card",
+      "props": {
+        "name": "Ada Lovelace",
+        "role": "Translator and author of the notes",
+        "dates": "Notes on the Engine"
+      },
+      "lineIds": ["L6"],
+      "transition": "fade",
+      "anchors": [
+        {
+          "lineId": "L6",
+          "word": "Lovelace",
+          "action": "reveal"
+        }
+      ]
+    },
+    {
+      "id": "S7",
+      "component": "typewriter_page",
+      "props": {
+        "text": "the Analytical Engine weaves algebraical patterns just as the Jacquard-loom weaves flowers and leaves",
+        "msPerKey": 37
+      },
+      "lineIds": ["L7"],
+      "transition": "cut",
+      "anchors": [
+        {
+          "lineId": "L7",
+          "word": "Analytical",
+          "action": "type"
+        }
+      ]
+    },
+    {
+      "id": "S8",
+      "component": "document_highlight",
+      "props": {
+        "document": "Sketch of the Analytical Engine",
+        "section": "Note G",
+        "excerpt": "We append to this Note a Diagram and Table, containing the details of the computation for B₇",
+        "highlight": "details of the computation",
+        "plain": "A sequence of operations for a Bernoulli number."
+      },
+      "lineIds": ["L8"],
+      "transition": "cut"
+    },
+    {
+      "id": "S9",
+      "component": "name_card",
+      "props": {
+        "name": "George Boole",
+        "role": "The Laws of Thought",
+        "dates": "1854"
+      },
+      "lineIds": ["L9"],
+      "transition": "fade",
+      "anchors": [
+        {
+          "lineId": "L9",
+          "word": "Boole",
+          "action": "reveal"
+        }
+      ]
+    },
+    {
+      "id": "S10",
+      "component": "document_highlight",
+      "props": {
+        "document": "The Laws of Thought",
+        "section": "Chapter II",
+        "excerpt": "If x alone stands for “white things,” and y for “sheep,” let xy stand for “white sheep.”",
+        "highlight": "white sheep",
+        "plain": "The symbol xy selects the things in both classes."
+      },
+      "lineIds": ["L10"],
+      "transition": "cut"
+    },
+    {
+      "id": "S11",
+      "component": "bullet_list",
+      "props": {
+        "title": "What can a machine be told to do?",
+        "items": [
+          "Write a number with two symbols",
+          "Run operations from a deck of cards",
+          "Express reasoning as algebra"
+        ]
+      },
+      "lineIds": ["L11"],
+      "transition": "cut"
+    }
+  ]
+}

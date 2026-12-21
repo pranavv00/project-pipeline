@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  COMPONENT_NOTES,
+  PARTS,
   COMPONENT_PROPS,
   ScenePlan,
   validateScenePlan,
@@ -80,7 +80,7 @@ export async function planScenes(runner: AgentRunner, input: PlanScenesInput): P
   const { brand, style, script, problems } = input;
   const catalog = style.spec.components.map((id) => [
     id,
-    COMPONENT_NOTES[id],
+    PARTS[id].note,
     z.toJSONSchema(COMPONENT_PROPS[id]),
   ]);
   const prompt = [

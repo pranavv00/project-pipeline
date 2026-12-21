@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Chapter } from "./film";
 import { Language } from "./brand";
 
 /** The writer's output. Everything spoken in a video, with a source for every claim. */
@@ -35,6 +36,7 @@ export type Claim = z.infer<typeof Claim>;
 export const ScriptLine = z.object({
   id: z.string().regex(/^L\d+$/, "L1, L2, ..."),
   /** Which beat of the style this line belongs to. */
+  chapterId: Chapter.shape.id.optional(),
   beat: nonBlank(),
   /** What is said, written natively in the brand's language. Numbers stay as digits here. */
   text: nonBlank().max(320),
@@ -43,15 +45,22 @@ export const ScriptLine = z.object({
 });
 export type ScriptLine = z.infer<typeof ScriptLine>;
 
+export const Passage = z.strictObject({ id: nonBlank(), text: nonBlank() });
+export type Passage = z.infer<typeof Passage>;
+export const Quote = z.strictObject({ text: nonBlank(), who: nonBlank(), passageId: nonBlank() });
+export type Quote = z.infer<typeof Quote>;
 export const ScriptSource = z.object({
   url: webUrl(),
   title: nonBlank(),
   publisher: nonBlank(),
+  passages: z.array(Passage).optional(),
 });
 export type ScriptSource = z.infer<typeof ScriptSource>;
 
 export const Script = z
   .object({
+    chapters: z.array(Chapter).min(1).optional(),
+    quotes: z.array(Quote).optional(),
     language: Language,
     styleSlug: nonBlank(),
     /** A working title. The packager writes the published one. */

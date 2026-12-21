@@ -127,4 +127,12 @@ export async function renderProduction(
   });
 }
 
-export { renderReel, remotionReelRenderer, type ReelRenderer, type RenderReelRequest, type RenderReelResult } from "./reel";
+export {
+  renderReel,
+  remotionReelRenderer,
+  type ReelRenderer,
+  type RenderReelRequest,
+  type RenderReelResult,
+} from "./reel";
+export * from "./film";
+export { LOOK_PACKS } from "../looks/registry";

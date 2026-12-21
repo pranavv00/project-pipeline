@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ComponentId } from "./components";
+import { LookPackId } from "./look-pack";
 
 export const Language = z.enum(["en", "hi", "hinglish"]);
 export type Language = z.infer<typeof Language>;
@@ -104,7 +105,8 @@ export type BrandProfile = z.infer<typeof BrandProfile>;
 
 /** A named format a brand can adopt. Stored in `styles.spec`. */
 export const StyleSpec = z.object({
-  format: z.enum(["short", "long"]),
+  format: z.enum(["short", "long", "film"]),
+  lookPacks: z.array(LookPackId).min(1).optional(),
   aspects: z.array(AspectRatio).min(1),
   lengthSec: z.object({ min: z.number().positive(), max: z.number().positive() }),
   /** The beat structure, in order. `share` is the fraction of the runtime a beat takes. */

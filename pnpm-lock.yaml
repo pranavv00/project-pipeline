@@ -269,6 +269,9 @@ importers:
       '@studio/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@studio/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@studio/workflows':
         specifier: workspace:*
         version: link:../../packages/workflows

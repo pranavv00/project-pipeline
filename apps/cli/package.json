@@ -21,6 +21,7 @@
   "dependencies": {
     "@studio/core": "workspace:*",
     "@studio/db": "workspace:*",
+    "@studio/render": "workspace:*",
     "@studio/workflows": "workspace:*"
   }
 }
