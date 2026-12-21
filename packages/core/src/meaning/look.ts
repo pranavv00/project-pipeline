@@ -43,7 +43,19 @@ function select(
       count("verdict_yes", "verdict_no", "emphasis") >= 3,
       "three verdict or emphasis kinds",
     ],
+    [
+      "kinetic",
+      count("verdict_yes", "verdict_no", "emphasis") >= 3,
+      "three verdict or emphasis kinds, no cutout needed",
+    ],
     ["editorial", count("question") >= 2, "two questions"],
+    [
+      "chat",
+      count("question") >= 1 && has("people", "social", "love", "happy"),
+      "a question about people, posts or feelings",
+    ],
+    ["tape", has("home", "sad", "fail"), "home, sadness or a mistake"],
+    ["marker", count("process", "list", "compare") >= 1, "one process, list or comparison"],
     ["cinematic", true, "default"],
     ["minimal", true, "fallback"],
   ];
@@ -91,7 +103,7 @@ export const chooseLook: ChooseLook = select;
 
 /** Interpret explicit requests to switch looks separately from card design feedback. */
 export function requestsLookChange(feedback: string | null) {
-  return /(?:different|another|switch|change|replace|new|wrong|try) .{0,16}(?:look|style|minimal|editorial)|(?:look|style) (?:is wrong|doesn.t fit|change)/i.test(
+  return /(?:different|another|switch|change|replace|new|wrong|try) .{0,16}(?:look|style|minimal|editorial|collage|kinetic)|(?:look|style) (?:is wrong|doesn.t fit|change)/i.test(
     feedback ?? "",
   );
 }

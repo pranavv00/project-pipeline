@@ -7,8 +7,12 @@ import {
   type LookId,
 } from "@studio/core";
 import { CollageReel } from "./collage";
+import { ChatReel } from "./chat";
 import { DataReel } from "./data";
 import { ExplainerReel } from "./explainer";
+import { KineticReel } from "./kinetic";
+import { MarkerReel } from "./marker";
+import { TapeReel } from "./tape";
 import { YellowReel } from "./yellow";
 import { EditorialReel } from "./editorial";
 import { MinimalReel } from "./minimal";
@@ -20,7 +24,15 @@ export const REEL_COMPOSITION_ID = "Reel";
 export const IMPLEMENTED_REEL_LOOKS = [
   "minimal",
   "editorial",
-  "collage", "data", "explainer", "yellow"] as const satisfies readonly LookId[];
+  "collage",
+  "data",
+  "explainer",
+  "yellow",
+  "kinetic",
+  "tape",
+  "chat",
+  "marker",
+] as const satisfies readonly LookId[];
 
 export interface ReelProps extends Record<string, unknown> {
   plan: EditPlan;
@@ -99,10 +111,14 @@ export function ReelComposition(props: ReelProps) {
       return <ExplainerReel {...viewProps} />;
     case "yellow":
       return <YellowReel {...viewProps} />;
-    default:
-      throw new Error(
-        `reel look "${plan.look.id}" is not implemented yet; available: ${IMPLEMENTED_REEL_LOOKS.join(", ")}`,
-      );
+    case "kinetic":
+      return <KineticReel {...viewProps} />;
+    case "tape":
+      return <TapeReel {...viewProps} />;
+    case "chat":
+      return <ChatReel {...viewProps} />;
+    case "marker":
+      return <MarkerReel {...viewProps} />;
   }
 }
 

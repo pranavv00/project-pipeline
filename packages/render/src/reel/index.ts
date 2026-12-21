@@ -17,6 +17,7 @@ export {
   reelFontCss,
   measureReelText,
   fitSingleLine,
+  fitBlock,
   type ReelFontKey,
 } from "./fonts";
 export {
@@ -65,3 +66,8 @@ export { CollageReel } from "./collage";
 export { DataReel } from "./data";
 export { ExplainerReel } from "./explainer";
 export { YellowReel } from "./yellow";
+export { KineticReel, KINETIC_LAYOUTS } from "./kinetic";
+export { kineticPages } from "./kinetic/pages";
+export { TapeReel, glitchAt } from "./tape";
+export { ChatReel, chatMessages } from "./chat";
+export { MarkerReel, doodleBox } from "./marker";

@@ -278,7 +278,7 @@
     "id": "minimal",
     "how": "operator",
     "rule": "operator",
-    "reason": "Operator chose minimal. data (two number beats) failed but unavailable or ineligible. explainer (two process/list kinds or learning, steps or idea) failed but unavailable or ineligible. wine (money, salary, company or growth) matched but unavailable or ineligible. marquee (technology concept) failed but unavailable or ineligible. retro (three verdict or emphasis kinds) failed but unavailable or ineligible. editorial (two questions) failed but unavailable or ineligible. cinematic (default) matched but unavailable or ineligible. minimal (fallback) matched"
+    "reason": "Operator chose minimal. data (two number beats) failed but unavailable or ineligible. explainer (two process/list kinds or learning, steps or idea) failed but unavailable or ineligible. wine (money, salary, company or growth) matched but unavailable or ineligible. marquee (technology concept) failed but unavailable or ineligible. retro (three verdict or emphasis kinds) failed but unavailable or ineligible. kinetic (three verdict or emphasis kinds, no cutout needed) failed but unavailable or ineligible. editorial (two questions) failed but unavailable or ineligible. chat (a question about people, posts or feelings) failed but unavailable or ineligible. tape (home, sadness or a mistake) failed but unavailable or ineligible. marker (one process, list or comparison) failed but unavailable or ineligible. cinematic (default) matched but unavailable or ineligible. minimal (fallback) matched"
   },
   "captions": {
     "mode": "phrase",
@@ -454,7 +454,7 @@
       "stage": "look",
       "subject": "look",
       "choice": "minimal",
-      "reason": "Operator chose minimal. data (two number beats) failed but unavailable or ineligible. explainer (two process/list kinds or learning, steps or idea) failed but unavailable or ineligible. wine (money, salary, company or growth) matched but unavailable or ineligible. marquee (technology concept) failed but unavailable or ineligible. retro (three verdict or emphasis kinds) failed but unavailable or ineligible. editorial (two questions) failed but unavailable or ineligible. cinematic (default) matched but unavailable or ineligible. minimal (fallback) matched",
+      "reason": "Operator chose minimal. data (two number beats) failed but unavailable or ineligible. explainer (two process/list kinds or learning, steps or idea) failed but unavailable or ineligible. wine (money, salary, company or growth) matched but unavailable or ineligible. marquee (technology concept) failed but unavailable or ineligible. retro (three verdict or emphasis kinds) failed but unavailable or ineligible. kinetic (three verdict or emphasis kinds, no cutout needed) failed but unavailable or ineligible. editorial (two questions) failed but unavailable or ineligible. chat (a question about people, posts or feelings) failed but unavailable or ineligible. tape (home, sadness or a mistake) failed but unavailable or ineligible. marker (one process, list or comparison) failed but unavailable or ineligible. cinematic (default) matched but unavailable or ineligible. minimal (fallback) matched",
       "rejected": ["automatic selection"]
     },
     {
