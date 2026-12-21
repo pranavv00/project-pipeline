@@ -1,7 +1,8 @@
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { VideoId, redact } from "@studio/core";
-import { NO_OFFLINE_SCRIPT, runProduction } from "@studio/workflows";
+import { getBrand, getVideo } from "@studio/db";
+import { VideoId } from "@studio/core";
+import { checkStorage, failure, NO_OFFLINE_SCRIPT, runProduction } from "@studio/workflows";
 import type { Command } from "../command";
 import { explainFailure } from "./review";
 
@@ -15,19 +16,38 @@ export function elapsed(ms: number): string {
 
 export const produceCommand: Command = {
   name: "produce",
-  usage: 'produce --brand <slug> [--video <id>] [--topic "<text>"]',
+  usage: 'produce --brand <slug> [--topic "<text>"] | produce --video <id> [--brand <slug>]',
   summary: "Turn an approved topic into finished videos.",
   options: { brand: { type: "string" }, video: { type: "string" }, topic: { type: "string" } },
   async run({ values, rt, out, fail }) {
-    if (typeof values.brand !== "string") return fail("produce needs --brand <slug>");
     const video = VideoId.safeParse(values.video);
     if (values.video !== undefined && !video.success)
       return fail("produce needs --video <id> with a valid video UUID");
+    const current = video.success ? await getVideo(rt.db, video.data) : undefined;
+    const owner = current && (await getBrand(rt.db, current.brandId))?.slug;
+    const brandSlug = typeof values.brand === "string" ? values.brand : owner;
+    if (!brandSlug) return fail("produce needs --brand <slug> or --video <id>");
     const started = performance.now();
     const took = () => out("Took " + elapsed(performance.now() - started));
     try {
+      if (
+        current &&
+        ["needs_human", "failed"].includes(current.state) &&
+        values.topic === undefined
+      ) {
+        if (owner !== brandSlug) return fail("No matching video for " + brandSlug);
+        if (values.verbose) await explainFailure(rt, current.id, out);
+        return fail(
+          current.id +
+            " " +
+            current.state +
+            " — " +
+            (current.stateDetail ?? current.holdReason ?? current.state),
+        );
+      }
+      if (current?.state !== "rendered") await checkStorage(rt);
       const result = await runProduction(rt, {
-        brandSlug: values.brand,
+        brandSlug,
         videoId: video.success ? video.data : undefined,
         topic: typeof values.topic === "string" ? values.topic : undefined,
         onStage: out,
@@ -56,8 +76,9 @@ export const produceCommand: Command = {
       took();
       return 0;
     } catch (error) {
-      if (values.verbose && error instanceof Error && error.stack) out(String(redact(error.stack)));
-      return fail(String(redact(error instanceof Error ? error.message : String(error))));
+      const problem = failure(error);
+      if (values.verbose && problem.stack) out(problem.stack);
+      return fail(problem.detail);
     }
   },
 };

@@ -1,5 +1,6 @@
 import { it, expect, vi } from "vitest";
 import { VideoId } from "@studio/core";
+import { serviceError } from "../pipeline/failure";
 import { withRetries } from "../local";
 import { produceVideo } from "./orchestration";
 import type { ProductionActivities, Problem } from "./types";
@@ -76,4 +77,32 @@ it("holds only after the runtime exhausts stage retries", async () => {
     state: "needs_human",
     reason: "stage_failed",
   });
+});
+
+it("keeps the class and connection code through a blank aggregate and an activity wrapper", async () => {
+  const acts = fake();
+  const cause = new AggregateError(
+    [Object.assign(new TypeError(""), { code: "ECONNREFUSED" })],
+    "",
+  );
+  acts.voice.mockRejectedValue(new Error("Activity failed", { cause }));
+  const result = await produceVideo(withRetries(acts, { attempts: 2, backoffMs: 0 }), input);
+  if (result.state !== "needs_human") throw new Error("Expected voice hold");
+  expect(result.detail).toMatch(
+    /Voicing the script failed after retries\. Activity failed.*AggregateError.*TypeError.*ECONNREFUSED/,
+  );
+});
+
+it("keeps timeout guidance and strips database credentials through a serialized activity error", async () => {
+  const acts = fake();
+  const timeout = Object.assign(new Error("socket stalled"), { name: "TimeoutError" });
+  const error = serviceError("database", "postgres://user:private@db.example/studio", timeout);
+  if (!(error instanceof Error)) throw new Error("Expected an error");
+  acts.write.mockRejectedValue(new Error("Activity failed", { cause: new Error(error.message) }));
+  const result = await produceVideo(acts, input);
+  if (result.state !== "needs_human") throw new Error("Expected a hold");
+  expect(result.detail).toMatch(
+    /database at db.example:5432.*pnpm stack:up.*DATABASE_URL.*TimeoutError.*socket stalled/,
+  );
+  expect(result.detail).not.toContain("private");
 });

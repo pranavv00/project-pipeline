@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createOfflineRunner } from "@studio/agents";
+import { AgentUnavailableError, createOfflineRunner } from "@studio/agents";
 import {
   ManualClock,
   ReviewAnswer,
@@ -167,6 +167,23 @@ it("holds unsure scores and refuses a passing event after package replacement", 
     /no passing review/,
   );
 });
+it("keeps the underlying reason when packaging cannot get a valid answer", async () => {
+  const id = await rendered();
+  const problem = new AgentUnavailableError("packager", "no answer", {
+    cause: new Error("proxy failed with Bearer abcdefghijklmnop"),
+  });
+  const agents = {
+    ...rt.agents,
+    run: () => Promise.reject(problem),
+  };
+  const result = await runReview({ ...rt, agents }, id, fixture);
+  expect(result.detail).toMatch(
+    /Unable to build a valid package\. .*no answer.*proxy failed with \[redacted\]/,
+  );
+  expect((await getVideo(rt.db, id))?.stateDetail).toBe(result.detail);
+  expect(result.detail).not.toContain("abcdefghijklmnop");
+});
+
 it("checkpoints an outage without manufacturing an approvable review", async () => {
   const id = await rendered();
   const agents = createOfflineRunner({
@@ -335,4 +352,22 @@ it("rejects a quiet, truncated, square render despite passing reviewer scores", 
   expect(result.detail).toContain("loudness");
   expect(result.detail).toContain("instagram_reels: Reels duration");
   expect(result.detail).toContain("youtube_shorts: wrong aspect ratio");
+});
+
+it("holds with the store address and cause when packaging exhausts thumbnail upload retries", async () => {
+  const id = await rendered();
+  const runtime = await createRuntime(
+    {
+      S3_ENDPOINT: "http://127.0.0.1:1",
+      S3_ACCESS_KEY_ID: "fixture",
+      S3_SECRET_ACCESS_KEY: "fixture",
+    },
+    { db: rt.db, clock, agents: rt.agents },
+  );
+  const result = await runReview(runtime, id, fixture);
+  expect(result.hold).toBe("stage_failed");
+  expect(result.detail).toMatch(
+    /Packaging failed after retries\. Cannot reach object store at 127\.0\.0\.1:1.*ECONNREFUSED/,
+  );
+  expect((await getVideo(rt.db, id))?.stateDetail).toBe(result.detail);
 });

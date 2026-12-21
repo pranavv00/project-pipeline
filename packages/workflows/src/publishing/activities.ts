@@ -88,13 +88,15 @@ export function createPublishingActivities(rt: PublishingRuntime): PublishingAct
     };
   }
   return {
-    async alertPublishingFailure(id) {
+    async alertPublishingFailure(id, problem) {
       await raiseAlert(db, {
         videoId: id,
         at: clock.now(),
         level: "critical",
         kind: "publishing_failed",
+        payload: { stack: problem?.stack },
         message:
+          problem?.detail ??
           "Publishing activity exhausted its retries. Check the worker and publication queue.",
         dedupeKey: "publishing_failed:" + id,
       });

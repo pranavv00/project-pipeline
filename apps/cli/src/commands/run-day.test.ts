@@ -1,6 +1,10 @@
-import { it, expect } from "vitest";
+import { createLogger, loadConfig, ManualClock } from "@studio/core";
+import { createRuntime, runResearch } from "@studio/workflows";
+import { S3Store } from "@studio/storage";
+import { produceCommand } from "./produce";
+import { it, expect, vi } from "vitest";
 import type { VideoId } from "@studio/core";
-import { listPublications, listReviews } from "@studio/db";
+import { getVideo, listOpenAlerts, listPublications, listReviews } from "@studio/db";
 import { temporary } from "@studio/media/ffmpeg";
 import { setup } from "@studio/workflows/testing";
 import { runDay } from "./run-day";
@@ -143,3 +147,111 @@ it("names a failed video and returns a nonzero status", () =>
       await rt.db.close();
     }
   }));
+
+const remote = {
+  S3_ENDPOINT: "http://127.0.0.1:1",
+  S3_ACCESS_KEY_ID: "fixture",
+  S3_SECRET_ACCESS_KEY: "fixture",
+};
+
+it("warns once about mixed storage and refuses a closed port before approving anything", () =>
+  temporary(async (dir) => {
+    const warnings: string[] = [];
+    const rt = await createRuntime(
+      { ...remote, STUDIO_EMBEDDED_DIR: dir },
+      {
+        clock: new ManualClock("2026-12-21T01:00:00Z"),
+        log: createLogger((line) => warnings.push(line)),
+      },
+    );
+    try {
+      await runResearch(rt, { brandSlug: "demo" });
+      const videos = async () => (await rt.db.query("SELECT * FROM videos ORDER BY id")).rows;
+      const before = await videos();
+      expect(before.length).toBeGreaterThan(0);
+      const lines: string[] = [];
+      const ctx = {
+        rt,
+        args: [],
+        values: { brand: "demo", "approve-held": true },
+        out: (s: string) => lines.push(s),
+        fail: (s: string) => {
+          lines.push(s);
+          return 1;
+        },
+      };
+      expect(await runDay(ctx)).toBe(1);
+      expect(await runDay(ctx)).toBe(1);
+      expect(
+        warnings.filter((line) => /Mixed setup.*embedded database.*remote object store/.test(line)),
+      ).toHaveLength(1);
+      expect(lines[0]).toMatch(
+        /object store.*127\.0\.0\.1:1.*pnpm stack:up.*S3_ENDPOINT.*ECONNREFUSED/,
+      );
+      expect(await videos()).toEqual(before);
+      expect(await listOpenAlerts(rt.db)).toHaveLength(1);
+    } finally {
+      await rt.close();
+    }
+  }));
+
+it("stops the slate on a later upload failure and retains a safe trace for a second command", () =>
+  temporary(async (dir) => {
+    const { rt, id, options } = await setup(dir, [], false, true);
+    try {
+      const token = "ya29.abcdefghijklmnopqrstuvwxyz";
+      const cause = Object.assign(new Error("socket refused " + token), { code: "ECONNREFUSED" });
+      const store = new S3Store(loadConfig(remote).s3!);
+      const check = vi.spyOn(store, "check").mockResolvedValue();
+      vi.spyOn(store, "head").mockResolvedValue(undefined);
+      const put = vi.spyOn(store, "put").mockRejectedValue(new Error("upload failed", { cause }));
+      vi.spyOn(store, "putFile").mockRejectedValue(cause);
+      rt.config.s3 = loadConfig(remote).s3;
+      rt.store = store;
+      const lines: string[] = [];
+      const ctx = {
+        rt,
+        args: [],
+        values: { brand: "demo", "approve-held": true, verbose: true },
+        out: (s: string) => lines.push(s),
+        fail: (s: string) => {
+          lines.push(s);
+          return 1;
+        },
+      };
+      expect(await runDay(ctx, options)).toBe(1);
+      expect(check).toHaveBeenCalledOnce();
+      expect(put).toHaveBeenCalledTimes(3);
+      const video = await getVideo(rt.db, id);
+      expect(video?.stateDetail).toMatch(
+        /Voicing.*object store.*127\.0\.0\.1:1.*socket refused \[redacted\].*ECONNREFUSED/,
+      );
+      const alerts = await listOpenAlerts(rt.db);
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]?.message).toContain("socket refused [redacted]");
+      expect(lines.join("\n")).toMatch(/at .*run-day.test.ts/);
+      expect(JSON.stringify([lines, video, alerts])).not.toContain(token);
+      expect(lines.filter((line) => line.includes("operator sign-off"))).toHaveLength(1);
+      lines.length = 0;
+      expect(await produceCommand.run({ ...ctx, values: { video: id, verbose: true } })).toBe(1);
+      expect(lines.join("\n")).toMatch(/at .*run-day.test.ts/);
+      expect(lines.join("\n")).not.toContain(token);
+      expect(check).toHaveBeenCalledOnce();
+    } finally {
+      await rt.db.close();
+    }
+  }));
+
+it("checks Postgres at startup without exposing the connection credentials", async () => {
+  const lines: string[] = [];
+  const startup = createRuntime(
+    { DATABASE_URL: "postgres://studio:private@127.0.0.1:1/studio" },
+    { log: createLogger((line) => lines.push(line)) },
+  );
+  await expect(startup).rejects.toThrow(
+    /database at 127\.0\.0\.1:1.*pnpm stack:up.*DATABASE_URL.*ECONNREFUSED/,
+  );
+  await expect(startup).rejects.not.toThrow("private");
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatch(/Mixed setup.*remote database.*local object folder/);
+});
