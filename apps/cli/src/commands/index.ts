@@ -12,6 +12,7 @@ import { autonomyCommand } from "./autonomy";
 import { brandCommand } from "./brand";
 import { inboxCommand } from "./inbox";
 import { killSwitchCommand } from "./kill-switch";
+import { filmCommand } from "./film";
 import { produceCommand } from "./produce";
 import { filmProofCommand } from "./film-proof";
 import { editCommand } from "./edit";
@@ -33,6 +34,7 @@ export const COMMANDS: readonly Command[] = [
   runDayCommand,
   scheduleCommand,
   produceCommand,
+  filmCommand,
   filmProofCommand,
   editCommand,
   reviewCommand,

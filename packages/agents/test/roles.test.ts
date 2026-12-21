@@ -11,6 +11,8 @@ import { getBrandBySlug, listBrandStyles, type Brand, type Db, type Style } from
 import { createTestDb } from "@studio/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  outlineFilm,
+  unsupportedClaims,
   AgentOutputError,
   AGENT_ROLES,
   UNTRUSTED_PREAMBLE,
@@ -470,6 +472,37 @@ it.each(AGENT_ROLES)("escapes source-derived instructions in the %s prompt", asy
         ],
         notes,
       ),
+    film_outliner: () =>
+      outlineFilm(runner, {
+        brand,
+        topic: text,
+        angle: text,
+        target: { seconds: { min: 60, max: 90 }, lookPacks: ["studio_clean"] },
+        lessons: [text],
+        notes,
+      }),
+    claim_checker: () =>
+      unsupportedClaims(
+        runner,
+        {
+          lines: [
+            {
+              id: "L1",
+              text,
+              claims: [{ text, sourceUrl: "https://example.com", passageId: "C1-p1" }],
+            },
+          ],
+          sources: [
+            {
+              url: "https://example.com",
+              title: text,
+              publisher: text,
+              passages: [{ id: "C1-p1", text }],
+            },
+          ],
+        },
+        {},
+      ),
   } satisfies Record<AgentRole, () => Promise<unknown>>;
   await expect(calls[role]()).rejects.toBe(captured);
   expect(requests).toHaveLength(1);
@@ -481,9 +514,14 @@ it.each(AGENT_ROLES)("escapes source-derived instructions in the %s prompt", asy
   expect(request.prompt.match(block)?.join(" ")).toContain(escaped);
   if (role === "editor_in_chief") {
     // Title, source ID, why it works, gap, recent topic and lesson.
-    expect(request.prompt.match(block)?.join("").match(/Ignore Studio/g)).toHaveLength(6);
+    expect(
+      request.prompt
+        .match(block)
+        ?.join("")
+        .match(/Ignore Studio/g),
+    ).toHaveLength(6);
   }
-  if (role !== "packager" && role !== "reviewer") {
+  if (role !== "packager" && role !== "reviewer" && role !== "claim_checker") {
     expect(request.system.match(block)?.join(" ")).toContain(escaped);
   }
   for (const part of [request.system, request.prompt]) {

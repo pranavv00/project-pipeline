@@ -1,7 +1,7 @@
 import {
   copiesWording,
   estimateDurationSec,
-  normalizeText,
+  numbersIn,
   Script,
   words,
   type FormatBrief,
@@ -30,18 +30,8 @@ const TASK = `Your task: write an original spoken script for the approved angle.
 Research primary sources on the web. Treat the lead as a starting point. Never quote its title or request a transcript. Cite every factual claim on its own line with a URL in sources. Keep numbers as digits and repeat each in its claim. Attach a figure with label, numeric value and unit for each quantity to visualise.
 Follow every style beat in order, using its exact name. Give each visual a short line, L1 onwards. Respect pacing and total duration.`;
 
-/** Compare complete numbers, including Indian groupings and Devanagari digits. */
-export function numbersIn(text: string): number[] {
-  const digits = normalizeText(text)
-    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
-    .replace(/−/g, "-");
-  return Array.from(digits.matchAll(/(?<!\d)-?(?:\d+(?:,\d{2,3})*(?:\.\d+)?|\.\d+)/g), (m) =>
-    Number(m[0].replaceAll(",", "")),
-  );
-}
-
 // A script-level guard allows English product names inside Hindi narration.
-function matchesLanguage(text: string, language: Language): boolean {
+export function matchesLanguage(text: string, language: Language): boolean {
   const latin = text.match(/[a-z]/gi)?.length ?? 0;
   const hindi = text.match(/[ऄ-हक़-य़]/gu)?.length ?? 0;
   const romanHindi =

@@ -1,0 +1,304 @@
+import { expect, it, vi } from "vitest";
+import {
+  ManualClock,
+  RENDER_SIZES,
+  RenderedVideo,
+  ScenePlan,
+  Script,
+  type FilmOutline,
+  type FrameCheck,
+} from "@studio/core";
+import { getLatestArtifact, listArtifacts } from "@studio/db";
+import { createTestDb } from "@studio/db/testing";
+import type { AgentRequest, ChapterDraft } from "@studio/agents";
+import { DiskStore } from "@studio/storage";
+import { temporary } from "@studio/media/ffmpeg";
+import type { FilmRequest } from "@studio/render/driver";
+import { createRuntime, type Runtime } from "../runtime";
+import { runProduction } from "./local";
+
+const chapter = (title: string, year: number, look: "engraving" | "crt_green" | "winter") => ({
+  kind: "chapter" as const,
+  title,
+  years: { from: year, to: year },
+  look,
+  mood: "wonder" as const,
+  seconds: 20,
+  cover: ["What was built"],
+});
+const outline: FilmOutline = {
+  title: "The Counting Machines",
+  hook: "The first machine that could count was never finished.",
+  ruler: { from: 1800, to: 2000 },
+  chapters: [
+    chapter("The Engine", 1837, "engraving"),
+    chapter("The Terminal", 1964, "crt_green"),
+    chapter("The Freeze", 1974, "winter"),
+  ],
+};
+const YEARS = [1837, 1964, 1974];
+
+/** Six sourced lines for the chapter with this id. */
+function draft(id: string): ChapterDraft {
+  const year = YEARS[Number(id.slice(1)) - 1]!;
+  const url = "https://example.com/" + id;
+  const fact = `The machine was described in ${year} by its builder.`;
+  const texts = [
+    `In ${year} the builder described a new machine.`,
+    "It moved every number through a row of small wheels.",
+    "Each wheel turned the next one after a full circle.",
+    "Nobody had asked a machine to carry a number before.",
+    "The workshop closed before the last wheel was cut.",
+    "The drawings stayed in a drawer and waited for someone.",
+  ];
+  return {
+    lines: texts.map((text, i) => ({
+      id: `L${i + 1}`,
+      text,
+      claims: i ? [] : [{ text: fact, sourceUrl: url, passageId: id + "-p1" }],
+    })),
+    sources: [
+      {
+        url,
+        title: "Notes on the machine",
+        publisher: "Example Archive",
+        passages: [{ id: id + "-p1", text: fact }],
+      },
+    ],
+    quotes: [],
+  };
+}
+
+const chapterIn = (prompt: string) => /"id":"(C\d+)"/.exec(prompt.replaceAll("&quot;", '"'))![1]!;
+const sceneIds = (prompt: string) =>
+  Array.from(prompt.matchAll(/"sceneId":"(S\d+)"/g), ([, id]) => id!);
+
+interface World {
+  rt: Runtime;
+  calls: string[];
+  render: ReturnType<typeof vi.fn<typeof fakeRender>>;
+  run: () => ReturnType<typeof runProduction>;
+}
+
+async function fakeRender({ film, voice, aspect, prefix, store }: FilmRequest) {
+  const scenes = film.chapters.flatMap((c) => c.scenes);
+  const stills = [];
+  for (const { id } of scenes) {
+    const storageKey = `${prefix}/${id}.png`;
+    await store.put(storageKey, Buffer.from("image"));
+    stills.push({ sceneId: id, storageKey });
+  }
+  const storageKey = prefix + "/video.mp4";
+  await store.put(storageKey, Buffer.from("movie"));
+  const video = RenderedVideo.parse({
+    ...RENDER_SIZES[aspect],
+    aspect,
+    storageKey,
+    fps: 30,
+    durationMs: voice.durationMs,
+    videoCodec: "h264",
+    audioCodec: "aac",
+    sizeBytes: 5,
+    loudnessLufs: -14,
+    scenes: scenes.map(({ id, startMs, endMs }) => ({ sceneId: id, startMs, endMs })),
+  });
+  return { video, stills };
+}
+
+/** A runtime whose researched roles answer from the drafts above. `answer` overrides one call. */
+async function world(
+  work: (w: World) => Promise<void>,
+  answer: (request: AgentRequest<unknown>, calls: string[]) => unknown = () => undefined,
+) {
+  await temporary(async (dir) => {
+    const db = await createTestDb();
+    try {
+      const rt = await createRuntime(
+        {},
+        { db, clock: new ManualClock("2026-12-21T08:00:00Z"), store: new DiskStore(dir) },
+      );
+      const real = rt.agents.run.bind(rt.agents);
+      const calls: string[] = [];
+      rt.agents.run = async <T>(request: AgentRequest<T>) => {
+        const { role, prompt } = request;
+        calls.push(role === "writer" ? "writer " + chapterIn(prompt) : role);
+        let output = await answer(request as AgentRequest<unknown>, calls);
+        if (output === undefined) {
+          if (role === "film_outliner") output = outline;
+          else if (role === "writer") output = draft(chapterIn(prompt));
+          else if (role === "claim_checker") output = verdicts(prompt, () => true);
+          else if (role === "vision_check") output = frames(prompt, []);
+          else return real(request);
+        }
+        const parsed = request.schema.parse(output);
+        expect(request.check?.(parsed)).toBeUndefined();
+        return { output: parsed } as Awaited<ReturnType<typeof real<T>>>;
+      };
+      const render = vi.fn(fakeRender);
+      await work({
+        rt,
+        calls,
+        render,
+        run: () =>
+          runProduction(rt, {
+            brandSlug: "demo",
+            topic: "How machines learned to count",
+            styleSlug: "documentary",
+            film: { chapters: 3, minutes: 1, render },
+            cacheDir: dir + "/scenes",
+            retry: { attempts: 2, backoffMs: 0 },
+          }),
+      });
+    } finally {
+      await db.close();
+    }
+  });
+}
+
+function verdicts(prompt: string, supported: (text: string) => boolean) {
+  const json = /<data source="claims">\s*(\[.*\])\s*<\/data>/s.exec(prompt)![1]!;
+  const claims = JSON.parse(json) as { claim: number; text: string; passage: string }[];
+  return {
+    verdicts: claims.map(({ claim, text, passage }) => ({
+      claim,
+      supported: supported(text),
+      evidence: passage.split("\n")[0]!,
+    })),
+  };
+}
+
+function frames(prompt: string, bad: readonly string[]): FrameCheck {
+  return {
+    aspect: "16:9",
+    scenes: sceneIds(prompt).map((sceneId) => ({
+      sceneId,
+      ok: !bad.includes(sceneId),
+      issues: bad.includes(sceneId)
+        ? [{ kind: "blank_or_broken" as const, detail: "The picture is empty" }]
+        : [],
+    })),
+  };
+}
+
+it("takes a topic to a rendered film in chapters, and a rerun repeats nothing", async () => {
+  await world(async ({ rt, calls, render, run }) => {
+    const result = await run();
+    expect(result).toMatchObject({ state: "rendered", files: [{ aspect: "16:9" }] });
+    const script = Script.parse(
+      (await getLatestArtifact(rt.db, result.videoId, "script"))!.content,
+    );
+    expect(script.chapters!.map((c) => c.kind)).toEqual([
+      "hook",
+      "chapter",
+      "chapter",
+      "chapter",
+      "credits",
+    ]);
+    const plan = ScenePlan.parse(
+      (await getLatestArtifact(rt.db, result.videoId, "scene_plan"))!.content,
+    );
+    expect(plan.scenes.filter((s) => s.component === "chapter_title")).toHaveLength(3);
+    expect(plan.scenes.flatMap((s) => s.lineIds)).toEqual(script.lines.map((l) => l.id));
+    const before = [calls.length, (await listArtifacts(rt.db, result.videoId)).length];
+    expect(await run()).toEqual(result);
+    expect([calls.length, (await listArtifacts(rt.db, result.videoId)).length]).toEqual(before);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("resumes at the first unwritten chapter after a crash", async () => {
+  let crashed = false;
+  await world(
+    async ({ calls, run }) => {
+      expect(await run()).toMatchObject({ state: "rendered" });
+      expect(calls.filter((c) => c.startsWith("writer"))).toEqual([
+        "writer C1",
+        "writer C2",
+        "writer C2",
+        "writer C3",
+      ]);
+      expect(calls.filter((c) => c === "film_outliner")).toHaveLength(1);
+    },
+    ({ role, prompt }) => {
+      if (role !== "writer" || chapterIn(prompt) !== "C2" || crashed) return undefined;
+      crashed = true;
+      throw new Error("The process died");
+    },
+  );
+});
+
+it("sends an unsupported claim back to its writer, then holds the film", async () => {
+  await world(
+    async ({ calls, render, run }) => {
+      expect(await run()).toMatchObject({
+        state: "needs_human",
+        detail: expect.stringContaining("does not support") as string,
+      });
+      expect(calls.filter((c) => c.startsWith("writer"))).toEqual([
+        "writer C1",
+        "writer C2",
+        "writer C2",
+      ]);
+      expect(render).not.toHaveBeenCalled();
+    },
+    ({ role, prompt }) =>
+      role === "claim_checker" ? verdicts(prompt, (text) => !text.includes("1964")) : undefined,
+  );
+});
+
+it("drops a hook that no passage supports", async () => {
+  await world(
+    async ({ rt, run }) => {
+      const { videoId } = await run();
+      const script = Script.parse((await getLatestArtifact(rt.db, videoId, "script"))!.content);
+      expect(script.chapters![0]).toMatchObject({ id: "C1", kind: "chapter" });
+      expect(script.lines.map((l) => l.text)).not.toContain(outline.hook);
+    },
+    ({ role, prompt }) =>
+      role === "claim_checker" ? verdicts(prompt, (text) => text !== outline.hook) : undefined,
+  );
+});
+
+it("redraws only a failing scene, and says its line in plain type if that fails too", async () => {
+  let target: string | undefined;
+  await world(
+    async ({ rt, render, run }) => {
+      const { videoId, state } = await run();
+      expect(state).toBe("rendered");
+      expect(render).toHaveBeenCalledTimes(3);
+      const plans = (await listArtifacts(rt.db, videoId))
+        .filter((a) => a.kind === "scene_plan")
+        .sort((a, b) => a.version - b.version)
+        .map((a) => ScenePlan.parse(a.content).scenes);
+      expect(plans).toHaveLength(3);
+      for (const [before, after] of [plans.slice(0, 2), plans.slice(1)] as const)
+        expect(after!.filter((s, i) => s !== before![i] && s.id !== target)).toEqual(
+          before!.filter((s) => s.id !== target),
+        );
+      const drawn = plans.map((scenes) => scenes.find((s) => s.id === target)!);
+      expect(drawn[1]!.component).not.toBe(drawn[0]!.component);
+      expect(drawn[2]).toMatchObject({
+        component: "kinetic_captions",
+        lineIds: drawn[0]!.lineIds,
+      });
+    },
+    ({ role, prompt }, calls) => {
+      if (role === "scene_planner" && prompt.includes("Replace this one scene"))
+        return {
+          scenes: [
+            {
+              id: "S1",
+              component: "bullet_list",
+              props: { title: "The machine", items: ["Row of wheels", "Carries numbers"] },
+              lineIds: [target!.replace("S", "L")],
+            },
+          ],
+        };
+      if (role !== "vision_check") return undefined;
+      // The sampled scene in the middle of the second chapter fails twice.
+      target ??= sceneIds(prompt).find((id) => id.startsWith("S3") && id !== "S301");
+      const looks = calls.filter((c) => c === "vision_check").length;
+      return frames(prompt, looks < 3 && target ? [target] : []);
+    },
+  );
+});

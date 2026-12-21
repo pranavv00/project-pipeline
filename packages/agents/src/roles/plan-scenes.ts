@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   PARTS,
   COMPONENT_PROPS,
+  numbersIn,
   ScenePlan,
   validateScenePlan,
   words,
@@ -18,7 +19,9 @@ import type { BrainNote } from "../brain/brain";
 import { dataBlock, systemPrompt } from "../runner/prompt";
 import type { AgentRequest, AgentRunner } from "../runner/types";
 import { describeBrand, roleNotes } from "./shared";
-import { numbersIn } from "./write-script";
+
+/** What planning needs of a script: a film plans one chapter of it at a time. */
+export type PlanScript = Pick<Script, "lines" | "sources" | "styleSlug" | "chapters">;
 
 export interface PlanScenesInput {
   brand: Brand;
@@ -32,7 +35,11 @@ export interface PlanScenesInput {
 const TASK = `Your task: plan the visuals from the narration. Use only the listed components and their exact props. Write short on-screen copy in the script language. Cover each whole line once, in order, starting with S1. Vary components with the content, never the same component three times running. Finish with exactly one end_card.
 Only show chart values and stats from claim figures, in their original units. Credit chart sources. Fix any previous problems.`;
 
-function checkPlan(plan: ScenePlan, { style, script }: PlanScenesInput): string | undefined {
+/** Chart values and stats must be claim figures in their own units. */
+export function checkPlan(
+  plan: ScenePlan,
+  { style, script }: { style: { spec: Pick<Style["spec"], "components"> }; script: PlanScript },
+): string | undefined {
   const errors = validateScenePlan(plan, script, style.spec);
   if (errors.length) return dataBlock("scene validation errors", JSON.stringify(errors));
   const claims = script.lines.flatMap((l) => l.claims);
@@ -75,17 +82,19 @@ function checkPlan(plan: ScenePlan, { style, script }: PlanScenesInput): string 
   return undefined;
 }
 
+/** The parts a planner may use, with their exact props. */
+export function partCatalog(components: readonly ComponentId[]): string {
+  return JSON.stringify(
+    components.map((id) => [id, PARTS[id].note, z.toJSONSchema(COMPONENT_PROPS[id])]),
+  );
+}
+
 /** Choose and validate renderable scenes, including any requested repairs. */
 export async function planScenes(runner: AgentRunner, input: PlanScenesInput): Promise<ScenePlan> {
   const { brand, style, script, problems } = input;
-  const catalog = style.spec.components.map((id) => [
-    id,
-    PARTS[id].note,
-    z.toJSONSchema(COMPONENT_PROPS[id]),
-  ]);
   const prompt = [
     `Style ${style.slug}. ${style.spec.pacing} ${style.spec.notes}`,
-    JSON.stringify(catalog),
+    partCatalog(style.spec.components),
     dataBlock("script", JSON.stringify(script)),
     dataBlock("previous problems", JSON.stringify(problems ?? [])),
   ].join("\n\n");
@@ -124,9 +133,9 @@ function shorten(text: string, max: number): string {
   return cut.replace(TRAILING, "") || cut;
 }
 
-type Visual = Pick<Scene, "component" | "props">;
+export type Visual = Pick<Scene, "component" | "props">;
 
-function choices(line: ScriptLine, script: Script): Visual[] {
+export function choices(line: ScriptLine, script: Pick<Script, "sources">): Visual[] {
   const { text, claims } = line;
   const visuals: Visual[] = [];
   const add = (component: ComponentId, props: Scene["props"]) => {

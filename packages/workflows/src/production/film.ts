@@ -1,0 +1,569 @@
+import {
+  AgentOutputError,
+  checkSceneText,
+  checkFrames,
+  ChapterDraft,
+  notesForRole,
+  outlineFilm,
+  planChapter,
+  unsupportedClaims,
+  writeChapter,
+} from "@studio/agents";
+import {
+  chapterTitle,
+  DesignTokens,
+  fallbackScene,
+  FilmOutline,
+  filmChapters,
+  filmPlan,
+  FormatBrief,
+  FrameCheck,
+  LookPackId,
+  MAX_FALLBACK_SHARE,
+  outlineChapters,
+  PARTS,
+  RenderedVideo,
+  Scene,
+  ScenePlan,
+  Script,
+  StyleSpec,
+  validateFilm,
+  validateQuotes,
+  validateScenePlan,
+  VoiceTrack,
+  type AspectRatio,
+  type Chapter,
+  type VideoEvent,
+  type VideoId,
+} from "@studio/core";
+import {
+  getLatestArtifact,
+  saveArtifact,
+  type Brand,
+  type NewArtifact,
+  type Style,
+  type Video,
+} from "@studio/db";
+import { temporary } from "@studio/media/ffmpeg";
+import {
+  chapterInputs,
+  LOOK_PACKS,
+  renderFilmProduction,
+  retireScenes,
+  type Delivery,
+} from "@studio/render/driver";
+import { sceneTextMetrics } from "@studio/render/text-metrics";
+import { tokensForStyle } from "@studio/render/tokens";
+import { join } from "node:path";
+import type { Runtime } from "../runtime";
+import type { Outcome, Problem, ProductionActivities } from "./types";
+
+export interface FilmOptions {
+  /** Numbered chapters. The outliner decides when absent. */
+  chapters?: number;
+  minutes?: number;
+  render?: typeof renderFilmProduction;
+}
+
+/** What a film's stages borrow from production: keyed artifacts, events, progress and failure handling. */
+export interface Stage {
+  rt: Runtime;
+  prefix: string;
+  reuseScript: boolean;
+  reusePlan: boolean;
+  cacheDir?: string;
+  done: (line: string) => void;
+  context: (videoId: VideoId) => Promise<{
+    video: Video;
+    brand: Brand;
+    style: Style;
+    scope: { brandId: Brand["id"]; videoId: VideoId };
+  }>;
+  saved: (
+    videoId: VideoId,
+    key: string,
+  ) => Promise<{ content?: unknown; meta: Record<string, unknown> } | undefined>;
+  feedback: (videoId: VideoId) => Promise<string>;
+  progress: (videoId: VideoId, stage: string, activity: string) => Promise<void>;
+  event: (videoId: VideoId, action: VideoEvent, key: string, actor: string) => Promise<void>;
+  agent: <T extends object>(work: () => Promise<T | Outcome<T>>) => Promise<Outcome<T>>;
+}
+
+// A hundred ids per chapter, so a chapter's lines and scenes keep theirs when another one changes.
+const numbered = (letter: "L" | "S", chapterId: string, i: number) =>
+  letter + String((Number(chapterId.slice(1)) + 1) * 100 + i + 1);
+
+const CLOSING: Record<Script["language"], string> = {
+  en: "Every source behind this film is listed in the description.",
+  hi: "इस फ़िल्म का हर स्रोत विवरण में दिया गया है।",
+  hinglish: "Is film ka har source description mein diya gaya hai.",
+};
+
+/** The chapters' drafts as one script with film-wide line ids, opened by the hook and closed by the credits. */
+export function joinChapters(
+  outline: FilmOutline,
+  drafts: readonly ChapterDraft[],
+  { language, styleSlug, hook }: Pick<Script, "language" | "styleSlug"> & { hook: boolean },
+): Script {
+  const chapters = filmChapters(outline, hook);
+  const written = new Map(outlineChapters(outline).map(({ id }, i) => [id, drafts[i]!.lines]));
+  const sources = new Map<string, Script["sources"][number]>();
+  for (const source of drafts.flatMap((d) => d.sources)) {
+    const known = sources.get(source.url);
+    sources.set(source.url, {
+      ...source,
+      ...known,
+      passages: [...(known?.passages ?? []), ...(source.passages ?? [])],
+    });
+  }
+  return Script.parse({
+    language,
+    styleSlug,
+    workingTitle: outline.title,
+    chapters,
+    quotes: drafts.flatMap((d) => d.quotes),
+    sources: [...sources.values()],
+    lines: chapters.flatMap(({ id: chapterId, kind: beat }) => {
+      const spoken = beat === "hook" ? outline.hook : CLOSING[language];
+      return (written.get(chapterId) ?? [{ text: spoken, claims: [] }]).map((line, i) => ({
+        ...line,
+        id: numbered("L", chapterId, i),
+        chapterId,
+        beat,
+      }));
+    }),
+  });
+}
+
+/** The hook as a claim against everything the chapters saved. */
+function hookClaim(
+  { hook }: FilmOutline,
+  drafts: readonly ChapterDraft[],
+): Parameters<typeof unsupportedClaims>[1] {
+  const [url, passageId] = ["https://film.invalid/hook", "C0-p1"];
+  const text = drafts
+    .flatMap((d) => d.sources.flatMap((s) => s.passages?.map((p) => p.text) ?? []))
+    .join("\n");
+  return {
+    lines: [{ id: "L1", text: hook, claims: [{ text: hook, sourceUrl: url, passageId }] }],
+    sources: [{ url, title: "Film", publisher: "Film", passages: [{ id: passageId, text }] }],
+  };
+}
+
+/** The spoken opening and closing lines, as large type. */
+function bookend(lines: Script["lines"], script: Script): Scene {
+  return fallbackScene(
+    {
+      id: "S1",
+      component: "kinetic_captions",
+      props: {},
+      lineIds: lines.map((l) => l.id),
+      transition: "cut",
+    },
+    script,
+  );
+}
+
+/** The stages a film does differently. Voice, events, holds and repair counting are production's own. */
+export function createFilmActivities(
+  stage: Stage,
+  options: FilmOptions = {},
+): Pick<ProductionActivities, "write" | "plan" | "render" | "check" | "complete"> {
+  const { rt, prefix, saved, progress, agent, event, context, done } = stage;
+  const { db, store, agents } = rt;
+  const save = (videoId: VideoId, key: string, artifact: Omit<NewArtifact, "videoId">) =>
+    saveArtifact(db, { ...artifact, videoId, idempotencyKey: prefix + key });
+  const scriptOf = async (videoId: VideoId) =>
+    Script.parse((await saved(videoId, "script"))?.content);
+  const linesOf = (script: Script, chapter: Chapter) =>
+    script.lines.filter((l) => l.chapterId === chapter.id);
+
+  async function outlineOf(videoId: VideoId): Promise<FilmOutline> {
+    const row = await saved(videoId, "outline");
+    if (row) return FilmOutline.parse(row.content);
+    await progress(videoId, "film_outliner", "Outlining the chapters");
+    const { brand, video, style, scope } = await context(videoId);
+    const brief = await getLatestArtifact(db, videoId, "brief");
+    const { lengthSec, lookPacks } = style.spec;
+    const seconds = options.minutes ? options.minutes * 60 : undefined;
+    const outline = await outlineFilm(agents, {
+      brand,
+      scope,
+      topic: video.topic,
+      angle: video.angle ?? video.topic,
+      brief: brief ? FormatBrief.parse(brief.content) : undefined,
+      target: {
+        chapters: options.chapters,
+        seconds: seconds ? { min: seconds * 0.8, max: seconds * 1.15 } : lengthSec,
+        lookPacks: lookPacks ?? LookPackId.options,
+      },
+      lessons: [await stage.feedback(videoId)].filter(Boolean),
+      notes: await notesForRole("film_outliner", brand.slug),
+    });
+    await save(videoId, "outline", {
+      kind: "film_outline",
+      createdBy: "film_outliner",
+      content: outline,
+    });
+    done(`Outlined ${outline.chapters.length} chapters: ${outline.title}`);
+    return outline;
+  }
+
+  /** The renderer's inputs for one revision, on the voice's clock. */
+  async function filmOf(videoId: VideoId, revision: number) {
+    const row = await saved(videoId, "plan:" + revision);
+    const plan = ScenePlan.parse(row?.content);
+    const spec = StyleSpec.parse(row?.meta.spec);
+    const tokens = DesignTokens.parse(row?.meta.tokens);
+    const script = await scriptOf(videoId);
+    const voice = VoiceTrack.parse((await saved(videoId, "voice"))?.content);
+    return { plan, spec, tokens, script, voice, film: filmPlan(script, plan, voice, LOOK_PACKS) };
+  }
+
+  async function savePlan(
+    videoId: VideoId,
+    revision: number,
+    { spec, tokens }: { spec: unknown; tokens: unknown },
+    scenes: readonly Scene[],
+    fallback: readonly string[],
+  ) {
+    const { styleSlug } = await scriptOf(videoId);
+    await save(videoId, "plan:" + revision, {
+      kind: "scene_plan",
+      createdBy: "scene_planner",
+      content: ScenePlan.parse({ styleSlug, scenes }),
+      meta: { spec, tokens, fallback },
+    });
+  }
+
+  async function firstPlan(videoId: VideoId) {
+    const { brand, style, scope } = await context(videoId);
+    const script = await scriptOf(videoId);
+    const { ruler } = await outlineOf(videoId);
+    const notes = await notesForRole("scene_planner", brand.slug);
+    const scenes: Scene[] = [];
+    for (const chapter of script.chapters!) {
+      const key = "chapter-plan:" + chapter.id;
+      let content = (await saved(videoId, key))?.content;
+      if (!content) {
+        await progress(videoId, "scene_planner", "Planning " + chapter.title);
+        const lines = linesOf(script, chapter);
+        const titled = chapter.kind === "chapter";
+        const drawn =
+          chapter.kind === "hook" || chapter.kind === "credits"
+            ? [bookend(lines, script)]
+            : await planChapter(agents, {
+                brand,
+                scope,
+                notes,
+                script,
+                chapter,
+                lines: titled ? lines.slice(1) : lines,
+                components: style.spec.components,
+              });
+        const card = titled && {
+          component: "chapter_title" as const,
+          props: chapterTitle(chapter, ruler),
+          lineIds: [lines[0]!.id],
+          transition: "fade" as const,
+        };
+        content = [...(card ? [card] : []), ...drawn].map((scene, i) =>
+          Scene.parse({ ...scene, id: numbered("S", chapter.id, i) }),
+        );
+        await save(videoId, key, {
+          kind: "chapter_plan",
+          variant: chapter.id,
+          createdBy: "scene_planner",
+          content,
+        });
+        done("Planned " + chapter.title);
+      }
+      scenes.push(...Scene.array().parse(content));
+    }
+    const plan = ScenePlan.parse({ styleSlug: script.styleSlug, scenes });
+    const problems = [
+      ...validateFilm(script, ruler, plan),
+      ...validateScenePlan(plan, script, style.spec),
+    ].map(({ sceneId, problem }) => [sceneId, problem].filter(Boolean).join(" "));
+    if (problems.length) return problems;
+    await savePlan(
+      videoId,
+      0,
+      { spec: style.spec, tokens: tokensForStyle(brand.profile.designTokens, style.spec) },
+      scenes,
+      [],
+    );
+    return [];
+  }
+
+  /** Redraw only the scenes that failed. The second time, say the line in plain type instead. */
+  async function repair(videoId: VideoId, revision: number, problems: readonly Problem[]) {
+    const { brand, style, scope } = await context(videoId);
+    const script = await scriptOf(videoId);
+    const before = await saved(videoId, "plan:" + (revision - 1));
+    const { scenes } = ScenePlan.parse(before?.content);
+    const fallback = new Set(before?.meta.fallback as string[] | undefined);
+    for (const { sceneId, issues } of problems) {
+      const at = scenes.findIndex((s) => s.id === sceneId);
+      const scene = scenes[at];
+      // Code draws the title card from the checked outline, so there is nothing to replan.
+      if (!scene || scene.component === "chapter_title") continue;
+      const lines = script.lines.filter((l) => scene.lineIds.includes(l.id));
+      const chapter = script.chapters!.find((c) => c.id === lines[0]!.chapterId)!;
+      await progress(videoId, "scene_planner", `Redrawing ${sceneId} in ${chapter.title}`);
+      let next: Scene | undefined;
+      if (revision < 2) {
+        const others = scenes.filter((s) =>
+          linesOf(script, chapter).some((l) => l.id === s.lineIds[0]),
+        );
+        // The rest of the chapter has used up some parts, and its neighbours rule out repeats.
+        const free = style.spec.components.filter(
+          (id) =>
+            others.filter((s) => s.component === id).length < PARTS[id].maxPerChapter &&
+            id !== scenes[at - 1]?.component &&
+            id !== scenes[at + 1]?.component,
+        );
+        [next] = await planChapter(agents, {
+          brand,
+          scope,
+          script,
+          chapter,
+          lines,
+          components: free,
+          repair: { scene, problems: issues.map((i) => i.detail) },
+        }).catch((error: unknown) => {
+          // No valid redraw becomes plain type. An outage or a spent budget still stops the film.
+          if (error instanceof AgentOutputError) return [];
+          throw error;
+        });
+      }
+      if (next) scenes[at] = { ...next, id: scene.id, transition: scene.transition };
+      else {
+        scenes[at] = fallbackScene(scene, script);
+        fallback.add(scene.id);
+      }
+    }
+    if (fallback.size > scenes.length * MAX_FALLBACK_SHARE)
+      return `${fallback.size} of ${scenes.length} scenes could not be drawn: ${[...fallback].join(", ")}`;
+    const { spec, tokens } = before!.meta;
+    await savePlan(videoId, revision, { spec, tokens }, scenes, [...fallback]);
+    return undefined;
+  }
+
+  return {
+    async write({ videoId }) {
+      if (stage.reuseScript) return { ok: true };
+      const result = await agent(async () => {
+        if (await saved(videoId, "script")) return {};
+        const { brand, style, scope } = await context(videoId);
+        const outline = await outlineOf(videoId);
+        const chapters = outlineChapters(outline);
+        const notes = await notesForRole("writer", brand.slug);
+        const drafts: ChapterDraft[] = [];
+        for (const [index, chapter] of chapters.entries()) {
+          const key = "chapter:" + chapter.id;
+          const row = await saved(videoId, key);
+          if (row) {
+            drafts.push(ChapterDraft.parse(row.content));
+            continue;
+          }
+          const previous =
+            drafts
+              .at(-1)
+              ?.lines.slice(-2)
+              .map((l) => l.text) ?? [];
+          let problems: string[] = [];
+          let draft: ChapterDraft | undefined;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            await progress(videoId, "writer", "Writing " + chapter.title);
+            draft = await writeChapter(agents, {
+              brand,
+              outline,
+              chapter,
+              index,
+              previous,
+              problems,
+              scope,
+              notes,
+            });
+            await progress(videoId, "claim_checker", "Checking the claims in " + chapter.title);
+            problems = await unsupportedClaims(agents, draft, scope);
+            if (!problems.length) break;
+          }
+          if (problems.length)
+            return {
+              ok: false,
+              reason: "stage_failed",
+              detail: `${chapter.title} still has unsupported claims. ${problems.join(" ")}`,
+            };
+          await save(videoId, key, {
+            kind: "chapter_script",
+            variant: chapter.id,
+            createdBy: "writer",
+            content: draft,
+          });
+          drafts.push(draft!);
+          done("Wrote " + chapter.title);
+        }
+        // The hook promises something, so the film's own passages must bear it out or it goes.
+        const hook = !(await unsupportedClaims(agents, hookClaim(outline, drafts), scope)).length;
+        if (!hook) done("Dropped the hook: no passage supports it");
+        const script = joinChapters(outline, drafts, {
+          hook,
+          language: brand.language,
+          styleSlug: style.slug,
+        });
+        const problems = [
+          ...validateFilm(script, outline.ruler).map((p) => p.problem),
+          ...validateQuotes(script),
+        ];
+        if (problems.length)
+          return { ok: false, reason: "stage_failed", detail: problems.join(" ") };
+        await save(videoId, "script", { kind: "script", createdBy: "writer", content: script });
+        return {};
+      });
+      if (!result.ok) return result;
+      await event(videoId, { type: "script_written" }, "written", "writer");
+      done("Script written");
+      return { ok: true };
+    },
+
+    async plan({ videoId, revision, problems }) {
+      if (stage.reusePlan && revision === 0) return { ok: true };
+      const key = "plan:" + revision;
+      const result = await agent(async () => {
+        if (await saved(videoId, key)) return {};
+        const failed = revision
+          ? await repair(videoId, revision, problems)
+          : (await firstPlan(videoId)).join(". ");
+        return failed ? { ok: false, reason: "stage_failed", detail: failed } : {};
+      });
+      if (!result.ok) return result;
+      await event(videoId, { type: "scenes_planned" }, key, "scene_planner");
+      done("Scenes planned");
+      return { ok: true };
+    },
+
+    async render({ videoId, revision }) {
+      const { film, voice, tokens, script, spec } = await filmOf(videoId, revision);
+      const files: RenderedVideo[] = [];
+      for (const aspect of new Set(spec.aspects)) {
+        const key = `render:${revision}:${aspect}`;
+        const row = await saved(videoId, key);
+        if (row) {
+          files.push(RenderedVideo.parse(row.content));
+          continue;
+        }
+        await progress(videoId, "producer", "Rendering the chapters in " + aspect);
+        const { video, stills } = await (options.render ?? renderFilmProduction)({
+          videoId,
+          film,
+          voice,
+          brand: tokens,
+          language: script.language,
+          aspect,
+          store,
+          prefix: `videos/${videoId}/production/${prefix.replace(/\W+/g, "-")}${revision}`,
+          cacheDir: stage.cacheDir,
+          progress: done,
+        });
+        await save(videoId, key, {
+          kind: "render",
+          variant: aspect,
+          createdBy: "producer",
+          content: video,
+          storageKey: video.storageKey,
+          meta: { stills },
+        });
+        files.push(video);
+      }
+      done("Rendered " + files.map((f) => f.aspect).join(" and "));
+      return { ok: true, files };
+    },
+
+    async check({ videoId, revision }) {
+      const { film, voice, tokens, script, spec, plan } = await filmOf(videoId, revision);
+      const { brand, scope } = await context(videoId);
+      return agent(async () => {
+        const problems: Problem[] = [];
+        for (const aspect of new Set(spec.aspects)) {
+          const key = `check:${revision}:${aspect}`;
+          let content = (await saved(videoId, key))?.content;
+          if (!content) {
+            await progress(videoId, "vision_check", "Checking every scene in " + aspect);
+            const inputs = chapterInputs(film, voice, tokens, script.language, aspect);
+            const metrics = (await Promise.all(inputs.map((i) => sceneTextMetrics(i)))).flat();
+            const measured = new Set(metrics.filter((m) => m.blocks.length).map((m) => m.sceneId));
+            // Code reads every scene's text. The eye is for scenes without any, and one per chapter.
+            const sampled = new Set(
+              film.chapters.flatMap((c) => c.scenes[Math.floor(c.scenes.length / 2)]?.id ?? []),
+            );
+            const looked = plan.scenes.filter((s) => sampled.has(s.id) || !measured.has(s.id));
+            const seen = await look(videoId, revision, aspect, looked, script, {
+              scope,
+              notes: await notesForRole("vision_check", brand.slug),
+            });
+            content = FrameCheck.parse({
+              aspect,
+              scenes: plan.scenes.map(({ id }) => {
+                const text = metrics.find((m) => m.sceneId === id);
+                const issues = [
+                  ...(seen.scenes.find((s) => s.sceneId === id)?.issues ?? []),
+                  ...(text ? checkSceneText(text) : []),
+                ];
+                return { sceneId: id, ok: !issues.length, issues };
+              }),
+            });
+            await save(videoId, key, {
+              kind: "frame_check",
+              variant: aspect,
+              createdBy: "vision_check",
+              content,
+              meta: { looked: looked.length },
+            });
+          }
+          problems.push(...FrameCheck.parse(content).scenes.filter((s) => !s.ok));
+        }
+        done(problems.length ? "Frame check found problems" : "Frame check passed");
+        return { problems };
+      });
+    },
+
+    async complete({ videoId, revision }) {
+      await event(videoId, { type: "render_completed" }, "complete:" + revision, "producer");
+      await progress(videoId, "rendered", "Render and frame check complete");
+      await retireScenes(videoId, stage.cacheDir);
+    },
+  };
+
+  async function look(
+    videoId: VideoId,
+    revision: number,
+    aspect: AspectRatio,
+    scenes: readonly Scene[],
+    script: Script,
+    options: Pick<Parameters<typeof checkFrames>[1], "scope" | "notes">,
+  ) {
+    const render = await saved(videoId, `render:${revision}:${aspect}`);
+    const stills = render?.meta.stills as Delivery["stills"];
+    return temporary(async (dir) => {
+      const frames = [];
+      for (const scene of scenes) {
+        const still = stills.find((s) => s.sceneId === scene.id);
+        if (!still) throw new Error("Missing still for " + scene.id);
+        const path = join(dir, scene.id + ".png");
+        await store.getToFile(still.storageKey, path);
+        frames.push({
+          path,
+          sceneId: scene.id,
+          component: scene.component,
+          text: script.lines
+            .filter((l) => scene.lineIds.includes(l.id))
+            .map((l) => l.text)
+            .join(" "),
+        });
+      }
+      return checkFrames(agents, { ...options, frames, aspect });
+    });
+  }
+}

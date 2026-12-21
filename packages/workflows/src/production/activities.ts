@@ -31,6 +31,7 @@ import {
   getVideo,
   getBrand,
   listBrandStyles,
+  listStyles,
   listCandidates,
   getLatestArtifact,
   applyVideoEvent,
@@ -45,6 +46,7 @@ import { renderProduction, type Delivery } from "@studio/render/driver";
 import { tokensForStyle } from "@studio/render/tokens";
 import type { Runtime } from "../runtime";
 import { sceneTextMetrics } from "@studio/render/text-metrics";
+import { createFilmActivities, type FilmOptions } from "./film";
 import type { ProductionActivities, Outcome, Problem } from "./types";
 
 export interface ProductionOptions {
@@ -52,6 +54,7 @@ export interface ProductionOptions {
   driver?: typeof renderProduction;
   cacheDir?: string;
   onStage?: (line: string) => void;
+  film?: FilmOptions;
 }
 
 // An operator prompt has no research item. Use the style outline and label
@@ -111,8 +114,10 @@ export function createProductionActivities(
     const brand = await getBrand(db, video.brandId);
     if (!brand) throw new Error("Unknown brand " + video.brandId);
     const styles = await listBrandStyles(db, brand.id);
+    // A film's style is Studio's own, asked for by name and never adopted by the brand.
     const style = video.styleId
-      ? styles.find((s) => s.id === video.styleId)
+      ? (styles.find((s) => s.id === video.styleId) ??
+        (await listStyles(db)).find((s) => s.id === video.styleId && s.spec.format === "film"))
       : (styles.find((s) => s.spec.format === "short") ?? styles[0]);
     if (!style) throw new Error("No matching style for " + brand.slug);
     return { video, brand, style, scope: { brandId: brand.id, videoId } };
@@ -155,7 +160,7 @@ export function createProductionActivities(
       at: clock.now(),
     });
   }
-  async function agent<T extends object>(work: () => Promise<T>): Promise<Outcome<T>> {
+  async function agent<T extends object>(work: () => Promise<T | Outcome<T>>): Promise<Outcome<T>> {
     try {
       return { ok: true, ...(await work()) };
     } catch (error) {
@@ -191,17 +196,11 @@ export function createProductionActivities(
       tokens: DesignTokens.parse(row?.meta.tokens),
     };
   }
-  return {
+  const short: ProductionActivities = {
     async write({ videoId }) {
       if (reuseScript) return { ok: true };
       if (!(await saved(videoId, "script"))) {
         const { brand, video, style, scope } = await context(videoId);
-        if (video.sensitive || detectSensitive(video.topic, video.angle).length)
-          return {
-            ok: false,
-            reason: "sensitive_topic",
-            detail: "Sensitive topic requires operator review",
-          };
         await progress(videoId, "writer", "Writing the script");
         const brief = await getLatestArtifact(db, videoId, "brief");
         const candidate = video.candidateId
@@ -453,5 +452,42 @@ export function createProductionActivities(
       await event(videoId, action, "hold", "producer", detail);
       await progress(videoId, "needs_human", detail);
     },
+  };
+  const film = createFilmActivities(
+    {
+      rt,
+      prefix,
+      reuseScript: !!reuseScript,
+      reusePlan,
+      cacheDir: options.cacheDir,
+      done,
+      context,
+      saved,
+      feedback,
+      progress,
+      event,
+      agent,
+    },
+    options.film,
+  );
+  async function stagesFor(videoId: VideoId): Promise<typeof film> {
+    return (await context(videoId)).style.spec.format === "film" ? film : short;
+  }
+  return {
+    ...short,
+    async write(input) {
+      const { video } = await context(input.videoId);
+      if (!reuseScript && (video.sensitive || detectSensitive(video.topic, video.angle).length))
+        return {
+          ok: false,
+          reason: "sensitive_topic",
+          detail: "Sensitive topic requires operator review",
+        };
+      return (await stagesFor(input.videoId)).write(input);
+    },
+    plan: async (input) => (await stagesFor(input.videoId)).plan(input),
+    render: async (input) => (await stagesFor(input.videoId)).render(input),
+    check: async (input) => (await stagesFor(input.videoId)).check(input),
+    complete: async (input) => (await stagesFor(input.videoId)).complete(input),
   };
 }

@@ -19,5 +19,8 @@ export * from "./meaning";
 export * from "./craft";
 export * from "./hinglish";
 export * from "./film";
+export * from "./film-outline";
+export * from "./facts";
+export * from "./fallback";
 export * from "./look-pack";
 export * from "./cues";

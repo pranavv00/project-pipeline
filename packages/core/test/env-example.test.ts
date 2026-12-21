@@ -34,6 +34,7 @@ it("documents exactly the application settings, with a description for every ass
       }
     }
   }
+  keys.delete("NODE_ENV"); // Set by Next and vitest, never by the operator.
   keys.delete("PATH"); // Inherited shell search path, never set by Studio.
   const lines = readFileSync(join(root, ".env.example"), "utf8").split("\n");
   const actual: string[] = [];

@@ -25,3 +25,7 @@ export * from "./package-video";
 export * from "./review-video";
 
 export * from "./analyze-performance";
+export { outlineFilm, LOOK_NOTES, type OutlineFilmInput } from "./outline-film";
+export { writeChapter, checkChapter, ChapterDraft, type WriteChapterInput } from "./write-chapter";
+export { unsupportedClaims } from "./check-claims";
+export { planChapter, type PlanChapterInput } from "./plan-chapter";

@@ -18,6 +18,7 @@ import {
   getVideo,
   getLatestArtifact,
   listBrandStyles,
+  listStyles,
   listVideos,
   tryLockTopic,
   setVideoProgress,
@@ -32,6 +33,8 @@ interface LocalOptions extends ProductionOptions {
   brandSlug: string;
   videoId?: VideoId;
   topic?: string;
+  /** A library style to make the topic in. The brand's own short style when absent. */
+  styleSlug?: string;
   retry?: RetryPolicy;
 }
 type LocalResult =
@@ -101,7 +104,14 @@ export async function runProduction(rt: Runtime, options: LocalOptions): Promise
     const key =
       "operator:" +
       createHash("sha256")
-        .update(JSON.stringify([brand.id, brandDay(at, brand), normal]))
+        .update(
+          JSON.stringify([
+            brand.id,
+            brandDay(at, brand),
+            normal,
+            ...(options.styleSlug ? [options.styleSlug] : []),
+          ]),
+        )
         .digest("hex");
     async function existingTopic(tx: Queryable) {
       const previous = await tx.query<{ video_id: VideoId }>(
@@ -112,9 +122,12 @@ export async function runProduction(rt: Runtime, options: LocalOptions): Promise
     }
     videoId = await existingTopic(db);
     if (!videoId) {
-      const styles = await listBrandStyles(db, brand.id);
-      const style = styles.find((s) => s.spec.format === "short") ?? styles[0];
-      if (!style) throw new Error("Brand has no style");
+      const { styleSlug } = options;
+      const styles = await (styleSlug ? listStyles(db) : listBrandStyles(db, brand.id));
+      const style = styleSlug
+        ? styles.find((s) => s.slug === styleSlug)
+        : (styles.find((s) => s.spec.format === "short") ?? styles[0]);
+      if (!style) throw new Error(styleSlug ? "Unknown style " + styleSlug : "Brand has no style");
       const sensitive = detectSensitive(topic).length > 0;
       const [embedding] = await rt.embedder.embed([topic]);
       if (!embedding) throw new Error("No topic embedding");

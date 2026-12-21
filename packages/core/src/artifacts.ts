@@ -24,6 +24,10 @@ export const ARTIFACT_KINDS = [
   "subtitles",
   "sound_mix",
   "craft_check",
+  // Films: one outline, then a script and a plan per chapter (the variant is the chapter id).
+  "film_outline",
+  "chapter_script",
+  "chapter_plan",
 ] as const;
 export const ArtifactKind = z.enum(ARTIFACT_KINDS);
 export type ArtifactKind = z.infer<typeof ArtifactKind>;

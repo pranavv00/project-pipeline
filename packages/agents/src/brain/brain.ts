@@ -67,6 +67,7 @@ export const ROLE_NOTES: Partial<Record<AgentRole, readonly string[]>> = {
     "brand/niche",
   ],
   performance_analyst: ["brand/context", "brand/niche", "brand/lessons", "brand/topics-covered"],
+  film_outliner: ["controller/rules", "brand/niche", "brand/context", "brand/lessons"],
 };
 
 const LINK = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;

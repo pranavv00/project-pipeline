@@ -1,4 +1,5 @@
 import {
+  COMPONENT_IDS,
   BrandId,
   BrandProfile,
   DEFAULT_AUTONOMY_MODE,
@@ -18,6 +19,7 @@ export const ONE_CHART_PROOF_STYLE_ID = StyleId.parse("d3300000-0000-4000-8000-0
 export const POLICY_TO_WALLET_STYLE_ID = StyleId.parse("d3300000-0000-4000-8000-000000000022");
 export const MYTH_VS_LEDGER_STYLE_ID = StyleId.parse("d3300000-0000-4000-8000-000000000023");
 export const MINUTE_IN_CODE_STYLE_ID = StyleId.parse("d3300000-0000-4000-8000-000000000024");
+export const DOCUMENTARY_STYLE_ID = StyleId.parse("d3300000-0000-4000-8000-000000000031");
 export const PAPER_TRAIL_STYLE_ID = StyleId.parse("d3300000-0000-4000-8000-000000000025");
 
 const newsIn24Hours = StyleSpec.parse({
@@ -359,7 +361,31 @@ const demoProfile = BrandProfile.parse({
 
 const DEMO_LANGUAGE: Language = "en";
 
+/** A film drawn entirely in code. No brand gets it by default: `pnpm studio film` asks for it. */
+const documentary = StyleSpec.parse({
+  format: "film",
+  aspects: ["16:9"],
+  lengthSec: { min: 150, max: 330 },
+  beats: [
+    { name: "cold open", purpose: "One scene from the story, already in motion", share: 0.1 },
+    { name: "chapters", purpose: "One idea and one tension each, in order of time", share: 0.8 },
+    { name: "epilogue", purpose: "What it means now, and who carried it here", share: 0.1 },
+  ],
+  pacing: "A new picture at least every 6 seconds, moving on the word that names it.",
+  captionStyle: "phrase_block",
+  components: COMPONENT_IDS.filter((id) => id !== "end_card"),
+  titlePattern: "<Subject>: <what it cost or changed>",
+  notes: "Every picture is drawn by code. People are initials and dates, never a face.",
+});
+
 const BUILTIN_STYLES = [
+  {
+    id: DOCUMENTARY_STYLE_ID,
+    slug: "documentary",
+    name: "Documentary",
+    description: "A film in chapters, each era in its own look, score and sound.",
+    spec: documentary,
+  },
   {
     id: NEWS_STYLE_ID,
     slug: "news-in-24-hours",

@@ -24,6 +24,8 @@ export const Claim = z.object({
   text: nonBlank(),
   /** Where it can be checked. Must be one of the script's sources. */
   sourceUrl: webUrl(),
+  /** The saved passage that supports it, under its source. */
+  passageId: nonBlank().optional(),
   figure: Figure.optional(),
 });
 export type Claim = z.infer<typeof Claim>;
@@ -96,7 +98,10 @@ export type Script = z.infer<typeof Script>;
 /** Average speaking rates used to estimate a script's length before the voice exists. */
 const WORDS_PER_SECOND: Record<Language, number> = { en: 2.75, hi: 2.5, hinglish: 2.6 };
 
-export function estimateDurationSec(script: Pick<Script, "language" | "lines">): number {
+export function estimateDurationSec(script: {
+  language: Language;
+  lines: readonly Pick<ScriptLine, "text">[];
+}): number {
   const wordCount = script.lines.reduce(
     (sum, line) => sum + line.text.split(/\s+/).filter(Boolean).length,
     0,
