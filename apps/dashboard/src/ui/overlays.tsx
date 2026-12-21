@@ -6,6 +6,7 @@
 // https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element
 // https://html.spec.whatwg.org/multipage/popover.html
 import { X } from "lucide-react";
+import Link from "next/link";
 import {
   Children,
   cloneElement,
@@ -34,6 +35,10 @@ export interface MenuEntry {
   label: string;
   icon?: Icon;
   onSelect?: () => void;
+  /** Go somewhere instead of running something: the row is a plain link. */
+  href?: string;
+  /** The choice in force now. */
+  current?: boolean;
   shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -58,7 +63,7 @@ export function Menu({
   const id = "menu" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const ref = useRef<HTMLDivElement>(null);
   const rows = () => [
-    ...(ref.current?.querySelectorAll<HTMLButtonElement>(".menu-item:not(:disabled)") ?? []),
+    ...(ref.current?.querySelectorAll<HTMLElement>(".menu-item:not(:disabled)") ?? []),
   ];
   const onToggle = (e: { newState?: string } | object) => {
     if (!("newState" in e)) return;
@@ -76,7 +81,7 @@ export function Menu({
   };
   const onKey = (e: ReactKeyboardEvent) => {
     const list = rows();
-    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const at = list.indexOf(document.activeElement as HTMLElement);
     const go = (i: number) => list[(i + list.length) % list.length]?.focus();
     if (e.key === "ArrowDown") go(at + 1);
     else if (e.key === "ArrowUp") go(at - 1);
@@ -117,6 +122,17 @@ function MenuRow({ item, close }: { item: MenuEntry; close: () => void }) {
       {item.separated && <div className="menu-sep" role="separator" />}
       {item.heading ? (
         <div className="menu-label">{item.label}</div>
+      ) : item.href ? (
+        <Link
+          role="menuitem"
+          className="menu-item"
+          href={item.href}
+          scroll={false}
+          aria-current={item.current ? "true" : undefined}
+          onClick={close}
+        >
+          {item.label}
+        </Link>
       ) : (
         <button
           type="button"

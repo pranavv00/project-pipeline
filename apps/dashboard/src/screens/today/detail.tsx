@@ -1,20 +1,19 @@
 "use client";
-import { Check, ExternalLink, RotateCcw, X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { VideoDetail } from "@studio/db";
 import { Platform, platformName } from "../../ui/icons";
 import { Button, Dot, EmptyState, Skeleton, Status, cx } from "../../ui/parts";
 import { publicationTone, publicationWords, scoreTone, tone as toneClass } from "../../ui/tone";
-import type { Act } from "./card";
+import { Actions, type Act } from "./card";
 import {
   CHECKS,
   lowChecks,
   LANES,
-  actionLabel,
   compact,
+  holdDetail,
   holdWords,
   laneOf,
-  retryTarget,
   slotLabel,
   sourceWords,
   stateWords,
@@ -65,12 +64,24 @@ const EVENT_WORDS: Record<string, string> = {
 function Section({
   title,
   aside,
+  fold,
   children,
 }: {
   title: string;
   aside?: ReactNode;
+  /** Closed until asked for: what the operator rarely needs to decide. */
+  fold?: boolean;
   children: ReactNode;
 }) {
+  if (fold)
+    return (
+      <details className="disclosure detail-fold">
+        <summary>
+          {title} {aside}
+        </summary>
+        {children}
+      </details>
+    );
   return (
     <section className="detail-section">
       <header>
@@ -166,36 +177,14 @@ export function DetailPanel({
               <Dot tone="attention" />
               <b>{holdWords(card)}</b>
             </div>
-            {card.state_detail && <p>{card.state_detail}</p>}
-            <div className="btn-group">
-              {card.approve && card.targets.includes(card.approve) && (
-                <Button
-                  variant="primary"
-                  icon={Check}
-                  onClick={() => onAct(card, { kind: "decide", target: "approve" })}
-                >
-                  {actionLabel(card, card.approve)}
-                </Button>
-              )}
-              {retryTarget(card) && (
-                <Button
-                  icon={RotateCcw}
-                  onClick={() => onAct(card, { kind: "decide", target: "packaged" })}
-                >
-                  Run review again
-                </Button>
-              )}
-              {card.targets
-                .filter((t) => t !== card.approve && t !== "packaged")
-                .map((t) => (
-                  <Button key={t} onClick={() => onAct(card, { kind: "decide", target: t })}>
-                    {actionLabel(card, t)}
-                  </Button>
-                ))}
-              <Button variant="quiet-danger" onClick={() => onReject(card)}>
-                Reject…
-              </Button>
-            </div>
+            {card.state_detail && <p>{holdDetail(card.state_detail)}</p>}
+            <Actions
+              card={card}
+              rejecting={false}
+              onAct={onAct}
+              onReject={(c) => onReject(c)}
+              size="md"
+            />
           </div>
         )}
 
@@ -254,13 +243,15 @@ export function DetailPanel({
                   </div>
                   {v.outlier_score != null && (
                     <div>
-                      <dt>Outlier</dt>
-                      <dd className="figure">{v.outlier_score.toFixed(1)}× the channel median</dd>
+                      <dt>Stood out</dt>
+                      <dd className="figure">
+                        {v.outlier_score.toFixed(1)}× that channel’s usual views
+                      </dd>
                     </div>
                   )}
                   {v.velocity != null && (
                     <div>
-                      <dt>Velocity</dt>
+                      <dt>Speed</dt>
                       <dd className="figure">{compact(Math.round(v.velocity))} views an hour</dd>
                     </div>
                   )}
@@ -429,6 +420,7 @@ export function DetailPanel({
             </Section>
 
             <Section
+              fold
               title="Scenes"
               aside={scenes?.scenes && <span className="faint">{scenes.scenes.length} scenes</span>}
             >
@@ -447,7 +439,7 @@ export function DetailPanel({
               )}
             </Section>
 
-            <Section title="History">
+            <Section title="History" fold>
               <ol className="history" role="list">
                 {detail.events.map((e) => (
                   <li key={e.id}>

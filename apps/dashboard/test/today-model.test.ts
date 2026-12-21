@@ -4,6 +4,8 @@ import {
   lowChecks,
   actionLabel,
   group,
+  heldWhy,
+  holdDetail,
   holdWords,
   laneOf,
   slotLabel,
@@ -11,7 +13,7 @@ import {
   totals,
   type Card,
 } from "../src/screens/today/model";
-import { slotSummary } from "../src/screens/today/slots";
+import { slotDay, slotSummary } from "../src/screens/today/slots";
 
 const now = new Date("2026-12-21T06:00:00Z"); // 11:30 in Kolkata
 
@@ -163,4 +165,46 @@ it("sums today's slots in words and names the next post", () => {
   expect(sum).toMatchObject({ public: 1, booked: 2, trouble: 2, open: 1 });
   expect(sum.next?.slot.time).toBe("13:00");
   expect(sum.next?.group.name).toBe("Tech in 24");
+});
+
+it("keeps alike decisions together without letting them jump a more urgent one", () => {
+  const held = (id: string, hold_reason: string, held_from = "packaged") =>
+    card({ id, hold_reason, held_from } as Partial<Card>);
+  const { needs } = group([
+    held("topic", "awaiting_approval", "candidate"),
+    held("a1", "review_failed"),
+    held("b1", "awaiting_approval"),
+    held("a2", "review_failed"),
+  ]);
+  expect(needs.map((c) => c.id)).toEqual(["a1", "a2", "b1", "topic"]);
+  expect(heldWhy(needs[0]!)).not.toBe(heldWhy(needs[2]!));
+});
+
+it("shows a hold's own words without the check name or the repeated preamble", () => {
+  expect(holdDetail("quality: the closing caption hides the credit")).toBe(
+    "The closing caption hides the credit",
+  );
+  expect(holdDetail("Sensitive topic, so it needs you. Names a minor.")).toBe("Names a minor.");
+  expect(holdDetail("Ratio 4:3 is wrong")).toBe("Ratio 4:3 is wrong");
+  expect(holdDetail(null)).toBe("");
+});
+
+it("says a brand's posting day in one phrase, trouble first", () => {
+  const slot = (time: string, status: string | null, account: string | null = "active") => ({
+    platform: "youtube",
+    time,
+    at: `2026-12-21T${time}:00+05:30`,
+    status,
+    videoId: null,
+    account,
+  });
+  const day = (...slots: ReturnType<typeof slot>[]) =>
+    slotDay({ slug: "demo", name: "Tech in 24", paused: false, slots }, now).words;
+  expect(day()).toBe("No posts planned today");
+  expect(day(slot("08:00", "confirmed"), slot("18:30", "scheduled"))).toBe(
+    "1 posted, 1 booked, next at 18:30",
+  );
+  expect(day(slot("18:30", "scheduled"), slot("21:00", null, null))).toBe(
+    "21:00 No account connected",
+  );
 });

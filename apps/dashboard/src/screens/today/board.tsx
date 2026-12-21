@@ -1,16 +1,8 @@
 "use client";
-import {
-  Check,
-  ChevronDown,
-  Keyboard,
-  PanelRight,
-  RefreshCw,
-  RotateCcw,
-  WifiOff,
-  X,
-} from "lucide-react";
+import { Check, ChevronDown, Keyboard, PanelRight, RotateCcw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -22,10 +14,11 @@ import {
 } from "react";
 import type { VideoDetail } from "@studio/db";
 import { Platform, platformName } from "../../ui/icons";
-import { Dialog, Menu, Tooltip } from "../../ui/overlays";
-import { Banner, Kbd, cx } from "../../ui/parts";
+import { Dialog } from "../../ui/overlays";
+import { Kbd, cx } from "../../ui/parts";
+import { ScreenHeader } from "../../ui/screen-header";
 import { tone as toneClass } from "../../ui/tone";
-import { UpdatedAgo, useCommands, useLive, type Command } from "../../ui/shell-client";
+import { useCommands, useLive, type Command } from "../../ui/shell-client";
 import { Actions, Posts, RejectForm, ReviewLine, Stages, type Act } from "./card";
 import { Cover } from "./cover";
 import { DetailPanel } from "./detail";
@@ -34,7 +27,8 @@ import {
   actionLabel,
   consequence,
   group,
-  holdWords,
+  heldWhy,
+  holdDetail,
   retryTarget,
   shortAge,
   slotLabel,
@@ -42,7 +36,7 @@ import {
   totals,
   type Card,
 } from "./model";
-import { slotState, slotSummary, type SlotGroup } from "./slots";
+import { slotDay, slotSummary, type SlotGroup } from "./slots";
 import { useDecisions } from "./use-decisions";
 
 export interface TodayProps {
@@ -66,7 +60,7 @@ const SHORTCUTS: [string[], string][] = [
   [["Esc"], "Close it, or cancel"],
   [["R"], "Refresh now"],
   [["⌘", "K"], "Search, jump anywhere, or run any action"],
-  [["G", "T"], "Go to Today (A Autopilot, B Brain, S Styles, C Controller, O Accounts)"],
+  [["G", "T"], "Go to Today (A Autopilot, R Results, B Brain, S Styles, C Controller, O Accounts)"],
   [["?"], "Show these shortcuts"],
 ];
 
@@ -354,70 +348,50 @@ export function TodayBoard(props: TodayProps) {
   return (
     <div className={cx("today", openId && "with-panel")}>
       <div className="today-main">
-        <header className="today-head">
-          <div className="today-title">
-            <div className="today-date">
-              <span>{props.heading}</span>
-              <BrandPicker brands={props.brands} selected={props.selected} />
-            </div>
-            <h1>
-              {queue.length ? (
-                <>
-                  <span className="figure today-count">{queue.length}</span>{" "}
-                  {queue.length === 1 ? "thing needs you" : "things need you"}
-                </>
-              ) : (
-                "Nothing needs you"
-              )}
-            </h1>
-          </div>
-          <div className="page-meta">
-            <UpdatedAgo />
-            <Tooltip content="Refresh now" shortcut="R">
-              <button
-                className="btn btn-ghost btn-sm btn-icon"
-                aria-label="Refresh now"
-                onClick={live.refresh}
-              >
-                <RefreshCw aria-hidden="true" className={cx(live.refreshing && "spinning")} />
-              </button>
-            </Tooltip>
-            <Tooltip content="Keyboard shortcuts" shortcut="?">
-              <button
-                className="btn btn-ghost btn-sm btn-icon kbd-help"
-                aria-label="Keyboard shortcuts"
-                onClick={() => setHelp(true)}
-              >
-                <Keyboard aria-hidden="true" />
-              </button>
-            </Tooltip>
-          </div>
-        </header>
-
-        {!live.online && (
-          <Banner tone="pending" icon={WifiOff}>
-            <b>The server is not answering.</b> What you see is from <UpdatedAgo prefix="" />.
-            Decisions wait until it is back.
-          </Banner>
-        )}
+        <ScreenHeader
+          name={props.heading}
+          path="/today"
+          brands={props.brands}
+          selected={props.selected}
+          title={
+            queue.length ? (
+              <>
+                <span className="hot">{queue.length}</span>{" "}
+                {queue.length === 1 ? "thing needs you" : "things need you"}
+              </>
+            ) : (
+              "Nothing needs you"
+            )
+          }
+        />
 
         {queue.length ? (
           <div
             className="queue"
             ref={listRef}
-            role="list"
-            aria-label="Waiting for you, oldest first"
+            role="group"
+            aria-label="Waiting for you, most urgent first"
           >
             {queue.map((c, i) => (
-              <Decision
-                key={c.id}
-                card={c}
-                hero={i === 0}
-                now={now}
-                tabbable={current === c.id}
-                flash={flash === c.id}
-                {...shared}
-              />
+              <Fragment key={c.id}>
+                {/* Alike decisions share one heading, so a row says only what is its own. */}
+                {i > 0 && (i === 1 || heldWhy(queue[i - 1]!) !== heldWhy(c)) && (
+                  <h2 className="queue-why">
+                    {(i === 1 && heldWhy(queue[0]!) === heldWhy(c) ? "Also: " : "") + heldWhy(c)}
+                    <span className="figure">
+                      {queue.slice(1).filter((x) => heldWhy(x) === heldWhy(c)).length}
+                    </span>
+                  </h2>
+                )}
+                <Decision
+                  card={c}
+                  hero={i === 0}
+                  now={now}
+                  tabbable={current === c.id}
+                  flash={flash === c.id}
+                  {...shared}
+                />
+              </Fragment>
             ))}
           </div>
         ) : (
@@ -478,33 +452,6 @@ export function TodayBoard(props: TodayProps) {
   );
 }
 
-/** The brand filter as one quiet menu beside the date. The choice lives in the URL. */
-function BrandPicker({ brands, selected }: { brands: TodayProps["brands"]; selected?: string }) {
-  const router = useRouter();
-  if (brands.length < 2) return null;
-  const name = brands.find((b) => b.slug === selected)?.name ?? "All brands";
-  return (
-    <Menu
-      align="start"
-      label="Show one brand"
-      trigger={
-        <button className="brand-picker" aria-label={"Showing " + name + ". Change brand"}>
-          {name}
-          <ChevronDown aria-hidden="true" />
-        </button>
-      }
-      items={[
-        { label: "All brands", onSelect: () => router.push("/today", { scroll: false }) },
-        ...brands.map((b) => ({
-          label: b.name + (b.waiting ? ` · ${b.waiting} waiting` : ""),
-          onSelect: () =>
-            router.push("/today?brand=" + encodeURIComponent(b.slug), { scroll: false }),
-        })),
-      ]}
-    />
-  );
-}
-
 /** One thing waiting for the operator. The first is the hero; the rest are rows with the same actions. */
 function Decision({
   card: c,
@@ -523,15 +470,11 @@ function Decision({
 }: Shared & { card: Card; hero: boolean; now: Date; tabbable: boolean; flash: boolean }) {
   const review = c.reviews.find((r) => r.package_artifact_id === c.package_id) ?? c.reviews[0];
   const held = c.state === "needs_human";
-  const why = held
-    ? holdWords(c)
-    : c.posts.some((p) => p.status === "failed")
-      ? "Post failed"
-      : "Post held";
+  const why = heldWhy(c);
+  const detail = held ? holdDetail(c.state_detail) : "";
   const platforms = [...new Set(c.posts.map((p) => p.platform))];
   return (
     <article
-      role="listitem"
       data-decision={c.id}
       tabIndex={tabbable ? 0 : -1}
       aria-label={why + ": " + c.topic}
@@ -548,22 +491,20 @@ function Decision({
       {(!hero || hasCover(c)) && <Cover card={c} size={hero ? "hero" : "row"} play={hero} />}
       <div className="decision-body">
         <p className="decision-meta">
-          <span className="decision-why">{why}</span>
+          {hero && <span className="decision-why">{why}</span>}
           <span>{c.name}</span>
           {platforms.map((p) => (
             <Platform key={p} platform={p} label={false} />
           ))}
-          <span className="figure">held {shortAge(c.updated_at, now)}</span>
+          <span>waiting {shortAge(c.updated_at, now)}</span>
         </p>
-        <h2 className={cx("decision-title", hero ? "clamp-3" : "clamp-2")}>{c.topic}</h2>
+        <h3 className={cx("decision-title", hero ? "clamp-3" : "clamp-2")}>{c.topic}</h3>
         {/* A held post explains itself in its post line below; a held video says why here. */}
-        {held && c.state_detail && (
-          <p className={cx("decision-detail", !hero && "clamp-1")}>{c.state_detail}</p>
-        )}
+        {detail && <p className={cx("decision-detail", !hero && "clamp-1")}>{detail}</p>}
         {hero && held && c.held_from === "candidate" && c.verdict_reason && (
           <p className="decision-note">Why the editor picked it: {c.verdict_reason}</p>
         )}
-        {review && c.held_from !== "candidate" && <ReviewLine scores={review.scores} />}
+        {hero && review && c.held_from !== "candidate" && <ReviewLine scores={review.scores} />}
         {!held && c.posts.length > 0 && <Posts card={c} now={now} onAct={onAct} />}
         {c.syncing ? (
           <p className="decision-sync">{c.syncing}</p>
@@ -577,6 +518,7 @@ function Decision({
                   onReject={onReject}
                   rejecting={rejecting === c.id}
                   size={hero ? "lg" : "sm"}
+                  quiet={!hero}
                 />
               ) : (
                 <a
@@ -586,12 +528,11 @@ function Decision({
                   Check the account
                 </a>
               )}
-              <button
-                className={cx("btn btn-ghost decision-more", hero ? "" : "btn-sm")}
-                onClick={() => onOpen(c)}
-              >
-                Details
-              </button>
+              {hero && (
+                <button className="btn btn-ghost btn-lg decision-more" onClick={() => onOpen(c)}>
+                  See everything
+                </button>
+              )}
             </div>
             {hero && <p className="decision-then">{consequence(c)}</p>}
             {rejecting === c.id && (
@@ -693,7 +634,7 @@ function Day({
   const parts: [string, number, string][] = [
     ["ideas", sum.ideas, sum.ideas === 1 ? "idea" : "ideas"],
     ["making", sum.making, "being made"],
-    ["scheduled", sum.scheduled, "booked"],
+    ["scheduled", sum.scheduled, "booked to post"],
     ["posted", sum.posted, "posted"],
   ];
   const videos = [
@@ -782,15 +723,7 @@ function Day({
                     <li key={c.id}>
                       <button className="day-item" onClick={() => onOpen(c)}>
                         <span className="day-item-title">{c.topic}</span>
-                        <span className="day-item-sub">
-                          {c.name}
-                          {c.score != null && (
-                            <>
-                              {" · score "}
-                              <span className="figure">{c.score.toFixed(2)}</span>
-                            </>
-                          )}
-                        </span>
+                        <span className="day-item-sub">{c.name}</span>
                       </button>
                     </li>
                   ))}
@@ -800,26 +733,19 @@ function Day({
               )}
             </div>
             <div className="day-group">
-              <h3>Slots today</h3>
+              <h3>Posting times</h3>
               <ul className="day-list" role="list">
-                {groups.map((g) => (
-                  <li key={g.slug} className="day-slots">
-                    <span className="day-item-title">{g.name}</span>
-                    <span className="day-item-sub">
-                      {g.slots.length === 0 && "No slots today"}
-                      {g.slots.map((s, i) => {
-                        const st = slotState(s, g.paused, now);
-                        return (
-                          <span key={s.platform + s.time} className={toneClass(st.tone)}>
-                            {i > 0 && ", "}
-                            <span className="figure">{s.time}</span>{" "}
-                            <span className="tone-text">{st.words.toLowerCase()}</span>
-                          </span>
-                        );
-                      })}
-                    </span>
-                  </li>
-                ))}
+                {groups.map((g) => {
+                  const day = slotDay(g, now);
+                  return (
+                    <li key={g.slug} className="day-slots">
+                      <span className="day-item-title">{g.name}</span>
+                      <span className={"day-item-sub " + toneClass(day.tone)}>
+                        <span className="tone-text">{day.words}</span>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </div>

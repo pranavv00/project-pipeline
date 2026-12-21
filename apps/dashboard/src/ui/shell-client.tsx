@@ -1,5 +1,5 @@
 "use client";
-import { Menu as MenuIcon, OctagonPause, Play, Search, X } from "lucide-react";
+import { Menu as MenuIcon, OctagonPause, Play, Search, WifiOff, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +16,7 @@ import {
 } from "react";
 import { switchPublishing } from "../actions";
 import { Dialog, DialogClose, ToastProvider, TooltipProvider, since, useToast } from "./overlays";
-import { Button, CountBadge, Dot, Kbd } from "./parts";
+import { Banner, Button, CountBadge, Dot, Kbd } from "./parts";
 import { SCREENS, screenOf } from "./screens";
 import { freshnessTone } from "./tone";
 
@@ -143,22 +143,22 @@ export function Snapshot({ at }: { at: string }) {
   return null;
 }
 
-/** "Updated 12 s ago", ticking; amber once the data is a minute old, red when offline. */
-export function UpdatedAgo({ prefix = "Updated" }: { prefix?: string }) {
-  const { updatedAt, now, online, refreshing } = useLive();
+/** A minute without a confirmed read means the screen may be behind. */
+const STALE_MS = 60_000;
+
+/**
+ * Screens refresh themselves, so they say nothing while they are current. This line appears on
+ * every screen the moment that stops being true.
+ */
+export function LiveNotice() {
+  const { updatedAt, now, online } = useLive();
   const age = now - updatedAt;
-  const tone = !online ? "danger" : age > 60_000 ? "pending" : "neutral";
+  if (online && age <= STALE_MS) return null;
   return (
-    <span className="updated" data-tone={tone} aria-live="off">
-      {tone !== "neutral" && <Dot tone={tone} />}
-      <span suppressHydrationWarning>
-        {!online
-          ? "Offline · last updated " + since(age)
-          : refreshing
-            ? "Updating…"
-            : (prefix ? prefix + " " : "") + since(age)}
-      </span>
-    </span>
+    <Banner tone={online ? "pending" : "danger"} icon={WifiOff}>
+      <b>{online ? "Updates are running late." : "Studio is not answering."}</b> What you see is
+      from {since(age)}.{online ? "" : " Decisions wait until it is back."}
+    </Banner>
   );
 }
 

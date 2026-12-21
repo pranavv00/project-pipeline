@@ -85,7 +85,13 @@ export function group(cards: Card[]) {
     if (lane) lanes[lane].push(c);
     if (c.posts.some((p) => p.today)) lanes.posted.push(c);
   }
+  // Same urgency, then same reason together, so a run of alike decisions reads as one group.
   lanes.needs.sort((a, b) => urgency(a) - urgency(b));
+  const seen = new Map<string, number>();
+  for (const c of lanes.needs) if (!seen.has(heldWhy(c))) seen.set(heldWhy(c), seen.size);
+  lanes.needs.sort(
+    (a, b) => urgency(a) - urgency(b) || seen.get(heldWhy(a))! - seen.get(heldWhy(b))!,
+  );
   return lanes;
 }
 
@@ -132,6 +138,24 @@ export function holdWords(c: Pick<Card, "hold_reason" | "held_from">) {
   if (c.hold_reason === "awaiting_approval")
     return c.held_from === "candidate" ? "Topic sign-off" : "Final sign-off";
   return HOLDS[c.hold_reason] ?? c.hold_reason.replaceAll("_", " ");
+}
+
+/** Why a card is in the queue: the hold's reason, or the post that did not go out. */
+export function heldWhy(c: Pick<Card, "state" | "posts" | "hold_reason" | "held_from">) {
+  if (c.state === "needs_human") return holdWords(c);
+  return c.posts.some((p) => p.status === "failed") ? "Post failed" : "Post held";
+}
+
+/**
+ * The recorded reason without what the screen already says: the check's own name ("quality: …")
+ * sits beside it as a score, and the sensitive-topic preamble repeats the heading.
+ */
+export function holdDetail(detail: string | null) {
+  if (!detail) return "";
+  const said = detail
+    .replace(/^(facts|originality|policy|brand[_ ]fit|quality|sameness):\s*/i, "")
+    .replace(/^Sensitive topic, so it needs you\.\s*/i, "");
+  return said ? said.charAt(0).toUpperCase() + said.slice(1) : "";
 }
 
 const RELEASE: Record<ActiveState, string> = {
