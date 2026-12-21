@@ -82,14 +82,26 @@ const error = z.enum([
   "QueryReturnedBadRequestException",
   "ProfileNotExistsException",
   "FileNotFoundError",
+  "format unavailable",
+  "restricted video",
+  "geo restricted",
+  "not found",
+  "no video in post",
+  "network error",
+  "over size cap",
+  "media refused",
 ]);
+// Python exception class names carry no remote text, so they are safe to report.
+const exceptionName = z.string().regex(/^[A-Z][A-Za-z]{2,60}$/);
 /** Reject mixed envelopes and never carry exception text from the remote site to logs. */
 export function workerValue(input: unknown) {
   const result = z
     .union([z.strictObject({ error: z.string() }), z.strictObject({ value: z.unknown() })])
     .parse(input);
   if ("error" in result)
-    throw new WorkerFailure(error.safeParse(result.error).data ?? "worker failed");
+    throw new WorkerFailure(
+      error.safeParse(result.error).data ?? exceptionName.safeParse(result.error).data ?? "worker failed",
+    );
   return result.value;
 }
 
@@ -172,13 +184,18 @@ export async function worker(job: Job, destination?: string) {
                 ? "login or challenge"
                 : code === null
                   ? "timeout or resource limit"
-                  : "worker failed",
+                  : "worker exited " + code,
             ),
           );
         else accept(Buffer.from(output, "latin1").toString());
       });
     });
-    const json: unknown = JSON.parse(raw);
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      throw new WorkerFailure("worker printed no result");
+    }
     if (li)
       return posts.parse(json).flatMap((p) => {
         if (
@@ -202,7 +219,7 @@ export async function worker(job: Job, destination?: string) {
         ];
       });
     const value = workerValue(json);
-    if (job.kind === "scenes") return z.int().nonnegative().parse(value);
+    if (job.kind === "scenes") return z.array(z.number().nonnegative()).max(5000).parse(value);
     if (job.kind === "video") {
       const size = z
         .int()

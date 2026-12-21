@@ -143,10 +143,18 @@ export function collectors(ledger: Ledger, env: Env, dispatch = worker, stateDir
         try {
           const path = session(kind);
           if ((kind === "linkedin" || kind === "x") && !path) throw new Unconfigured();
-          value = await dispatch({ kind, target, session: path }, destination);
+          // Only scene jobs return cut times, and those never pass through here.
+          value = (await dispatch({ kind, target, session: path }, destination)) as
+            | SourceItem[]
+            | number;
           return { status: 200, body: "" };
         } catch (e) {
-          failure = e instanceof WorkerFailure ? e.message : "invalid response";
+          failure =
+            e instanceof WorkerFailure
+              ? e.message
+              : e instanceof z.ZodError
+                ? "invalid worker output"
+                : "unexpected " + (e instanceof Error ? e.name : "failure");
           if (!/^(HTTP (401|403|429|999)|login or challenge|LoginRequiredException)$/.test(failure))
             throw new WorkerFailure(failure);
           // A challenge must stop this source immediately, even across process restarts.
