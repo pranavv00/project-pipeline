@@ -18,6 +18,8 @@ const endpoints = {
   instagram: "https://www.instagram.com/oauth/authorize",
   discovery: "https://www.facebook.com/v27.0/dialog/oauth",
 };
+// https://developers.google.com/youtube/data/reference/rest/v3/videos/update
+export const titleScope = "https://www.googleapis.com/auth/youtube.force-ssl";
 const scopes = {
   youtube: [
     "https://www.googleapis.com/auth/youtube.upload",
@@ -54,6 +56,7 @@ export function consent(
   provider: Provider,
   client: Pick<Client, "clientId" | "redirectUri">,
   state: string,
+  titleEdits = false,
 ) {
   if (!state) throw new Error("OAuth state required");
   const params = new URLSearchParams({
@@ -61,7 +64,10 @@ export function consent(
     redirect_uri: client.redirectUri,
     state,
     response_type: "code",
-    scope: scopes[provider].join(provider === "youtube" ? " " : ","),
+    scope: (provider === "youtube" && titleEdits
+      ? [...scopes.youtube, titleScope]
+      : scopes[provider]
+    ).join(provider === "youtube" ? " " : ","),
   });
   if (provider === "youtube") {
     params.set("access_type", "offline");
@@ -266,7 +272,9 @@ export function vault(c: Context, http: Http, clients: Clients, previous: string
         a,
         { access: result.access_token, refresh: result.refresh_token },
         result.expires_in,
-        required,
+        a.platform === "youtube" && granted.includes(titleScope)
+          ? [...required, titleScope]
+          : required,
         external,
         true,
       );
@@ -333,7 +341,9 @@ export function vault(c: Context, http: Http, clients: Clients, previous: string
           a,
           secrets,
           result.expires_in,
-          scopes[a.platform].filter((s) => granted.includes(s)),
+          (yt ? [...scopes.youtube, titleScope] : scopes[a.platform]).filter((s) =>
+            granted.includes(s),
+          ),
           a.external_id,
         );
       } catch {

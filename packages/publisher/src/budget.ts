@@ -5,6 +5,7 @@ import type { Context } from "./contracts";
 // https://developers.google.com/youtube/v3/determine_quota_cost
 export const costs = {
   "videos.insert": 1,
+  "videos.update": 50,
   "thumbnails.set": 50,
   "videos.list": 1,
   "channels.list": 1,

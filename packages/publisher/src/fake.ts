@@ -1,5 +1,5 @@
 import { type Account, type Publication } from "@studio/db";
-import type { Clock, SourceItem } from "@studio/core";
+import { HOUR, type Clock, type SourceItem } from "@studio/core";
 import { Fault, type Health, type Instagram, type Job, type YouTube } from "./contracts";
 
 type Script = "timeout_late" | "timeout_made" | "timeout_absent" | "quota" | "auth" | "private";
@@ -76,8 +76,31 @@ export class FakeChannel implements YouTube, Instagram {
   health() {
     return Promise.resolve(this.report);
   }
-  stats() {
-    return Promise.resolve({ likes: 1, comments: 0 });
+  readonly changes: { id: string; kind: "title" | "cover"; value: string }[] = [];
+  readonly rates: number[] = [];
+  private counters = new Map<string, { at: number; views: number; rate: number }>();
+  async change(
+    a: Account,
+    id: string,
+    kind: "title" | "cover",
+    value: string,
+    guard: () => Promise<void>,
+  ) {
+    await guard();
+    const views = (await this.stats(a, id)).views;
+    this.changes.push({ id, kind, value });
+    this.counters.set(a.id + "/" + id, {
+      at: +this.clock.now(),
+      views,
+      rate: this.rates.shift() ?? value.length + 1,
+    });
+  }
+  stats(a: Account, id: string) {
+    const counter = this.counters.get(a.id + "/" + id);
+    const at = counter?.at ?? this.posts.find((p) => p.account === a.id && p.id === id)?.at;
+    const hours = at === undefined ? 0 : Math.max(0, (+this.clock.now() - +at) / HOUR);
+    const views = (counter?.views ?? 0) + Math.floor(hours * (counter?.rate ?? 12));
+    return Promise.resolve({ views, likes: 1, comments: 0 });
   }
   discover() {
     return Promise.resolve<SourceItem[]>([]);

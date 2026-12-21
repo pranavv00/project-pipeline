@@ -1,6 +1,6 @@
-import { proxyActivities, sleep } from "@temporalio/workflow";
+import { proxyActivities, sleep, workflowInfo } from "@temporalio/workflow";
 import type { VideoId } from "@studio/core";
-import { videoPipeline } from "../pipeline/orchestration";
+import { videoPipeline, type PipelineResult } from "../pipeline/orchestration";
 import type { TemporalActivities } from "./activities";
 
 // https://typescript.temporal.io/api/namespaces/workflow#proxyactivities
@@ -9,8 +9,28 @@ const acts = proxyActivities<TemporalActivities>({
   retry: { maximumAttempts: 3, initialInterval: 500 },
 });
 
-/** Join the dispatcher's delivery workflow. Only that workflow drives publisher activities. */
-export function pipelineWorkflow(id: VideoId) {
+const durable = proxyActivities<TemporalActivities>({
+  startToCloseTimeout: "1m",
+  retry: { maximumAttempts: 0 },
+});
+
+/** Join the dispatcher's delivery workflow and report exhausted video attempts. */
+export async function pipelineWorkflow(id: VideoId): Promise<PipelineResult> {
+  try {
+    const result = await runStages(id);
+    if (result.stoppedAt && result.state !== "candidate") {
+      await durable.alertVideo(id, result.reason ?? "Pipeline stopped");
+    }
+    return result;
+  } catch {
+    const reason = "Video pipeline failed after retries";
+    await durable.stopVideo(id, reason, workflowInfo().runId);
+    const { state } = await durable.pipelinePosition(id);
+    return { videoId: id, state, reason };
+  }
+}
+
+function runStages(id: VideoId) {
   return videoPipeline(
     acts,
     id,
