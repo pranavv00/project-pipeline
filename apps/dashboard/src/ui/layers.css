@@ -1,0 +1,3 @@
+/* Cascade order for the whole console. Later layers win: screens can adjust parts, parts never
+   need !important against base. Unlayered CSS would beat all of these, so there is none. */
+@layer tokens, base, parts, screens;

@@ -1,0 +1,18 @@
+/* Controller: the publisher's signals, then channels and autonomy (channels.css). */
+@layer screens {
+  .signals {
+    display: grid;
+    gap: var(--space-2);
+    list-style: none;
+  }
+  .signals .status {
+    font-size: var(--text-md);
+    white-space: normal;
+  }
+  .signals small {
+    display: block;
+    margin: 2px 0 0 14px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+}

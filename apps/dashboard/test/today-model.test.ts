@@ -1,0 +1,166 @@
+import { expect, it } from "vitest";
+import type { ActiveState } from "@studio/core";
+import {
+  lowChecks,
+  actionLabel,
+  group,
+  holdWords,
+  laneOf,
+  slotLabel,
+  stateWords,
+  totals,
+  type Card,
+} from "../src/screens/today/model";
+import { slotSummary } from "../src/screens/today/slots";
+
+const now = new Date("2026-12-21T06:00:00Z"); // 11:30 in Kolkata
+
+function card(over: Partial<Omit<Card, "id">> & { id?: string } = {}): Card {
+  return {
+    id: "v1",
+    brand_id: "b1",
+    topic: "A topic",
+    state: "needs_human",
+    held_from: "candidate",
+    hold_reason: "awaiting_approval",
+    state_detail: null,
+    updated_at: now,
+    freshness_deadline: null,
+    source: null,
+    verdict_reason: null,
+    candidate_url: null,
+    score: null,
+    velocity: null,
+    outlier_score: null,
+    activity: null,
+    detail: null,
+    progress_at: null,
+    revision: 1,
+    package_id: null,
+    reviewed: false,
+    thumbnail: null,
+    render: null,
+    sensitive: false,
+    posts: [],
+    reviews: [],
+    targets: ["approved", "candidate"] as ActiveState[],
+    approve: "approved",
+    name: "Tech in 24",
+    slug: "demo",
+    zone: "Asia/Kolkata",
+    ...over,
+  } as unknown as Card;
+}
+const post = (status: string, today = false) =>
+  ({
+    id: "p",
+    video_id: "v1",
+    platform: "youtube",
+    status,
+    status_reason: null,
+    slot_at: now,
+    confirmed_at: now,
+    slot_reason: null,
+    platform_url: null,
+    today,
+    first: null,
+  }) as unknown as Card["posts"][number];
+
+it("puts each card in one lane, and a video posted today also in Posted today", () => {
+  expect(laneOf(card())).toBe("needs");
+  expect(laneOf(card({ state: "candidate" }))).toBe("ideas");
+  expect(laneOf(card({ state: "scripted" }))).toBe("making");
+  expect(laneOf(card({ state: "scheduled" }))).toBe("scheduled");
+  // A held post needs the operator even while the video is scheduled.
+  expect(laneOf(card({ state: "scheduled", posts: [post("held")] }))).toBe("needs");
+  const split = card({
+    id: "v2",
+    state: "scheduled",
+    posts: [post("confirmed", true), post("scheduled")],
+  });
+  const lanes = group([split]);
+  expect(lanes.scheduled.map((c) => c.id)).toEqual(["v2"]);
+  expect(lanes.posted.map((c) => c.id)).toEqual(["v2"]);
+});
+
+it("counts videos and platform posts separately", () => {
+  const t = totals([
+    card(),
+    card({ id: "v2", state: "scheduled", posts: [post("confirmed", true), post("scheduled")] }),
+  ]);
+  expect(t).toMatchObject({
+    needs: 1,
+    scheduled: 1,
+    posted: 1,
+    postsPublic: 1,
+    postsBooked: 1,
+    postsHeld: 0,
+  });
+});
+
+it("names the checks that kept a review from passing, lowest first", () => {
+  const scores = {
+    facts: { score: 3, reason: "One figure is unsourced" },
+    originality: { score: 5, reason: "" },
+    policy: { score: 2, reason: "Reads as advice" },
+    brand_fit: { score: 4, reason: "" },
+    quality: { score: 5, reason: "" },
+    sameness: { score: 4, reason: "" },
+  };
+  expect(lowChecks(scores).map((c) => c.name + " " + c.score)).toEqual(["Policy 2", "Facts 3"]);
+  expect(
+    lowChecks({ ...scores, facts: { score: 4, reason: "" }, policy: { score: 5, reason: "" } }),
+  ).toEqual([]);
+});
+
+it("offers to run the review again in the same words as the CLI", () => {
+  const unsure = card({ held_from: "packaged", hold_reason: "reviewer_unsure", approve: null });
+  expect(actionLabel(unsure, "packaged")).toBe("Run the review again");
+  expect(actionLabel(card(), "approved")).toBe("Approve topic");
+});
+
+it("speaks plain words, never raw state names", () => {
+  expect(holdWords(card())).toBe("Topic sign-off");
+  expect(holdWords(card({ held_from: "packaged" }))).toBe("Final sign-off");
+  expect(holdWords(card({ hold_reason: "stage_failed" }))).not.toMatch(/_/);
+  expect(stateWords("needs_human")).toBe("Held for you");
+  expect(slotLabel(new Date("2026-12-21T13:00:00Z"), "Asia/Kolkata", now)).toBe("18:30");
+  expect(slotLabel(new Date("2026-12-22T13:00:00Z"), "Asia/Kolkata", now)).toBe("Tomorrow 18:30");
+});
+
+it("sums today's slots in words and names the next post", () => {
+  const at = (h: number) => new Date(+now + h * 3600_000).toISOString();
+  const slot = (time: string, h: number, status: string | null, account = "active") => ({
+    platform: "youtube",
+    time,
+    at: at(h),
+    status,
+    videoId: status ? "v" + time : null,
+    account,
+  });
+  const sum = slotSummary(
+    [
+      {
+        slug: "a",
+        name: "Tech in 24",
+        paused: false,
+        slots: [
+          slot("09:30", -2, "confirmed"),
+          slot("14:00", 3, "scheduled"),
+          slot("13:00", 2, "scheduled"),
+          slot("18:00", 6, null),
+        ],
+      },
+      {
+        slug: "b",
+        name: "Khel Abhi",
+        paused: false,
+        slots: [slot("12:00", 1, "held"), slot("20:00", 8, null, "auth_error")],
+      },
+    ],
+    now,
+  );
+  expect(sum).toMatchObject({ public: 1, booked: 2, trouble: 2, open: 1 });
+  expect(sum.next?.slot.time).toBe("13:00");
+  expect(sum.next?.group.name).toBe("Tech in 24");
+});

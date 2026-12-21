@@ -32,7 +32,7 @@ import {
 import { createTestDb, createVideoAt, recordTestReview } from "@studio/db/testing";
 import { autonomy, decide, pause, switchPublishing, connectFake } from "../src/actions";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Learning } from "../src/learning";
+import { Learning } from "../src/screens/brain/learning";
 import { operatorActions } from "../../../packages/workflows/src/publishing/operator";
 
 let db: Db;
@@ -336,10 +336,12 @@ it("never shows dry-run results as live performance", async () => {
   expect(liveHtml).toContain("Measured live");
   expect(liveHtml).not.toContain("Measured dry_run");
   expect(liveHtml).not.toContain("99999");
-  expect(liveHtml).not.toContain("Simulated");
+  expect(liveHtml).not.toMatch(/simulated|dry run/i);
   const dryHtml = await html("dry_run");
-  expect(dryHtml).toContain("not live performance");
-  expect(dryHtml).toContain("Simulated · dry run");
+  // Dry-run figures are labelled as simulated before any of them is shown.
+  const label = dryHtml.indexOf("Dry run: every figure here comes from simulated platforms");
+  expect(label).toBeGreaterThanOrEqual(0);
+  expect(label).toBeLessThan(dryHtml.indexOf("Measured dry_run"));
   expect(dryHtml).not.toContain("Measured live");
   expect(dryHtml).toContain("10 videos of evidence");
   // Posting-time advice always carries its sample size.

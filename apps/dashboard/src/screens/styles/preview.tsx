@@ -1,0 +1,45 @@
+"use client";
+import type { RenderInput } from "@studio/core";
+import { Player, Thumbnail } from "@remotion/player";
+import { VideoComposition } from "../../../../../packages/render/src/remotion/compositions";
+import { videoFrames } from "../../../../../packages/render/src/remotion/scene";
+
+// https://www.remotion.dev/docs/player/player
+/** Play the render package's actual scenes without a server browser or external media. */
+export function Preview({ input }: { input: RenderInput }) {
+  const portrait = input.aspect === "9:16";
+  return (
+    <Player
+      component={VideoComposition}
+      inputProps={input}
+      durationInFrames={videoFrames(input)}
+      fps={input.fps}
+      compositionWidth={portrait ? 1080 : 1920}
+      compositionHeight={portrait ? 1920 : 1080}
+      style={{ width: "100%", height: "100%" }}
+      autoPlay
+      clickToPlay
+      controls
+      errorFallback={() => <p>Preview unavailable</p>}
+    />
+  );
+}
+
+// https://www.remotion.dev/docs/player/thumbnail
+/** One still frame of the sample, a third of the way in, where its first scene has settled. */
+export function Still({ input }: { input: RenderInput }) {
+  const portrait = input.aspect === "9:16";
+  const frames = videoFrames(input);
+  return (
+    <Thumbnail
+      component={VideoComposition}
+      inputProps={input}
+      durationInFrames={frames}
+      frameToDisplay={Math.floor(frames / 3)}
+      fps={input.fps}
+      compositionWidth={portrait ? 1080 : 1920}
+      compositionHeight={portrait ? 1920 : 1080}
+      style={{ width: "100%", height: "100%" }}
+    />
+  );
+}

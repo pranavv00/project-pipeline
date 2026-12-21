@@ -1,0 +1,251 @@
+/* Brain: learning per brand as disclosures, then the notes graph beside the reader. */
+@layer screens {
+  .learning-stack {
+    display: grid;
+    gap: 0;
+  }
+  .learning {
+    border-bottom: 1px solid var(--line-subtle);
+  }
+  .learning > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--space-3);
+    padding: 12px 0;
+    cursor: pointer;
+    list-style: none;
+  }
+  .learning > summary::-webkit-details-marker {
+    display: none;
+  }
+  .learning > summary::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    margin-right: 2px;
+    border-right: 1.25px solid var(--text-muted);
+    border-bottom: 1.25px solid var(--text-muted);
+    transform: rotate(-45deg);
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+  .learning[open] > summary::before {
+    transform: rotate(45deg);
+  }
+  .learning-title {
+    color: var(--text-strong);
+    font-weight: var(--weight-medium);
+  }
+  .learning-counts {
+    color: var(--text-faint);
+    font-size: var(--text-xs);
+  }
+  .learning-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-8);
+    padding: 4px 0 var(--space-5) 15px;
+  }
+  .learning-col {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+    min-width: 0;
+  }
+  .learning-col h3 {
+    margin-top: 8px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+  }
+  .learning-col h3:first-child {
+    margin-top: 0;
+  }
+  .learning-list {
+    display: grid;
+    gap: 6px;
+    font-size: var(--text-sm);
+  }
+  .learning-list small {
+    display: block;
+    color: var(--text-faint);
+    font-size: var(--text-xs);
+  }
+  .learning-report,
+  .note-body {
+    margin-top: 8px;
+    white-space: pre-wrap;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.6;
+  }
+
+  .notes {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .notes-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .notes-search .input {
+    width: 260px;
+  }
+  .notes-count {
+    font-size: var(--text-xs);
+  }
+  .segmented a.segment {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+  .notes-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
+  .notes-map {
+    overflow: auto;
+    max-height: 72vh;
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .notes-list {
+    display: grid;
+  }
+  .notes-list a {
+    display: block;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+  .notes-list a:hover {
+    background: var(--neutral-bg);
+  }
+  .notes-list a[aria-current="true"] {
+    background: var(--surface-3);
+    color: var(--text-strong);
+  }
+
+  /* The graph: nodes as small labelled chips, edges as hairlines. */
+  .graph {
+    position: relative;
+  }
+  .graph svg {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+  }
+  .graph .edge {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1;
+  }
+  .graph .edge.on {
+    stroke: var(--text-muted);
+    stroke-width: 1.5;
+  }
+  .graph a {
+    position: absolute;
+    display: grid;
+    width: 168px;
+    height: 44px;
+    padding: 5px 9px;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--text);
+    font-size: var(--text-sm);
+    line-height: 1.25;
+    text-decoration: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    transition:
+      background var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+  }
+  .graph a small {
+    color: var(--text-faint);
+    font-size: var(--text-2xs);
+  }
+  .graph a:hover {
+    background: var(--surface-3);
+    box-shadow: inset 0 0 0 1px var(--line-bold);
+  }
+  .graph a.hub {
+    background: var(--surface-3);
+  }
+  .graph a[aria-current="true"] {
+    background: var(--fill-primary);
+    box-shadow: none;
+    color: var(--text-inverse);
+  }
+  .graph a[aria-current="true"] small {
+    color: var(--text-inverse-muted);
+  }
+
+  .note-reader {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+    min-width: 0;
+    outline: none;
+  }
+  .note-path {
+    font-size: var(--text-xs);
+  }
+  .note-reader h2 {
+    font-size: var(--text-xl);
+  }
+  .note-reader h3 {
+    margin-top: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+  }
+  .note-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs);
+  }
+  .note-links .tag {
+    text-decoration: none;
+  }
+  .note-links .tag:hover {
+    color: var(--text-strong);
+  }
+  .note-uses {
+    display: grid;
+  }
+  .note-uses li {
+    display: grid;
+    grid-template-columns: 130px 1fr;
+    gap: 2px var(--space-3);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line-subtle);
+    font-size: var(--text-sm);
+  }
+  .note-uses small {
+    grid-column: 2;
+    color: var(--text-faint);
+    font-size: var(--text-xs);
+  }
+  @media (max-width: 1000px) {
+    .learning-body,
+    .notes-split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .notes-search .input {
+      width: 100%;
+    }
+  }
+}

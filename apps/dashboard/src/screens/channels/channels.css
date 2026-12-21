@@ -1,0 +1,80 @@
+/* Channels table, shared by Controller and Accounts. */
+@layer screens {
+  .channels-brand {
+    min-width: 130px;
+    vertical-align: top;
+  }
+  .channels-brand small {
+    color: var(--pending-text);
+  }
+  /* A brand's rows read as one group: its name cell runs on, and a firmer line ends it. */
+  .channels .channels-brand {
+    border-bottom-color: transparent;
+  }
+  .channels tr.group-end > * {
+    border-bottom-color: var(--line);
+  }
+  .going-live {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    list-style: none;
+  }
+  .going-live b {
+    color: var(--text);
+  }
+  .channel-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .channel-name .platform {
+    color: var(--text-muted);
+  }
+  .channels td {
+    min-width: 120px;
+  }
+  .channels .quota {
+    display: grid;
+    gap: 2px;
+    min-width: 170px;
+  }
+  .quota-line {
+    color: var(--text-muted);
+  }
+  .channels .action-col {
+    min-width: 200px;
+  }
+  .cell-link {
+    display: block;
+    width: fit-content;
+    margin-top: 4px;
+    font-size: var(--text-xs);
+  }
+  .cell-note {
+    margin-top: 4px;
+    max-width: 34ch;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.45;
+  }
+  .cell-form {
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+  }
+
+  /* Autonomy: a segmented control of submit buttons. */
+  .autonomy {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  @media (max-width: 760px) {
+    .autonomy {
+      flex-wrap: wrap;
+    }
+  }
+}

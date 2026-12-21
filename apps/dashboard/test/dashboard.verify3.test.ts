@@ -24,7 +24,7 @@ import { DiskStore } from "@studio/storage";
 import type * as Runtime from "../src/runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
-import { Board } from "../src/board";
+import { Actions } from "../src/screens/today/card";
 import { inboxCommand } from "../../cli/src/commands/inbox";
 import { approveCommand } from "../../cli/src/commands/approve";
 import { releaseCommand } from "../../cli/src/commands/release";
@@ -182,14 +182,17 @@ it("dashboard refuses unsure approval and offers another review, rework or rejec
   const id = await heldAfterReview("needs_human", "reviewer_unsure");
   const card = (await readBoard(db, "dry_run", clock.now())).find((c) => c.id === id)!;
   const actions = await operatorActions(db, id);
+  // The decision's buttons on Today, from the same helper the CLI uses.
   const html = renderToStaticMarkup(
-    createElement(Board, {
-      initial: [{ ...card, ...actions, name: "Demo", zone: "Asia/Kolkata" }],
-      now: clock.now(),
+    createElement(Actions, {
+      card: { ...card, ...actions, name: "Demo", slug: "demo", zone: "Asia/Kolkata" },
+      onAct: () => {},
+      onReject: () => {},
+      rejecting: false,
     }),
   );
   expect(html).toContain("Run the review again");
-  expect(html).toContain("Return to packager");
+  expect(html).toContain("Package again");
   expect(html).toContain("Reject");
   expect(html).not.toContain("Approve video");
   for (const target of ["approve", "reviewed"]) {
@@ -211,21 +214,18 @@ const wake = (at: number) => {
 };
 
 // BUG: dashboard release to scheduled does not reopen held publications, so a visibility hold is re-escalated instead of re-checked.
-it(
-  "dashboard release of a visibility hold re-checks and settles without resending",
-  async () => {
-    const rt = await studio();
-    const id = await arrival(db, clock, size);
-    const fake = rt.publisher.fake!;
-    fake.youtube.script.push("private");
-    fake.instagram.script.push("private");
-    expect((await runPublishing(rt, id, wake)).state).toBe("needs_human");
-    fake.youtube.posts[0]!.visible = true;
-    expect(await decide(await displayed(id, "scheduled"))).toEqual({ ok: true });
-    expect((await runPublishing(rt, id, wake)).state).toBe("published");
-    expect(fake.youtube.posts).toHaveLength(1);
-  },
-);
+it("dashboard release of a visibility hold re-checks and settles without resending", async () => {
+  const rt = await studio();
+  const id = await arrival(db, clock, size);
+  const fake = rt.publisher.fake!;
+  fake.youtube.script.push("private");
+  fake.instagram.script.push("private");
+  expect((await runPublishing(rt, id, wake)).state).toBe("needs_human");
+  fake.youtube.posts[0]!.visible = true;
+  expect(await decide(await displayed(id, "scheduled"))).toEqual({ ok: true });
+  expect((await runPublishing(rt, id, wake)).state).toBe("published");
+  expect(fake.youtube.posts).toHaveLength(1);
+});
 
 it("dashboard release after a replaced render still uploads nothing", async () => {
   const rt = await studio();
@@ -257,9 +257,13 @@ it("refuses a decision from a stale screen", async () => {
 
 // BUG: the Accounts page renders the OAuth authorization code into the page HTML as a hidden input.
 it("never renders an OAuth code into a dashboard page", async () => {
-  const page = await readFile(
-    resolve(import.meta.dirname, "../src/app/[[...screen]]/page.tsx"),
-    "utf8",
-  );
-  expect(page).not.toMatch(/name="code"/);
+  // Every file that renders the Accounts screen, including the shared channels table.
+  for (const file of [
+    "../src/app/(console)/accounts/page.tsx",
+    "../src/screens/accounts/accounts.tsx",
+    "../src/screens/channels/channels.tsx",
+  ]) {
+    const page = await readFile(resolve(import.meta.dirname, file), "utf8");
+    expect(page).not.toMatch(/name="code"/);
+  }
 });

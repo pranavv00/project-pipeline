@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { AccountId, ActiveState, AutonomyMode, BrandId, Platform, VideoId } from "@studio/core";
 import {
   ensureAccount,
+  getBrand,
   getAccount,
   getVideoPosition,
   IllegalTransitionError,
@@ -17,6 +18,7 @@ import {
 } from "@studio/db";
 // Imported by path so the Next bundle does not pull in the Temporal worker.
 import { decideVideo } from "../../../packages/workflows/src/publishing/operator";
+import { slots } from "../../../packages/publisher/src/scheduler";
 import { publisher, runtime } from "./runtime";
 
 export interface Decision {
@@ -83,6 +85,87 @@ export async function decide(input: Decision): Promise<DecisionResult> {
         explained.some((m) => message.startsWith(m))
           ? message
           : "Decision not confirmed. Refresh to check the current hold and package.",
+    };
+  }
+}
+
+export interface Reschedule {
+  videoId: string;
+  platform: string;
+  /** The slot the operator was looking at, as an ISO string. */
+  slotAt: string;
+  direction: "earlier" | "later";
+  /** An exact slot to move to instead, as an ISO string: how Undo puts a post back. */
+  to?: string;
+}
+export type RescheduleResult = { ok: true; slotAt: string } | { ok: false; message: string };
+
+// The publisher re-checks freshness 30 minutes before a slot, so an earlier move keeps that gap.
+const FRESHNESS_GAP_MS = 30 * 60_000;
+
+/**
+ * Move one booked post to the previous or next free slot, through the publisher's own move,
+ * which takes the publication's lock and checks quota. Refused if the slot on screen is stale.
+ */
+export async function reschedule(input: Reschedule): Promise<RescheduleResult> {
+  try {
+    const rt = await runtime();
+    const id = VideoId.parse(input.videoId);
+    const platform = Platform.parse(input.platform);
+    const row = (
+      await rt.db.query<{
+        idempotency_key: string;
+        slot_at: Date;
+        status: string;
+        brand_id: string;
+      }>(
+        `SELECT p.idempotency_key,p.slot_at,p.status,v.brand_id FROM publications p JOIN videos v ON v.id=p.video_id
+ WHERE p.video_id=$1 AND p.platform=$2 AND p.mode=$3`,
+        [id, platform, rt.mode],
+      )
+    ).rows[0];
+    if (!row || +row.slot_at !== +new Date(input.slotAt) || row.status !== "scheduled")
+      return { ok: false, message: STALE.replace("hold and package", "slot") };
+    const pub = publisher(rt);
+    if (input.to) {
+      const at = await pub.move(row.idempotency_key, new Date(input.to));
+      revalidatePath("/", "layout");
+      return { ok: true, slotAt: at.toISOString() };
+    }
+    if (input.direction === "later") {
+      const at = await pub.move(row.idempotency_key);
+      revalidatePath("/", "layout");
+      return { ok: true, slotAt: at.toISOString() };
+    }
+    const brand = await getBrand(rt.db, BrandId.parse(row.brand_id));
+    const after = new Date(+rt.clock.now() + FRESHNESS_GAP_MS);
+    const earlier = (await slots(rt.db, brand!.profile, platform, after))
+      .filter((s) => +s.at < +row.slot_at)
+      .reverse()
+      .slice(0, 8);
+    for (const slot of earlier) {
+      try {
+        const at = await pub.move(row.idempotency_key, slot.at);
+        revalidatePath("/", "layout");
+        return { ok: true, slotAt: at.toISOString() };
+      } catch {
+        // Taken or out of quota; try the one before it.
+      }
+    }
+    return {
+      ok: false,
+      message: "No earlier free slot at least 30 minutes from now. It stays where it is.",
+    };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "";
+    return {
+      ok: false,
+      message:
+        message === "Publication cannot move"
+          ? "This post is already on its way to the platform and cannot move."
+          : message.startsWith("No free slot")
+            ? "No later free slot with quota in the next year."
+            : "Move not confirmed. Refresh to check the current slot.",
     };
   }
 }
