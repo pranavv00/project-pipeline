@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs one worker agent on a brief, in its own worktree beside the repo.
-# usage: scripts/worker.sh <name> [astra|helium] [extra note file]
+# usage: scripts/worker.sh <name> [astra|sol|helium] [extra note file]
+#   sol runs GPT-6.2-Sol through Codex at high effort; set STUDIO_SOL_EFFORT to change it.
 #   helium runs Gemini Helium at extra-high effort; set STUDIO_AGY_MODEL to another `agy models` name to change it.
 #   <name>  a brief in docs/briefs/<name>.md; the worktree is ../piepline-wt/<name> on branch wt/<name>
 # The worker's last message is saved to .studio/runs/<name>.report.md and its full log beside it.
@@ -31,6 +32,10 @@ cd "$tree"
 case "$kind" in
   astra)
     codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c approval_policy=never \
+      -s workspace-write -c sandbox_workspace_write.network_access=true \
+      -o "$runs/$name.report.md" - < "$prompt" > "$runs/$name.$stamp.log" 2>&1 ;;
+  sol)
+    codex exec -m gpt-6.2-sol -c model_reasoning_effort="${STUDIO_SOL_EFFORT:-high}" -c approval_policy=never \
       -s workspace-write -c sandbox_workspace_write.network_access=true \
       -o "$runs/$name.report.md" - < "$prompt" > "$runs/$name.$stamp.log" 2>&1 ;;
   helium)
