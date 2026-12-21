@@ -7,13 +7,18 @@ import {
   type LookId,
 } from "@studio/core";
 import { EditorialReel } from "./editorial";
+import { ExplainerReel } from "./explainer";
 import { MinimalReel } from "./minimal";
 
 /** Composition id registered in `Root.tsx`. */
 export const REEL_COMPOSITION_ID = "Reel";
 
 /** Looks implemented by the reel kit so far. */
-export const IMPLEMENTED_REEL_LOOKS = ["minimal", "editorial"] as const satisfies readonly LookId[];
+export const IMPLEMENTED_REEL_LOOKS = [
+  "minimal",
+  "editorial",
+  "explainer",
+] as const satisfies readonly LookId[];
 
 export interface ReelProps extends Record<string, unknown> {
   plan: EditPlan;
@@ -84,6 +89,8 @@ export function ReelComposition(props: ReelProps) {
       return <MinimalReel {...viewProps} />;
     case "editorial":
       return <EditorialReel {...viewProps} />;
+    case "explainer":
+      return <ExplainerReel {...viewProps} />;
     default:
       throw new Error(
         `reel look "${plan.look.id}" is not implemented yet; available: ${IMPLEMENTED_REEL_LOOKS.join(", ")}`,

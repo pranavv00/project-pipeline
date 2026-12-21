@@ -61,3 +61,4 @@ export {
   type MinimalEmphasisLayout,
 } from "./minimal";
 export { EditorialReel, EDITORIAL_LAYOUTS, buildEditorialWindows } from "./editorial";
+export { ExplainerReel } from "./explainer";
