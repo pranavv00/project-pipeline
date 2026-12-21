@@ -14,4 +14,5 @@ export * from "./scene";
 export * from "./media";
 export * from "./review";
 export * from "./footage";
+export * from "./captions";
 export * from "./hinglish";
