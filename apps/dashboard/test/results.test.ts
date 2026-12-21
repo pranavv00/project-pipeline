@@ -53,11 +53,11 @@ it("uses the shared rail and palette registry with a unique shortcut", () => {
 
 it("explains missing multiples at each evidence boundary", () => {
   for (const [fields, words] of [
-    [{ ageHours: 23.99, views: null }, "Under 24 hours"],
+    [{ ageHours: 23.99, views: null }, "First count after a day"],
     [{ views: null }, "No reading yet"],
-    [{ sample: null }, "Outside checkpoint"],
-    [{ sample: 9 }, "9 of 10 comparable posts"],
-    [{ median: 0 }, "Zero median"],
+    [{ sample: null }, "Counted too late to compare"],
+    [{ sample: 9 }, "9 of 10 posts needed"],
+    [{ median: 0 }, "Usual is zero"],
   ] as const)
     expect(unavailable({ ...post, ...fields, multiple: null })).toBe(words);
 });
@@ -94,15 +94,16 @@ it("shows the selected brand, newest first, with mode, comparison and local tota
     clock.now(),
   );
   expect(html).toContain("/results?brand=other");
-  const rows = html.match(/<li .*?<\/li>/gs)!;
+  const rows = html.match(/<li class="result-grid".*?<\/li>/gs)!;
   expect(rows).toHaveLength(2);
-  expect(rows.every((row) => row.includes("Simulated"))).toBe(true);
-  expect(rows[0]).toMatch(/Second.*Moved by operator.*Worst.*0.50×/s);
-  expect(rows[1]).toMatch(/chosen\?size=row.*First.*Best.*median of 120.*2.00×/s);
-  expect(html).toMatch(/By day.*2026-12-13.*300.*By week.*2026-12-07.*300/s);
+  expect(html).toContain("Simulated figures, not real viewers.");
+  expect(html).toContain("1 of 2 posts beat the usual");
+  expect(rows[0]).toMatch(/Second.*Moved by operator.*0.50×.*Worst/s);
+  expect(rows[1]).toMatch(/chosen\?size=row.*First.*median of 120.*2.00×.*Best/s);
+  expect(html).toMatch(/By day.*13 Dec.*300.*By week.*7 Dec.*300/s);
 });
 
-it("keeps young posts visible by default and marks only those without a comparison for filtering", async () => {
+it("says when a young post will be counted and keeps it in the list", async () => {
   const recent = {
     ...post,
     publicationId: "recent",
@@ -127,12 +128,20 @@ it("keeps young posts visible by default and marks only those without a comparis
     weekly: [],
   });
   const html = renderToStaticMarkup(await ResultsScreen({ slug: "demo" }));
-  expect(html).toContain("Show only posts with a comparison");
-  expect(html.match(/data-unranked/g)).toHaveLength(1);
-  expect(html).toMatch(
-    /data-unranked="true".*Slot chosen from results · 15 posts.*Under 24 hours/s,
-  );
-  expect(html).not.toMatch(/>Best<|>Worst</);
+  expect(html).toMatch(/New.*Slot chosen from results · 15 posts.*First count after a day/s);
+  expect(html).not.toMatch(/Best so far|Worst so far/);
+});
+
+it("opens a dozen posts at a time and keeps the brand in the link for more", async () => {
+  const posts = Array.from({ length: 15 }, (_, i) => ({ ...post, publicationId: "p" + i }));
+  const results = { posts, best: post, worst: post, daily: [], weekly: [] };
+  vi.mocked(brandResults).mockResolvedValue(results);
+  const first = renderToStaticMarkup(await ResultsScreen({ slug: "demo" }));
+  expect(first.match(/class="result-grid"/g)).toHaveLength(12);
+  expect(first).toContain("/results?brand=demo&amp;show=36");
+  const all = renderToStaticMarkup(await ResultsScreen({ slug: "demo", show: 36 }));
+  expect(all.match(/class="result-grid"/g)).toHaveLength(15);
+  expect(all).not.toContain("Show more");
 });
 
 it("requests only live data in live mode and keeps the switch available when empty", async () => {

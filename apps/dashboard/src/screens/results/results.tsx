@@ -1,28 +1,28 @@
 import "./results.css";
+import Link from "next/link";
 import type { PostResult } from "@studio/db";
 import { resultSlots } from "../../actions";
 import { brands } from "../../reads";
 import { runtime } from "../../runtime";
-import { BrandTabs } from "../../ui/brand-tabs";
+import { ScreenHeader } from "../../ui/screen-header";
 import { age, count, stamp } from "../../ui/format";
-import { Platform, platformName } from "../../ui/icons";
-import { EmptyState, PageHeader, Section } from "../../ui/parts";
-import { Snapshot, UpdatedAgo } from "../../ui/shell-client";
+import { platformName } from "../../ui/icons";
+import { Section } from "../../ui/parts";
+import { Snapshot } from "../../ui/shell-client";
 import { readResults, type Results } from "./read";
 
 const slotWords = {
-  configured: "Configured slot",
   operator: "Moved by operator",
   results: "Slot chosen from results",
 };
 
 /** Explain the missing comparison without guessing at views. */
 export function unavailable(p: PostResult) {
-  if (p.ageHours < 24) return "Under 24 hours";
+  if (p.ageHours < 24) return "First count after a day";
   if (p.views === null) return "No reading yet";
-  if (p.sample === null) return "Outside checkpoint";
-  if (p.sample < 10) return `${p.sample} of 10 comparable posts`;
-  return "Zero median";
+  if (p.sample === null) return "Counted too late to compare";
+  if (p.sample < 10) return `${p.sample} of 10 posts needed`;
+  return "Usual is zero";
 }
 
 function Comparison({ post: p, group: g }: { post: PostResult; group: Results }) {
@@ -43,35 +43,33 @@ function Comparison({ post: p, group: g }: { post: PostResult; group: Results })
         : ratio;
   return (
     <div className="result-comparison">
-      {rank && <span>{rank}</span>}
-      <strong tabIndex={0} data-tip={tip} aria-label={figure + " times. " + tip}>
+      <strong
+        tabIndex={0}
+        data-tip={tip}
+        data-up={p.multiple > 1 || undefined}
+        aria-label={figure + " times. " + tip}
+      >
         {figure}×
       </strong>
+      <span>{rank ? rank + " so far" : "the usual"}</span>
     </div>
   );
 }
 
-function Totals({
-  groups,
-  period,
-  dry,
-}: {
-  groups: Results[];
-  period: "daily" | "weekly";
-  dry: boolean;
-}) {
+function Totals({ groups, period }: { groups: Results[]; period: "daily" | "weekly" }) {
   const rows = groups
     .flatMap((g) => g[period].map((row) => ({ ...row, brand: g.brand })))
     .sort((a, b) => b.start.localeCompare(a.start));
   return (
-    <Section id={period} title={period === "daily" ? "By day" : "By week"}>
-      <div className="table-wrap">
+    <div className="result-total">
+      <h3>{period === "daily" ? "By day" : "By week"}</h3>
+      <div className="table-wrap" tabIndex={0} role="group" aria-label="Scrollable totals">
         <table className="table">
           <thead>
             <tr>
-              <th>{period === "daily" ? "Published" : "Week of"}</th>
+              <th>{period === "daily" ? "Posted" : "Week of"}</th>
               <th>Platform</th>
-              <th className="num">Measured</th>
+              <th className="num">Counted</th>
               <th className="num">Views</th>
             </tr>
           </thead>
@@ -79,13 +77,10 @@ function Totals({
             {rows.map((r) => (
               <tr key={r.start + r.platform + r.brand.id}>
                 <th scope="row">
-                  {r.start}
+                  <time dateTime={r.start}>{shortDate(r.start)}</time>
                   {groups.length > 1 && <small>{r.brand.name}</small>}
                 </th>
-                <td>
-                  {platformName(r.platform)}
-                  {dry && <small>Simulated</small>}
-                </td>
+                <td>{platformName(r.platform)}</td>
                 <td className="num">
                   {r.measured} of {r.posts}
                 </td>
@@ -95,7 +90,62 @@ function Totals({
           </tbody>
         </table>
       </div>
-    </Section>
+    </div>
+  );
+}
+
+/** "13 Dec" for a calendar day that is already in the brand's own zone. */
+const shortDate = (day: string) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
+    new Date(day + "T00:00:00Z"),
+  );
+
+type Row = { p: PostResult; g: Results };
+
+function Thumb({ row: { p, g }, size }: { row: Row; size: "row" | "strip" }) {
+  const cover = g.covers.get(p.publicationId);
+  return (
+    <div className="thumb">
+      {cover ? (
+        <img src={`/media/${cover}?size=${size}`} loading="lazy" alt="" />
+      ) : (
+        <span>No cover</span>
+      )}
+    </div>
+  );
+}
+
+/** The videos that did best against their own channel, one card per video. */
+function Winners({ rows, now }: { rows: Row[]; now: Date }) {
+  const seen = new Set<string>();
+  const best = rows
+    .filter(({ p }) => p.multiple !== null && p.multiple > 1)
+    .sort((a, b) => b.p.multiple! - a.p.multiple!)
+    .filter(({ p }) => !seen.has(p.videoId) && seen.add(p.videoId))
+    .slice(0, 4);
+  // Two cards or more make a comparison; the list below already shows a lone one.
+  if (best.length < 2) return null;
+  return (
+    <section aria-labelledby="best">
+      <h2 id="best" className="result-title">
+        Your best
+      </h2>
+      <ol className="winners" role="list">
+        {best.map((row) => (
+          <li key={row.p.publicationId}>
+            <Thumb row={row} size="strip" />
+            <p className="winner-figure">
+              <b className="figure">{row.p.multiple!.toFixed(1)}×</b> the usual
+            </p>
+            <h3 className="clamp-2">{row.p.title}</h3>
+            <p className="result-info">
+              {row.g.brand.name} · {platformName(row.p.platform)} ·{" "}
+              <span className="nowrap">{age(row.p.publishedAt, now)}</span>
+            </p>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -118,8 +168,13 @@ function SlotSwitch({ group: { brand, enabled } }: { group: Results }) {
   );
 }
 
-/** Latest confirmed posts, compared only with peers in the same mode, brand and platform. */
-export async function ResultsScreen({ slug }: { slug?: string }) {
+const PAGE = 12;
+
+/**
+ * Results: which videos beat what their channel usually gets. The best come first as covers, then
+ * the newest posts a dozen at a time. Totals open on demand; the one setting sits last.
+ */
+export async function ResultsScreen({ slug, show = PAGE }: { slug?: string; show?: number }) {
   const { clock, mode, db } = await runtime();
   const now = clock.now();
   const dry = mode === "dry_run";
@@ -128,143 +183,102 @@ export async function ResultsScreen({ slug }: { slug?: string }) {
   const groups = await Promise.all(
     (selected ? [selected] : all).map((b) => readResults(db, b, mode, now)),
   );
-  const rows = groups
+  const rows: Row[] = groups
     .flatMap((g) => g.posts.map((p) => ({ g, p })))
     .sort((a, b) => b.p.publishedAt.localeCompare(a.p.publishedAt));
-  const above = rows.filter(({ p }) => p.multiple !== null && p.multiple > 1).length;
-  const below = rows.filter(({ p }) => p.multiple !== null && p.multiple < 1).length;
-  const comparable = rows.filter(({ p }) => p.multiple !== null).length;
+  const compared = rows.filter(({ p }) => p.multiple !== null);
+  const above = compared.filter(({ p }) => p.multiple! > 1).length;
+  const more = new URLSearchParams({
+    ...(selected && { brand: selected.slug }),
+    show: String(show + PAGE * 2),
+  });
   return (
     <div className="screen results">
       <Snapshot at={now.toISOString()} />
-      <PageHeader
-        title="Results"
-        meta={
-          <>
-            {!!rows.length && (
-              <nav className="result-jumps" aria-label="Jump to results">
-                <a href="#daily">By day</a>
-                <a href="#weekly">By week</a>
-                <a href="#slots">Slot settings</a>
-              </nav>
-            )}
-            <UpdatedAgo />
-          </>
+      <ScreenHeader
+        name="Results"
+        path="/results"
+        brands={all}
+        selected={selected?.slug}
+        title={
+          compared.length
+            ? `${count(above)} of ${count(compared.length)} posts beat the usual`
+            : rows.length
+              ? "Too early to compare"
+              : "No confirmed posts"
         }
-        summary={
-          comparable ? (
-            <>
-              <b>{count(above)} above</b> the brand median, <b>{count(below)} below</b>
-              {comparable > above + below && `, ${comparable - above - below} at the median`}.{" "}
-              {comparable} of {rows.length} posts compared on the same platform at the same age.
-            </>
-          ) : (
-            "Comparisons need 10 posts from the same brand and platform at the same checkpoint."
-          )
-        }
-      />
-      <BrandTabs path="/results" brands={all} selected={selected?.slug} />
-      {rows.length ? (
+      >
+        {!rows.length
+          ? "A post appears here once its platform confirms it is public."
+          : compared.length
+            ? "The usual is the median for that brand and platform, at the same age."
+            : "Comparing needs 10 posts from one brand on one platform, measured at the same age."}
+        {dry && !!rows.length && " Simulated figures, not real viewers."}
+      </ScreenHeader>
+      {!!rows.length && (
         <>
-          <div className="result-list" key={selected?.slug ?? "all"}>
-            {comparable > 0 && comparable < rows.length && (
-              <label className="result-filter">
-                <input type="checkbox" /> Show only posts with a comparison
-              </label>
-            )}
-            <div className="result-grid result-head" aria-hidden="true">
-              <span>Post · newest first</span>
-              <span>Reading</span>
-              <span>Views</span>
-              <span>Views / hour</span>
-              <span>vs median</span>
-            </div>
-            <ol role="list">
-              {rows.map(({ p, g }) => {
-                const cover = g.covers.get(p.publicationId);
+          <Winners rows={compared} now={now} />
+          <section aria-labelledby="posts">
+            <h2 id="posts" className="result-title">
+              Newest posts
+            </h2>
+            <ol className="result-list" role="list">
+              {rows.slice(0, show).map((row) => {
+                const { p, g } = row;
                 const zone = g.brand.profile.timezone;
                 return (
-                  <li
-                    key={p.publicationId}
-                    className="result-grid"
-                    data-unranked={p.multiple === null || undefined}
-                  >
+                  <li key={p.publicationId} className="result-grid">
+                    <Thumb row={row} size="row" />
                     <div className="result-post">
-                      <div className="thumb">
-                        {cover ? (
-                          <img src={`/media/${cover}?size=row`} loading="lazy" alt="" />
-                        ) : (
-                          <span>No cover</span>
-                        )}
-                      </div>
-                      <div>
-                        <h3>{p.title}</h3>
-                        <div className="result-info">
-                          <Platform platform={p.platform} label={false} />
-                          {platformName(p.platform)} ·{" "}
-                          <time dateTime={p.publishedAt} title={stamp(p.publishedAt, zone)}>
-                            {age(p.publishedAt, now)}
-                          </time>
-                          {!selected && " · " + g.brand.name}
-                          {dry && " · Simulated"}
-                        </div>
-                        <span className="sub">
-                          {slotWords[p.slotRule]}
-                          {p.slotSample !== null && ` · ${p.slotSample} posts`}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="result-reading">
-                      {p.capturedAt ? (
-                        <time dateTime={p.capturedAt} title={stamp(p.capturedAt, zone)}>
-                          Read {age(p.capturedAt, now)}
+                      <h3>{p.title}</h3>
+                      <p className="result-info">
+                        {!selected && g.brand.name + " · "}
+                        {platformName(p.platform)} ·{" "}
+                        <time dateTime={p.publishedAt} title={stamp(p.publishedAt, zone)}>
+                          {age(p.publishedAt, now)}
                         </time>
-                      ) : (
-                        "Awaiting reading"
+                        {p.slotRule !== "configured" && " · " + slotWords[p.slotRule]}
+                        {p.slotSample !== null && ` · ${p.slotSample} posts`}
+                      </p>
+                    </div>
+                    <div className="result-views">
+                      {p.views !== null && (
+                        <>
+                          <span className="figure">{count(p.views)}</span>{" "}
+                          <small
+                            title={p.capturedAt ? "Read " + age(p.capturedAt, now) : undefined}
+                          >
+                            views
+                            {p.viewsPerHour !== null && `, ${hourly(p.viewsPerHour)} an hour`}
+                          </small>
+                        </>
                       )}
                     </div>
-                    <div className="figure">
-                      <small>Views</small>
-                      {p.views === null ? "Pending" : count(p.views)}
-                    </div>
-                    <div className="figure">
-                      <small>Views / hour</small>
-                      {p.viewsPerHour === null
-                        ? p.views === null
-                          ? "Pending"
-                          : "Unavailable"
-                        : p.viewsPerHour > 0 && p.viewsPerHour < 0.01
-                          ? "<0.01"
-                          : count(Number(p.viewsPerHour.toFixed(2)))}
-                    </div>
-                    <div>
-                      <small>vs median</small>
-                      <Comparison post={p} group={g} />
-                    </div>
+                    <Comparison post={p} group={g} />
                   </li>
                 );
               })}
             </ol>
-          </div>
-          <p className="note">
-            Hourly rates use the change since the previous reading or publication. Totals group the
-            latest counts by local publication date. Weeks start on Monday.
-          </p>
-          <div className="result-totals">
-            <Totals groups={groups} dry={dry} period="daily" />
-            <Totals groups={groups} dry={dry} period="weekly" />
-          </div>
+            {rows.length > show && (
+              <Link className="btn result-more" href={`/results?${more.toString()}`} scroll={false}>
+                Show more
+              </Link>
+            )}
+          </section>
+          <details className="disclosure">
+            <summary>Views by day and by week</summary>
+            <div className="result-totals">
+              <Totals groups={groups} period="daily" />
+              <Totals groups={groups} period="weekly" />
+            </div>
+          </details>
         </>
-      ) : (
-        <EmptyState title={dry ? "No confirmed simulated posts" : "No confirmed posts"}>
-          Posts appear here after the platform confirms publication.
-        </EmptyState>
       )}
       {!!groups.length && (
-        <Section id="slots" title="Choose slots from results">
+        <Section id="slots" title="Let results pick the posting times">
           <p className="note">
-            Use past seven-day views to choose among configured times for new bookings. Existing
-            bookings stay in place.
+            When on, new videos go to whichever of your posting times has done best. Posts already
+            booked stay put.
           </p>
           <div className="result-settings">
             {groups.map((g) => (
@@ -276,3 +290,6 @@ export async function ResultsScreen({ slug }: { slug?: string }) {
     </div>
   );
 }
+
+/** Views an hour, short enough to read at a glance. */
+const hourly = (n: number) => (n > 0 && n < 1 ? "under 1" : count(Math.round(n)));
