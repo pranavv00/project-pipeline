@@ -114,5 +114,7 @@ export async function contactSheet(file: string, outPath: string): Promise<Conta
     }
   }
 
-  throw new Error(`Could not compress contact sheet under ${MAX_SHEET_BYTES} bytes (got ${lastSize})`);
+  throw new Error(
+    `Could not compress contact sheet under ${MAX_SHEET_BYTES} bytes (got ${lastSize})`,
+  );
 }

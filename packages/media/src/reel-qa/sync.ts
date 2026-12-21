@@ -101,7 +101,10 @@ function correlateWindow(
     sawVariance = true;
 
     const corr = num / denom;
-    if (corr > bestCorr + 1e-6 || (Math.abs(corr - bestCorr) <= 1e-6 && Math.abs(lag) < Math.abs(bestLag))) {
+    if (
+      corr > bestCorr + 1e-6 ||
+      (Math.abs(corr - bestCorr) <= 1e-6 && Math.abs(lag) < Math.abs(bestLag))
+    ) {
       bestCorr = corr;
       bestLag = lag;
     }

@@ -49,6 +49,8 @@ export interface CheckRenderInput {
   plan: EditPlan;
   cutFile: string;
   freezeNoise?: number;
+  /** Which of the plan's aspects this file was rendered for. Defaults to `plan.aspects[0]`. */
+  aspect?: AspectRatio;
 }
 
 /**
@@ -100,7 +102,8 @@ export async function checkRenderFile(
 
   // Constant frame rate from actual decoded frame timestamps.
   if (hasVideo) {
-    const { fps, maxFrameDeltaErrorMs, maxMeanFpsError } = CRAFT_RULES.render_constant_fps.threshold;
+    const { fps, maxFrameDeltaErrorMs, maxMeanFpsError } =
+      CRAFT_RULES.render_constant_fps.threshold;
     const expectedDeltaMs = 1000 / fps;
     const pts = info.frameTimestampsSec;
     if (pts.length < 2) {
@@ -143,7 +146,9 @@ export async function checkRenderFile(
         );
       }
       if (Math.abs(meanFps - fps) > maxMeanFpsError) {
-        problems.push(`mean frame rate is ${meanFps.toFixed(3)} fps (wanted ${fps} ± ${maxMeanFpsError})`);
+        problems.push(
+          `mean frame rate is ${meanFps.toFixed(3)} fps (wanted ${fps} ± ${maxMeanFpsError})`,
+        );
       }
       if (problems.length > 0) {
         pushFinding(
@@ -166,7 +171,9 @@ export async function checkRenderFile(
       problems.push(`codec is ${info.audioCodec} (wanted ${wantAudio.audioCodec})`);
     }
     if (info.sampleRate !== wantAudio.sampleRate) {
-      problems.push(`sample rate is ${info.sampleRate ?? "missing"} Hz (wanted ${wantAudio.sampleRate} Hz)`);
+      problems.push(
+        `sample rate is ${info.sampleRate ?? "missing"} Hz (wanted ${wantAudio.sampleRate} Hz)`,
+      );
     }
     if (info.channels !== wantAudio.channels) {
       problems.push(`channels is ${info.channels} (wanted ${wantAudio.channels} stereo)`);
@@ -292,10 +299,11 @@ export async function checkRender({
   plan,
   cutFile,
   freezeNoise,
+  aspect,
 }: CheckRenderInput): Promise<CraftReport> {
-  const aspect: AspectRatio = plan.aspects[0] ?? "9:16";
+  const chosen: AspectRatio = aspect ?? plan.aspects[0] ?? "9:16";
   const base = await checkRenderFile(file, {
-    aspect,
+    aspect: chosen,
     expectedDurationMs: plan.cut.cutDurationMs,
     freezeNoise,
   });

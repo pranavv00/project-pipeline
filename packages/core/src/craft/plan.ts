@@ -14,7 +14,12 @@ import { CRAFT_RULES, type CraftRuleId } from "./registry";
 
 const asCutMs = (ms: number): CutMs => Math.max(0, Math.round(ms)) as CutMs;
 
-function pushFinding(findings: CraftFinding[], ruleId: CraftRuleId, reason: string, atMs: number | null) {
+function pushFinding(
+  findings: CraftFinding[],
+  ruleId: CraftRuleId,
+  reason: string,
+  atMs: number | null,
+) {
   findings.push({
     rule: ruleId,
     severity: CRAFT_RULES[ruleId].severity,
@@ -45,7 +50,9 @@ function hasFaceInCutRange(
     else break;
   }
   if (active.face !== null) return true;
-  return keys.some((key) => key.sourceMs > sourceStart && key.sourceMs < sourceEnd && key.face !== null);
+  return keys.some(
+    (key) => key.sourceMs > sourceStart && key.sourceMs < sourceEnd && key.face !== null,
+  );
 }
 
 function mergeIntervals(intervals: [number, number][]): [number, number][] {
@@ -103,7 +110,8 @@ function checkFirstPictureChange(plan: EditPlan, findings: CraftFinding[]) {
     problems.push(`lands at ${firstChange} ms (wanted ${minMs}-${maxMs} ms)`);
   }
   const onWord = plan.transcript.words.some(
-    (w) => firstChange >= w.cutStartMs - wordToleranceMs && firstChange <= w.cutEndMs + wordToleranceMs,
+    (w) =>
+      firstChange >= w.cutStartMs - wordToleranceMs && firstChange <= w.cutEndMs + wordToleranceMs,
   );
   if (!onWord) {
     problems.push(`is not on a spoken word (within ${wordToleranceMs} ms)`);
@@ -264,6 +272,7 @@ function checkDeadStretches(plan: EditPlan, findings: CraftFinding[]) {
   const active = mergeIntervals([
     ...plan.transcript.words.map((w): [number, number] => [w.cutStartMs, w.cutEndMs]),
     ...plan.camera.map((m): [number, number] => [m.atMs, m.atMs + m.durationMs]),
+    ...plan.transcript.gaps.map((g): [number, number] => [g.cutStartMs, g.cutEndMs]),
   ]);
 
   const visualEvents = [
@@ -389,18 +398,19 @@ function checkFinalHolds(plan: EditPlan, findings: CraftFinding[]) {
 
   if (plan.captions.mode !== "typography") {
     const lastCaption = plan.captions.groups.at(-1);
+    const lastWordEnd = plan.transcript.words.at(-1)!.cutEndMs;
     if (!lastCaption) {
       pushFinding(
         findings,
         "final_caption_hold",
-        `Plan has no caption groups to hold to the end at ${end} ms.`,
+        `Plan has no caption groups to hold to the end of the last heard word at ${lastWordEnd} ms.`,
         0,
       );
-    } else if (lastCaption.endMs < end - captionTol) {
+    } else if (lastCaption.endMs < lastWordEnd - captionTol) {
       pushFinding(
         findings,
         "final_caption_hold",
-        `Last caption ends at ${lastCaption.endMs} ms, ${end - lastCaption.endMs} ms before the end at ${end} ms (wanted within ${captionTol} ms).`,
+        `Last caption ends at ${lastCaption.endMs} ms, ${lastWordEnd - lastCaption.endMs} ms before the last heard word ends at ${lastWordEnd} ms (wanted within ${captionTol} ms).`,
         lastCaption.endMs,
       );
     }

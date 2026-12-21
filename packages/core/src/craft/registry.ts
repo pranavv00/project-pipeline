@@ -66,10 +66,11 @@ function rule<const TId extends string, const TThreshold>(
 }
 
 /**
- * Default freezedetect noise ratio (~ -60 dB = 0.001, tuned on real talking-head
- * footage in the k5 report). A static duplicate frame has effectively zero pixel
- * delta, whereas a still seated speaker with sensor noise and breathing stays above
- * a tight floor.
+ * `freezedetect` noise tolerance: 0.001 (about -60 dB, FFmpeg's default).
+ * Tuned on a real talking head: a 98 s phone clip of a seated speaker gave no
+ * frozen stretch at 0.001. A synthetic still speaker whose only motion is a
+ * 200x80 px "mouth" moving 20 px at 4 Hz also passes at 0.001 but is flagged at
+ * 0.003, so do not raise it. https://ffmpeg.org/ffmpeg-filters.html#freezedetect
  */
 export const DEFAULT_FREEZE_NOISE = 0.001;
 
@@ -181,7 +182,7 @@ export const CRAFT_RULES = {
     threshold: { maxMs: 400 },
     source: "skills inventory 2.9 (L896), 3.2 (L1428), 3.6 (L1612)",
     description:
-      "No stretch longer than 400 ms has no spoken word, camera move, or picture/caption change.",
+      "No stretch longer than 400 ms (outside transcript gaps) has no spoken word, camera move, or picture/caption change.",
   }),
 
   no_word_timed_in_gap: rule({
@@ -218,7 +219,8 @@ export const CRAFT_RULES = {
     severity: "fail",
     threshold: { endToleranceMs: FRAME_TOLERANCE_MS },
     source: "skills inventory 1.3 stage 8 (L409), 3.3 (L1488)",
-    description: "The last caption group holds to the end of the edit (within one frame).",
+    description:
+      "The last caption group holds at least to the end of the last heard word (within one frame).",
   }),
 
   final_card_hold: rule({
@@ -238,7 +240,8 @@ export const CRAFT_RULES = {
     subject: "render",
     severity: "fail",
     threshold: { videoCodec: "h264", pixelFormat: "yuv420p" },
-    source: "skills inventory 2.9 (L896), 3.6 (L1607); packages/core/src/footage.ts NORMALISED_FORMAT",
+    source:
+      "skills inventory 2.9 (L896), 3.6 (L1607); packages/core/src/footage.ts NORMALISED_FORMAT",
     description: "Video stream is H.264 encoded as yuv420p.",
   }),
 
@@ -247,8 +250,10 @@ export const CRAFT_RULES = {
     subject: "render",
     severity: "fail",
     threshold: { sizes: RENDER_SIZES },
-    source: "skills inventory 2.9 (L896); engine inventory 4.5 (L671); packages/core/src/media.ts RENDER_SIZES",
-    description: "Frame dimensions match the aspect ratio (1080x1920 for 9:16, 1920x1080 for 16:9).",
+    source:
+      "skills inventory 2.9 (L896); engine inventory 4.5 (L671); packages/core/src/media.ts RENDER_SIZES",
+    description:
+      "Frame dimensions match the aspect ratio (1080x1920 for 9:16, 1920x1080 for 16:9).",
   }),
 
   render_constant_fps: rule({
@@ -266,7 +271,8 @@ export const CRAFT_RULES = {
     subject: "render",
     severity: "fail",
     threshold: { audioCodec: "aac", sampleRate: 48000, channels: 2 },
-    source: "skills inventory 2.9 (L896), 3.6 (L1608); packages/core/src/footage.ts NORMALISED_FORMAT",
+    source:
+      "skills inventory 2.9 (L896), 3.6 (L1608); packages/core/src/footage.ts NORMALISED_FORMAT",
     description: "Audio stream is AAC at 48 kHz stereo.",
   }),
 
@@ -275,7 +281,8 @@ export const CRAFT_RULES = {
     subject: "render",
     severity: "fail",
     threshold: { maxDiffMs: FRAME_TOLERANCE_MS },
-    source: "skills inventory 1.3 stage 10 (L444), 2.9 (L896), 3.6 (L1609); engine inventory 4.5 (L674)",
+    source:
+      "skills inventory 1.3 stage 10 (L444), 2.9 (L896), 3.6 (L1609); engine inventory 4.5 (L674)",
     description: "Audio and video stream durations match within one frame (34 ms).",
   }),
 
@@ -304,7 +311,8 @@ export const CRAFT_RULES = {
     subject: "render",
     severity: "fail",
     threshold: { maxDurationSec: 0.4, pixelThreshold: 0.1, pictureThreshold: 0.98 },
-    source: "skills inventory 2.9 (L896), 3.6 (L1612); engine inventory 4.5 (L685) & gap 23 (L1217)",
+    source:
+      "skills inventory 2.9 (L896), 3.6 (L1612); engine inventory 4.5 (L685) & gap 23 (L1217)",
     description: "No black stretch lasts longer than 0.4 s (measured via FFmpeg blackdetect).",
   }),
 
@@ -313,7 +321,8 @@ export const CRAFT_RULES = {
     subject: "render",
     severity: "fail",
     threshold: { maxDurationSec: 0.4, noise: DEFAULT_FREEZE_NOISE },
-    source: "skills inventory 2.9 (L896), 3.6 (L1612); engine inventory 4.5 (L685) & gap 23 (L1217)",
+    source:
+      "skills inventory 2.9 (L896), 3.6 (L1612); engine inventory 4.5 (L685) & gap 23 (L1217)",
     description: "No frozen stretch lasts longer than 0.4 s (measured via FFmpeg freezedetect).",
   }),
 

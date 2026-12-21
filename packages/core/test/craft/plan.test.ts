@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CRAFT_RULES, CRAFT_RULE_LIST, checkPlan } from "../../src/craft";
-import { CraftReport, EditPlan } from "../../src/footage";
+import { CraftFinding, CraftReport, EditPlan } from "../../src/footage";
 
 type Json = Record<string, unknown>;
 
@@ -225,6 +225,19 @@ describe("craft rule registry", () => {
       expect(spec.source.length).toBeGreaterThan(0);
     }
   });
+
+  it("every rule id is a valid CraftFinding rule slug", () => {
+    for (const spec of CRAFT_RULE_LIST) {
+      expect(
+        CraftFinding.safeParse({
+          rule: spec.id,
+          severity: spec.severity,
+          reason: "x",
+          atMs: null,
+        }).success,
+      ).toBe(true);
+    }
+  });
 });
 
 describe("checkPlan", () => {
@@ -239,7 +252,6 @@ describe("checkPlan", () => {
     expect(report.passed).toBe(false);
     expect([...new Set(report.findings.map((f) => f.rule))].sort()).toEqual([
       "dead_stretch",
-      "final_caption_hold",
       "final_card_hold",
       "first_picture_change",
       "key_word_count",
@@ -353,8 +365,18 @@ describe("checkPlan", () => {
       "caption_group_size",
       (p) =>
         edit(p, {
-          "captions.groups.0": { words: { first: 0, last: 0 }, startMs: 0, endMs: 700, keyWords: [0] },
-          "captions.groups.1": { words: { first: 1, last: 3 }, startMs: 780, endMs: 3400, keyWords: [2] },
+          "captions.groups.0": {
+            words: { first: 0, last: 0 },
+            startMs: 0,
+            endMs: 700,
+            keyWords: [0],
+          },
+          "captions.groups.1": {
+            words: { first: 1, last: 3 },
+            startMs: 780,
+            endMs: 3400,
+            keyWords: [2],
+          },
         }),
     ],
     [
@@ -439,9 +461,12 @@ describe("checkPlan", () => {
         }),
     ],
     [
-      "final_caption_hold (last caption stops 100 ms early)",
+      "final_caption_hold (last caption stops before last heard word)",
       "final_caption_hold",
-      (p) => edit(p, { "captions.groups.3.endMs": 7400 }),
+      (p) =>
+        edit(p, {
+          "captions.groups.3": { words: { first: 7, last: 8 }, startMs: 5480, endMs: 6800 },
+        }),
     ],
     [
       "final_card_hold (last cutaway stops 100 ms early)",
@@ -453,6 +478,80 @@ describe("checkPlan", () => {
     expect(report.passed).toBe(false);
     expect(report.findings.map((f) => f.rule)).toEqual([expectedRule]);
     expect(report.findings[0]!.atMs).not.toBeNull();
+  });
+
+  it("no_word_timed_in_gap flags a caption group with key words that spans a gap", () => {
+    const report = runRules(
+      edit(BASE_PLAN, {
+        "transcript.gaps": [{ cutStartMs: 6110, cutEndMs: 6190, why: "low_confidence" }],
+        "captions.groups.3.keyWords": [8],
+      }),
+    );
+    expect(report.passed).toBe(false);
+    expect(report.findings).toHaveLength(2);
+    expect(report.findings.every((f) => f.rule === "no_word_timed_in_gap")).toBe(true);
+    expect(report.findings.some((f) => f.reason.includes("Cutaway C1"))).toBe(true);
+    expect(report.findings.some((f) => f.reason.includes("key words"))).toBe(true);
+  });
+
+  it("no_word_timed_in_gap flags a number cue inside a gap", () => {
+    const report = runRules(
+      edit(BASE_PLAN, {
+        "transcript.gaps": [{ cutStartMs: 6110, cutEndMs: 6190, why: "low_confidence" }],
+        sounds: [
+          get(BASE_PLAN, "sounds.0"),
+          get(BASE_PLAN, "sounds.1"),
+          {
+            id: "S3",
+            effect: "tick",
+            hitMs: 6150,
+            gainDb: -6,
+            cause: { change: "number_tick", ref: "B2" },
+          },
+        ],
+      }),
+    );
+    expect(report.passed).toBe(false);
+    expect(report.findings).toHaveLength(2);
+    expect(report.findings.every((f) => f.rule === "no_word_timed_in_gap")).toBe(true);
+    const cueFinding = report.findings.find((f) => f.reason.includes("Sound cue S3"));
+    expect(cueFinding).toBeDefined();
+    expect(cueFinding!.atMs).toBe(6150);
+  });
+
+  it("allows the last caption to end at the last heard word and excludes unheard gaps from dead_stretch", () => {
+    // Last word ends at 7400 ms; ending the last caption right there passes.
+    const captionAtLastWord = runRules(edit(BASE_PLAN, { "captions.groups.3.endMs": 7400 }));
+    expect(captionAtLastWord.passed).toBe(true);
+    expect(captionAtLastWord.findings).toEqual([]);
+
+    // Last word and last caption end at 7000 ms, leaving a 500 ms tail (7000..7500).
+    const trailingTail = edit(BASE_PLAN, {
+      "transcript.words.9": word("बदलीं", "badli", times(8400, 8500, 6900, 7000)),
+      "captions.groups.3.endMs": 7000,
+      cutaways: [],
+      camera: [
+        get(BASE_PLAN, "camera.0"),
+        get(BASE_PLAN, "camera.1"),
+        { id: "M3", atMs: 5700, kind: "crop_cut", scale: 1.06, durationMs: 500 },
+      ],
+      sounds: [get(BASE_PLAN, "sounds.0")],
+    });
+
+    // When that 500 ms tail is NOT marked as unheard, dead_stretch fails.
+    const unmarkedTail = runRules(trailingTail);
+    expect(unmarkedTail.passed).toBe(false);
+    expect(unmarkedTail.findings.map((f) => f.rule)).toEqual(["dead_stretch"]);
+    expect(unmarkedTail.findings[0]!.atMs).toBe(7000);
+
+    // When that 500 ms tail IS marked as unheard, both final_caption_hold and dead_stretch pass.
+    const unheardTail = runRules(
+      edit(trailingTail, {
+        "transcript.gaps": [{ cutStartMs: 7000, cutEndMs: 7500, why: "no_words" }],
+      }),
+    );
+    expect(unheardTail.passed).toBe(true);
+    expect(unheardTail.findings).toEqual([]);
   });
 
   it("checks the key word count rule skips typography mode and quiet sounds bypass loud spacing", () => {
