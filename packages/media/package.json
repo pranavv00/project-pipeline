@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./ffmpeg": "./src/ffmpeg/run.ts",
+    "./podcast": "./src/podcast/index.ts",
     "./sfx/kits": "./src/sfx/kits.ts",
     ".": "./src/index.ts"
   },
@@ -18,6 +19,8 @@
     "@studio/core": "workspace:*",
     "@studio/storage": "workspace:*",
     "kokoro-js": "1.2.1",
-    "phonemizer": "1.2.1"
+    "onnxruntime-node": "1.21.0",
+    "phonemizer": "1.2.1",
+    "sherpa-onnx-node": "2.0.4"
   }
 }

@@ -16,6 +16,7 @@ import { filmCommand } from "./film";
 import { produceCommand } from "./produce";
 import { filmProofCommand } from "./film-proof";
 import { editCommand } from "./edit";
+import { podcastCommand } from "./podcast";
 import { rejectCommand } from "./reject";
 import { releaseCommand } from "./release";
 import { reportCommand } from "./report";
@@ -38,6 +39,7 @@ export const COMMANDS: readonly Command[] = [
   filmCommand,
   filmProofCommand,
   editCommand,
+  podcastCommand,
   reviewCommand,
   reviewDemoCommand,
   scoreDemoCommand,

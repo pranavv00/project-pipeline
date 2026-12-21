@@ -167,6 +167,7 @@ See [troubleshooting](docs/guide/troubleshooting.md) for the evidence, recovery 
 ## The guide
 
 - [Operating](docs/guide/operating.md) covers commands, holds, alerts and schedules.
+- [Podcasts](docs/guide/podcasts.md) covers cutting one wide recording so the picture follows whoever talks.
 - [Films](docs/guide/films.md) covers documentaries told in chapters, how to resume one, and what they cost.
 - [Dashboard](docs/guide/dashboard.md) covers sign-in, decisions and the six screens.
 - [How it works](docs/guide/how-it-works.md) traces the 12 states, agents and delivery.
