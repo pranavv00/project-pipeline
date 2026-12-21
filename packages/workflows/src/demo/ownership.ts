@@ -8,6 +8,7 @@ const keys: Record<string, string> = {
   metrics: "id",
   quota_ledger: "id",
   publications: "id",
+  media_owners: "digest",
   alerts: "id",
   agent_runs: "id",
   video_progress: "video_id",

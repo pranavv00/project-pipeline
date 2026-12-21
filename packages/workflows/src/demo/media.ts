@@ -18,7 +18,7 @@ export function media(
   full: boolean,
 ): PipelineOptions {
   const tokens = art(slug);
-  const folder = style === "explainer-with-charts" ? "charts" : slug;
+  const folder = slug === "demo" && style === "explainer-with-charts" ? "charts" : slug;
   const path = (name: string) =>
     fileURLToPath(new URL("./media/" + folder + "/" + name, import.meta.url));
   const covers = [0, 1, 2].map((i) => path(i + ".png"));

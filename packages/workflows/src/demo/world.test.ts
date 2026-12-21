@@ -63,12 +63,32 @@ it("runs a complete offline world, replays every event, and removes only its add
       "publishing_waits",
     ])
       expect(await count(table + " WHERE mode IS DISTINCT FROM 'dry_run'")).toBe(0);
+    expect(await count("scout_polls WHERE origin IS DISTINCT FROM 'recorded'")).toBe(0);
     expect(await count("scout_polls WHERE status='ok'")).toBe(6 * 6 * 15);
     expect(
       await count("(SELECT day FROM scout_polls GROUP BY day HAVING sum(fetched)>=1000) days"),
     ).toBe(15);
     expect(await count("(SELECT DISTINCT brand_id FROM lessons) learned")).toBe(6);
     expect(await count("(SELECT DISTINCT checkpoint FROM metrics) checkpoints")).toBe(3);
+    expect(
+      await count(`lessons l WHERE evidence_count <> 10
+        OR jsonb_array_length(l.evidence->'videoIds') <> 10
+        OR 10 <> (
+          SELECT count(DISTINCT v.id) FROM videos v
+          JOIN publications p ON p.video_id=v.id
+          JOIN metrics m ON m.publication_id=p.id
+          WHERE l.evidence->'videoIds' ? v.id::text AND v.brand_id=l.brand_id
+            AND v.state='measured' AND p.mode=l.mode AND p.status='confirmed'
+            AND p.platform=l.evidence->>'platform' AND m.checkpoint='7d'
+            AND m.captured_at - p.published_at >= interval '168 hours'
+            AND m.captured_at - p.published_at < interval '169 hours'
+        )`),
+    ).toBe(0);
+    expect(
+      await count(`publications p JOIN videos v ON v.id=p.video_id
+        LEFT JOIN media_owners o ON o.digest=p.media_digest
+        WHERE o.brand_id IS DISTINCT FROM v.brand_id`),
+    ).toBe(0);
     for (const brand of new Set(videos.map((v) => v.brandId))) {
       const slate = videos.filter((v) => v.brandId === brand);
       for (const state of [
@@ -114,6 +134,7 @@ it("runs a complete offline world, replays every event, and removes only its add
     await demoWorld(rt, { ...options, reset: true });
     expect(await count("brands")).toBe(1);
     expect(await count("styles")).toBe(2);
+    expect(await count("media_owners")).toBe(0);
     expect((await listVideos(db, {})).map((v) => v.id)).toEqual([original.videoId]);
     expect(await count("scout_reads")).toBe(0);
     expect(await count("video_events")).toBe(1);
@@ -142,7 +163,12 @@ it("preserves the operator's earlier research, open ideas, notes and objects", a
     const note = join(directory, "topics-covered.md");
     await writeFile(note, "An earlier broadcast.\n");
     await store.put("outside.mp4", Buffer.from("External object"));
+    await db.query("INSERT INTO media_owners(digest,brand_id) VALUES($1,$2)", [
+      "a".repeat(64),
+      DEMO_BRAND_ID,
+    ]);
     const snapshot = async () => ({
+      owners: (await db.query("SELECT * FROM media_owners ORDER BY digest")).rows,
       videos: await listVideos(db, {}),
       polls: (await db.query("SELECT * FROM scout_polls ORDER BY id")).rows,
       runs: (await db.query("SELECT * FROM research_runs ORDER BY day")).rows,

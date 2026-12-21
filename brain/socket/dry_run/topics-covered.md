@@ -1,105 +1,105 @@
 # Topics covered
 
 <data source="covered topic">
-- 2026-12-07 · Nashik · Plug types ka ground test · socket-short · 5518eeb0-69cc-4fe2-b4ac-a12aba9b74c1
+- 2026-12-07 · Nashik · Plug types ka ground test · socket-short · 2c6014b9-c67c-4e75-8bfd-8dc285f05046
 </data>
 
 <data source="covered topic">
-- 2026-12-07 · Surat · Hill rides kitna time lagega · socket-short · 38548f9e-f1e1-4f86-8506-303c96a59148
+- 2026-12-07 · Surat · Hill rides kitna time lagega · socket-short · f20e92d9-1f61-4b5a-8f56-d2db2ec0dbae
 </data>
 
 <data source="covered topic">
-- 2026-12-08 · Mysuru · Regeneration ki asli dikkat · socket-short · 925758a1-f6f2-4e57-965d-61b6be22d64d
+- 2026-12-08 · Bengaluru · Charging queue kyun badla · socket-short · ab0bfd14-afd9-494b-abd5-bf044fb05855
 </data>
 
 <data source="covered topic">
-- 2026-12-08 · Indore · Charging bay kyun badla · socket-short · 9e86aae1-03a4-412c-a2b8-d190c062ea68
+- 2026-12-08 · Noida · Highway stops ki asli dikkat · socket-short · 67c07c04-22eb-4d1d-b5a2-bc7b5d1b15a3
 </data>
 
 <data source="covered topic">
-- 2026-12-09 · Bengaluru · Highway stops kaise compare karein · socket-short · cf253a44-6ca9-4fd9-9ffd-9dab1e976411
+- 2026-12-09 · Nashik · Power cut kaise compare karein · socket-short · e5f0945f-7ed1-4b4c-9496-2e773f036e4b
 </data>
 
 <data source="covered topic">
-- 2026-12-09 · Bengaluru · Motor heat kaise compare karein · socket-short · def512b5-8827-4468-80d0-7d48f18e5a0c
+- 2026-12-09 · Indore · Battery swap ka simple matlab · socket-short · a9ba20de-817b-4b48-b414-dc728bb48aad
 </data>
 
 <data source="covered topic">
-- 2026-12-10 · Noida · Fast charging ka simple matlab · socket-short · d46c9df0-fc8a-4384-b7af-2cc9e1896738
+- 2026-12-10 · Nashik · Hill rides kyun badla · socket-short · cd0119de-1743-4623-b9c1-afc2772e2e4b
 </data>
 
 <data source="covered topic">
-- 2026-12-10 · Noida · Power cut ka simple matlab · socket-short · 214e1b88-70b7-4d67-85be-d10cacb55efa
+- 2026-12-10 · Indore · Motor noise kyun badla · socket-short · 9eea3bbf-e16a-4cdd-acdd-d59cf564374f
 </data>
 
 <data source="covered topic">
-- 2026-12-11 · Bengaluru · Apartment parking kyun badla · socket-short · d1f7ba02-b3da-475b-b5c5-10fd7465c5b3
+- 2026-12-11 · Mysuru · Scooter storage kitna time lagega · socket-short · 1b3ac0c7-559b-41c8-8096-b4bde279d121
 </data>
 
 <data source="covered topic">
-- 2026-12-11 · Bengaluru · Power cut kyun badla · socket-short · f81d055a-0c18-443c-9f21-a9c4cd8ebc7c
+- 2026-12-11 · Surat · Monsoon ride ka ground test · socket-short · e376c425-bdd8-4c13-97a2-978137a827ea
 </data>
 
 <data source="covered topic">
-- 2026-12-12 · Indore · Range test ka simple matlab · socket-short · ffe56c88-1aec-4162-9777-71ed28a1da11
+- 2026-12-12 · Surat · Hill rides kaise compare karein · socket-short · e7db1042-f189-4e48-839c-5aa2e5ca4eb7
 </data>
 
 <data source="covered topic">
-- 2026-12-12 · Nashik · Hill rides kaise compare karein · socket-short · b7ca4f06-2ffc-42de-a2d1-f1fb9b83ac14
+- 2026-12-12 · Noida · Motor heat kitna time lagega · socket-short · 8f3a73e1-0eb6-411b-93b2-4e7a78b92b35
 </data>
 
 <data source="covered topic">
-- 2026-12-13 · Surat · Hill rides ka ground test · socket-short · 001c54c9-5147-4921-9246-269579a1959a
+- 2026-12-13 · Bengaluru · Service log kyun badla · socket-short · 20b04873-4848-4fb8-b7b0-f0ece9744a30
 </data>
 
 <data source="covered topic">
-- 2026-12-13 · Mysuru · Garage wiring kitna time lagega · socket-short · 15d51e94-a1c4-4e98-860a-b0436bf321e3
+- 2026-12-13 · Bengaluru · Range test kyun badla · socket-short · 2c8b8422-aee7-4827-a5a2-e1d7c06dfaef
 </data>
 
 <data source="covered topic">
-- 2026-12-14 · Noida · Heat shield ki asli dikkat · socket-short · 4b25d21f-aabb-4eb2-8c83-f416bd759b52
+- 2026-12-14 · Bengaluru · Public chargers ka simple matlab · socket-short · 5899010b-0e32-4d00-811d-b0eab6af3e4e
 </data>
 
 <data source="covered topic">
-- 2026-12-14 · Noida · Garage wiring ki asli dikkat · socket-short · ca6ae649-2ac4-4472-b1c5-b44428987a98
+- 2026-12-14 · Indore · Wheel size ki asli dikkat · socket-short · cbadbecc-97f8-4d31-baad-b4239b143865
 </data>
 
 <data source="covered topic">
-- 2026-12-15 · Bengaluru · Wheel size kyun badla · socket-short · 362d49b2-a808-4cd5-a64c-f8e470afa395
+- 2026-12-15 · Mysuru · Kilowatt meter ka ground test · socket-short · a1fe77d4-f310-467e-a6aa-e3f76734b704
 </data>
 
 <data source="covered topic">
-- 2026-12-15 · Bengaluru · Highway stops kyun badla · socket-short · 675adb89-0150-444f-8140-eac70b1280b9
+- 2026-12-15 · Mysuru · Motor noise ka ground test · socket-short · b60a7e0e-af94-4968-96bc-9be0aa46e177
 </data>
 
 <data source="covered topic">
-- 2026-12-16 · Bengaluru · Motor heat kyun badla · socket-short · 135c8fd5-0e9b-44da-9f15-e99e11fd4fca
+- 2026-12-16 · Bengaluru · Motor heat kyun badla · socket-short · 74893646-7bfd-4161-ab6b-5e325130e948
 </data>
 
 <data source="covered topic">
-- 2026-12-16 · Bengaluru · Monsoon ride kyun badla · socket-short · 04c5348c-556e-4738-b583-4bdda489c048
+- 2026-12-16 · Bengaluru · Monsoon ride kyun badla · socket-short · 3cd04236-d5c3-4ae6-88d8-c6f6b0108c5b
 </data>
 
 <data source="covered topic">
-- 2026-12-17 · Bengaluru · Garage wiring kyun badla · socket-short · 1e77bc71-7e7e-4f68-a8f9-8bc29736804a
+- 2026-12-17 · Bengaluru · Garage wiring kyun badla · socket-short · d26bdd61-2052-48b6-9f9e-66564b5c37ee
 </data>
 
 <data source="covered topic">
-- 2026-12-17 · Bengaluru · Kilowatt meter kyun badla · socket-short · e9f6659a-316c-478d-b58a-fe02b697af43
+- 2026-12-17 · Bengaluru · Kilowatt meter kyun badla · socket-short · 1d0ec85d-1729-46f8-9622-9cecd288609b
 </data>
 
 <data source="covered topic">
-- 2026-12-18 · Mysuru · Charging bay ka ground test · socket-short · bfb17b77-61c1-4a26-bdd0-444162868ea0
+- 2026-12-18 · Nashik · Apartment parking kyun badla · socket-short · 999981b2-e1ae-4b04-bfe0-c8f3c8c2f33e
 </data>
 
 <data source="covered topic">
-- 2026-12-18 · Noida · Battery swap kitna time lagega · socket-short · ff43d364-2db7-4477-b9a0-58b8b5031104
+- 2026-12-18 · Mysuru · Night charging kitna time lagega · socket-short · 5d0fa6e3-c0ca-4918-850a-cf1870421855
 </data>
 
 <data source="covered topic">
-- 2026-12-19 · Bengaluru · Service log ka simple matlab · socket-short · 1f417d79-36a0-4ff5-837e-c8ac63e249e9
+- 2026-12-19 · Nashik · Fast charging kyun badla · socket-short · c26bcf37-6d24-4746-bcfa-acba7ae60c8a
 </data>
 
 <data source="covered topic">
-- 2026-12-19 · Bengaluru · Public chargers ka simple matlab · socket-short · ef69e3c6-644a-4daa-8993-d431d04c9752
+- 2026-12-19 · Nashik · Power cut kyun badla · socket-short · 462661a2-12ad-44e4-aa1e-de394fe75a07
 </data>

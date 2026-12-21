@@ -1,105 +1,105 @@
 # Topics covered
 
 <data source="covered topic">
-- 2026-12-07 · Chennai · Linux kernels take the speed test · news-in-24-hours · a4c546ec-4987-4ff0-8e53-499be7961581
+- 2026-12-07 · Chennai · Linux kernels take the speed test · news-in-24-hours · e279f0c1-815a-4a27-9738-394132ada9bf
 </data>
 
 <data source="covered topic">
-- 2026-12-07 · Pune · Android backups reach smaller teams · explainer-with-charts · c1ea73cb-fcef-4e4a-9999-cb06fd8c0a8d
+- 2026-12-07 · Pune · Android backups reach smaller teams · explainer-with-charts · bba25e5c-9936-4cbe-a3e3-dbb284edb825
 </data>
 
 <data source="covered topic">
-- 2026-12-08 · Mumbai · Git hosting face a rollout delay · news-in-24-hours · 1ccf9065-b434-4c3b-9d4b-bed0585d1a4e
+- 2026-12-08 · Kochi · Editor plugins face a rollout delay · news-in-24-hours · c15a03a8-dfc8-453a-826c-5fa4fa695885
 </data>
 
 <data source="covered topic">
-- 2026-12-08 · Jaipur · SDK previews enter public trials · explainer-with-charts · 5dc37b3a-d1f4-4438-adf4-6884ab6989b2
+- 2026-12-08 · Kochi · SDK previews face a rollout delay · explainer-with-charts · d7abcec0-fac8-46f0-b2b1-58236dd7f40c
 </data>
 
 <data source="covered topic">
-- 2026-12-09 · Kochi · Satellite links change the default · news-in-24-hours · 7dc210c5-26a9-4b20-b653-94d384ca2a50
+- 2026-12-09 · Jaipur · Offline maps change the default · news-in-24-hours · d13a112a-de71-4529-a674-43adb9146092
 </data>
 
 <data source="covered topic">
-- 2026-12-09 · Delhi · Editor plugins move offline · explainer-with-charts · da132fb8-a9e4-4da6-b69c-b4e7b165b1d7
+- 2026-12-09 · Delhi · Video codecs enter public trials · explainer-with-charts · b1fc3091-89f5-4091-ab02-e267daea4491
 </data>
 
 <data source="covered topic">
-- 2026-12-10 · Jaipur · Linux kernels change the default · news-in-24-hours · 0cf2e1e4-cd3b-4435-8f71-420ef663f23f
+- 2026-12-10 · Chennai · Python packaging move offline · news-in-24-hours · 265df242-c8ee-4c36-a845-e5cbbc640bf3
 </data>
 
 <data source="covered topic">
-- 2026-12-10 · Chennai · Chip factories move offline · explainer-with-charts · dd084302-94ef-40b9-a183-586034df4aa9
+- 2026-12-10 · Chennai · Laptop cooling move offline · explainer-with-charts · 992b7745-2e3c-4b97-afb2-644c54afce6d
 </data>
 
 <data source="covered topic">
-- 2026-12-11 · Mumbai · Database patches reach smaller teams · news-in-24-hours · 7f5389db-6f72-410b-9498-3172ec0621f9
+- 2026-12-11 · Delhi · Search indexes change the default · news-in-24-hours · cb5aa8a2-d1bd-416d-bddc-86dc0ff6678b
 </data>
 
 <data source="covered topic">
-- 2026-12-11 · Kochi · App permissions face a rollout delay · explainer-with-charts · 846e507b-94d0-441b-8d79-1f511771ced7
+- 2026-12-11 · Pune · Mobile browsers move offline · explainer-with-charts · 24dd7d7d-cd37-4261-8562-6840e5b4e7c6
 </data>
 
 <data source="covered topic">
-- 2026-12-12 · Delhi · Linux kernels enter public trials · news-in-24-hours · 381c4fe0-da4a-4d8f-8c28-ab1127c5a55c
+- 2026-12-12 · Pune · Chip factories take the speed test · news-in-24-hours · 8cc98425-ec22-43c3-83d0-8db08af30d1a
 </data>
 
 <data source="covered topic">
-- 2026-12-12 · Pune · Chip factories take the speed test · explainer-with-charts · b8e4fbcc-8dde-419e-a675-b1cc0397850e
+- 2026-12-12 · Mumbai · Rust releases reach smaller teams · explainer-with-charts · 07ba8ef7-b8b2-4bca-b4cf-45eda15d4736
 </data>
 
 <data source="covered topic">
-- 2026-12-13 · Chennai · Fiber upgrades move offline · news-in-24-hours · 86417228-300a-4559-beaf-0cfde74e4c84
+- 2026-12-13 · Chennai · Fiber upgrades move offline · news-in-24-hours · 00d525af-b736-4e5a-b880-e2185328913b
 </data>
 
 <data source="covered topic">
-- 2026-12-13 · Jaipur · Browser tabs change the default · explainer-with-charts · 2aae063c-02ee-42b2-ada0-6476db01a9a0
+- 2026-12-13 · Jaipur · Browser tabs change the default · explainer-with-charts · 1a6ca6b5-b14b-4ec4-8c23-7d2cef9337b3
 </data>
 
 <data source="covered topic">
-- 2026-12-14 · Jaipur · Editor plugins change the default · news-in-24-hours · f207b30d-365a-401f-b915-ef4faee1cc4f
+- 2026-12-14 · Jaipur · Editor plugins change the default · news-in-24-hours · eba46dae-80dc-4de5-a891-c22eea7375a4
 </data>
 
 <data source="covered topic">
-- 2026-12-14 · Chennai · Video codecs move offline · explainer-with-charts · f86b2627-7e12-45b2-b858-a5805a871efd
+- 2026-12-14 · Chennai · Video codecs move offline · explainer-with-charts · d15a37f4-00b2-4ecc-b3e2-fa4d68268c6f
 </data>
 
 <data source="covered topic">
-- 2026-12-15 · Jaipur · Edge servers change the default · news-in-24-hours · 66e24376-2592-4b5c-a6ab-2a0f7a5600fe
+- 2026-12-15 · Jaipur · Edge servers change the default · news-in-24-hours · e16d8774-b011-4627-9ca0-dc477df2662a
 </data>
 
 <data source="covered topic">
-- 2026-12-15 · Chennai · Open hardware move offline · explainer-with-charts · 76b14805-7af3-4fb4-90ae-3d185cbeeba7
+- 2026-12-15 · Chennai · Open hardware move offline · explainer-with-charts · 1276b296-c31f-419c-8485-5d025655beb8
 </data>
 
 <data source="covered topic">
-- 2026-12-16 · Chennai · Database patches move offline · news-in-24-hours · b16ab0c2-5eb4-47b3-b87b-44d22f9416ed
+- 2026-12-16 · Chennai · Database patches move offline · news-in-24-hours · be787ab7-9656-4a33-bb48-5b55ee91187e
 </data>
 
 <data source="covered topic">
-- 2026-12-16 · Jaipur · Mobile browsers change the default · explainer-with-charts · 8d7aaff7-0e37-4b78-9c4e-16883f18e42e
+- 2026-12-16 · Jaipur · Mobile browsers change the default · explainer-with-charts · aa9f2350-861e-4e02-ae2d-4a49649427fb
 </data>
 
 <data source="covered topic">
-- 2026-12-17 · Jaipur · Android backups change the default · news-in-24-hours · 85e02e1b-e7c6-4acb-ac4d-aa6b5dacd398
+- 2026-12-17 · Jaipur · Android backups change the default · news-in-24-hours · 925410ea-f2f4-4ad8-8f6e-0571bc86a310
 </data>
 
 <data source="covered topic">
-- 2026-12-17 · Chennai · Rust releases move offline · explainer-with-charts · 30cd7fb7-d323-44c0-863a-9d651c58a05d
+- 2026-12-17 · Chennai · Rust releases move offline · explainer-with-charts · 027e6c3a-2f75-47fc-a888-8959e9f4421d
 </data>
 
 <data source="covered topic">
-- 2026-12-18 · Delhi · Search indexes change the default · news-in-24-hours · 76fe7cae-b711-4d2b-8204-50beea695f22
+- 2026-12-18 · Mumbai · SDK previews take the speed test · news-in-24-hours · 83167562-3b16-4fb1-ab34-307ee8822238
 </data>
 
 <data source="covered topic">
-- 2026-12-18 · Pune · Mobile browsers move offline · explainer-with-charts · b1815051-e5e3-4990-af1b-b65c5f72c779
+- 2026-12-18 · Kochi · Browser tabs reach smaller teams · explainer-with-charts · bc4fcd4e-809a-4575-8acb-798afe4c1042
 </data>
 
 <data source="covered topic">
-- 2026-12-19 · Chennai · Laptop cooling enter public trials · news-in-24-hours · 61a10263-6913-46c9-bdca-6974b3147d42
+- 2026-12-19 · Chennai · Linux kernels enter public trials · news-in-24-hours · 8f198f77-cc12-4019-aebe-2e3860454e77
 </data>
 
 <data source="covered topic">
-- 2026-12-19 · Mumbai · Serverless jobs take the speed test · explainer-with-charts · d0f09588-4da0-431a-adc0-4509b2461486
+- 2026-12-19 · Jaipur · Database patches face a rollout delay · explainer-with-charts · d3386e26-1cff-407a-9e34-50b5f15bb754
 </data>

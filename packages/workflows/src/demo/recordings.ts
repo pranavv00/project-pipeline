@@ -17,6 +17,7 @@ export function recordings(clock: Clock) {
   const pages = new Map<string, string>();
   const sources: ResearchSource[] = SOURCE_KINDS.map((kind, k) => ({
     kind,
+    origin: "recorded",
     isConfigured: () => true,
     poll(brand) {
       const feed = feeds[brand.slug]!;
@@ -66,7 +67,7 @@ export function recordings(clock: Clock) {
 }
 
 const suffixes = [
-  "",
+  " — what to check",
   " explained",
   " in context",
   " at a glance",
@@ -144,10 +145,14 @@ export function studioAgents(db: Db, clock: Clock, titles: Map<string, string>, 
           })),
         };
       if (role === "packager") {
-        const subject = slate.topic.split(" · ").at(-1)!.slice(0, 39);
+        // The editor's topic is a source headline. Package the narration instead.
+        const { summary } = (await offline!()) as { summary: string };
+        const headline = slate.topic.split(" · ").at(-1)!;
+        const subject = feeds[slug]!.subjects.find((item) => headline.startsWith(item + " "));
+        if (!subject) throw new Error("Unknown simulated subject: " + headline);
         return {
           titles: suffixes.map((s, i) => ({ title: subject + s, score: 96 - i * 3 })),
-          summary: slate.topic,
+          summary,
           tags: [subject],
           hashtags: ["#Studio"],
           thumbnails: [
@@ -174,6 +179,25 @@ export function studioAgents(db: Db, clock: Clock, titles: Map<string, string>, 
               : score("Captions clear.", 4),
             sameness: score("Distinct sequence.", 4),
           },
+        };
+      }
+      if (role === "performance_analyst") {
+        // The analyst has no recording for simulated trends. Select the view trends,
+        // which code then binds to the stored seven-day evidence.
+        const data = /<data source="measured trends">\n([\s\S]*)\n<\/data>/.exec(req.prompt)![1]!;
+        const trends = JSON.parse(
+          data.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"),
+        ) as { trend: number; platform: string; metric: string; direction: string }[];
+        return {
+          lessons: trends
+            .filter((t) => t.metric === "views")
+            .slice(0, 3)
+            .map(({ trend, platform, metric, direction }) => ({
+              trend,
+              platform,
+              metric,
+              direction,
+            })),
         };
       }
       return offline!();
