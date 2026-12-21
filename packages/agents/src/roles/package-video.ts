@@ -33,11 +33,17 @@ export interface PackagerResult {
   fallback: boolean;
 }
 
+/** What the packager reads: a script, or a filmed video's transcript in its place. */
+export type Narration = Pick<Script, "language" | "workingTitle" | "styleSlug"> & {
+  lines: readonly { text: string }[];
+  sources: readonly { title: string }[];
+};
+
 /** Request scored options. Code selects the winner and appends the full bibliography. */
 export async function packageVideo(
   runner: AgentRunner,
   videoId: VideoId,
-  script: Script,
+  script: Narration,
   brandName?: string,
 ) {
   return (await draftPackage(runner, videoId, script, brandName)).draft;
@@ -47,7 +53,7 @@ export async function packageVideo(
 export async function draftPackage(
   runner: AgentRunner,
   videoId: VideoId,
-  script: Script,
+  script: Narration,
   brandName?: string,
 ): Promise<PackagerResult> {
   const { language, workingTitle, lines } = script;
@@ -111,7 +117,7 @@ function distinct(texts: string[]): string[] {
  * the summary from the opening lines; the workflow appends the sources to
  * the description. It invents nothing: every number in it is in the narration.
  */
-export function offlinePackage(script: Script): PackageDraft {
+export function offlinePackage(script: Narration): PackageDraft {
   const narration = script.lines.map((l) => l.text);
   const spoken = new Set(narration.join("\n").match(NUMBER) ?? []);
   const usable = (text: string) =>

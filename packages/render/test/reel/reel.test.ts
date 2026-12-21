@@ -131,13 +131,7 @@ describe("reel caption layer", () => {
     expect(captionGroupAtMs(captions, 6300, cut.cutDurationMs)).toBeNull();
 
     // Final frame holds the last group with every word fully lit
-    const finalState = captionStateAtMs(
-      captions,
-      transcript.words,
-      7967,
-      cut.cutDurationMs,
-      true,
-    );
+    const finalState = captionStateAtMs(captions, transcript.words, 7967, cut.cutDurationMs, true);
     expect(finalState?.groupIndex).toBe(3);
     expect(finalState?.heldToEnd).toBe(true);
     expect(finalState?.words.every((w) => w.lit === 1)).toBe(true);
@@ -159,7 +153,12 @@ describe("reel caption layer", () => {
   it("returns null in typography mode", () => {
     const editorial = makeEditorialFixturePlan();
     expect(
-      captionStateAtMs(editorial.captions, editorial.transcript.words, 300, editorial.cut.cutDurationMs),
+      captionStateAtMs(
+        editorial.captions,
+        editorial.transcript.words,
+        300,
+        editorial.cut.cutDurationMs,
+      ),
     ).toBeNull();
   });
 
@@ -270,7 +269,14 @@ describe("reel cutaways", () => {
     expect(counterProgressAtMs(startMs, endMs, endMs - 200)).toBe(1);
     const html = renderToStaticMarkup(
       CutawayView({
-        cutaway: Cutaway.parse({ id: "C2", beat: beat.id, graphic: "stat", startMs, endMs, variant: 0 }),
+        cutaway: Cutaway.parse({
+          id: "C2",
+          beat: beat.id,
+          graphic: "stat",
+          startMs,
+          endMs,
+          variant: 0,
+        }),
         beat,
         words,
         cutMs: endMs - 34,
@@ -409,6 +415,34 @@ describe("minimal and editorial looks", () => {
       }),
     );
     expect(at0).toContain('data-camera-scale="1.0000"');
+  });
+
+  it("editorial keeps its footage card gently moving during beat 0 without overlapping type", () => {
+    const plan = makeEditorialFixturePlan();
+    const readBox = (frame: number) => {
+      const html = renderToStaticMarkup(
+        createElement(EditorialReel, {
+          plan,
+          aspect: "9:16",
+          cutSrc: "",
+          frame,
+          fps: 30,
+          width: 1080,
+          height: 1920,
+        }),
+      );
+      const match = html.match(/data-reel-card-box="([^"]+)"/);
+      expect(match).not.toBeNull();
+      const [x, y, w, h] = match![1]!.split(",").map(Number);
+      return { x: x!, y: y!, w: w!, h: h! };
+    };
+    const first = readBox(0);
+    const later = readBox(12);
+    expect(Math.hypot(later.x - first.x, later.y - first.y)).toBeGreaterThanOrEqual(4);
+    const firstWin = buildEditorialWindows(plan)[0]!;
+    for (const frame of [0, 12, 24, 36, 48, 60]) {
+      expect(rectsOverlap(readBox(frame), firstWin.typeBox)).toBe(false);
+    }
   });
 
   it("minimal grades with overlays and never filters the footage", () => {

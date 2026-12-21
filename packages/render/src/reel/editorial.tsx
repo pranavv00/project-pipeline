@@ -29,6 +29,9 @@ export const EDITORIAL_LAYOUTS = [
 
 const CARD_W = 430;
 const CARD_H = 560;
+const CARD_DRIFT_X = 4;
+const CARD_DRIFT_Y = 6;
+const CARD_DRIFT_PERIOD_MS = 2400;
 const SIZES = [120, 112, 104, 96, 88, 80, 74, 68, 62, 56] as const;
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -97,9 +100,7 @@ function fitMeasuredBlock(
       return { size, lines };
     }
   }
-  const fallbackLines = wrapMeasuredWords(mainWords, 56, maxW, null) ?? [
-    [...mainWords],
-  ];
+  const fallbackLines = wrapMeasuredWords(mainWords, 56, maxW, null) ?? [[...mainWords]];
   return { size: 56, lines: fallbackLines };
 }
 
@@ -270,13 +271,20 @@ function RingSvg({ progress }: { progress: number }) {
  * - Every spoken word set large as it is spoken (replaces separate caption track).
  * - Coral `Newsreader` italic emphasis with clip-wiped SVG ring or underline, yellow marker sweep.
  */
-export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height }: LookRenderProps) {
+export function EditorialReel({
+  plan,
+  aspect,
+  cutSrc,
+  frame,
+  fps,
+  width,
+  height,
+}: LookRenderProps) {
   const cutMs = frameToCutMs(frame, fps, plan.cut.cutDurationMs);
   const totalFrames = Math.max(1, Math.round((plan.cut.cutDurationMs * fps) / 1000));
   const isFinalFrame = frame >= totalFrames - 1;
   const windows = buildEditorialWindows(plan);
-  const active =
-    windows.find((w) => cutMs >= w.startMs && cutMs < w.endMs) ?? windows.at(-1)!;
+  const active = windows.find((w) => cutMs >= w.startMs && cutMs < w.endMs) ?? windows.at(-1)!;
   const prev = active.index > 0 ? windows[active.index - 1]! : active;
 
   // Card glides once per beat over 500 ms with cubic in-out easing.
@@ -285,8 +293,12 @@ export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height 
       ? 1
       : easeInOutCubic(Math.max(0, Math.min(1, (cutMs - active.startMs) / 500)));
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-  const cardX = lerp(prev.cardPose.x, active.cardPose.x, glideT);
-  const cardY = lerp(prev.cardPose.y, active.cardPose.y, glideT);
+  // Gentle constant-speed orbital drift keeps beat lead-ins and calm frames visibly alive.
+  const driftPhase = (cutMs / CARD_DRIFT_PERIOD_MS) * Math.PI * 2;
+  const cardX =
+    lerp(prev.cardPose.x, active.cardPose.x, glideT) + Math.cos(driftPhase) * CARD_DRIFT_X;
+  const cardY =
+    lerp(prev.cardPose.y, active.cardPose.y, glideT) + Math.sin(driftPhase) * CARD_DRIFT_Y;
   const cardRot = lerp(prev.cardPose.rot, active.cardPose.rot, glideT);
   const cardScale = lerp(prev.cardPose.scale, active.cardPose.scale, glideT);
 
@@ -359,7 +371,13 @@ export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height 
         }}
       >
         {text}
-        {isEm ? (useRing ? <RingSvg progress={strokeProgress} /> : <UnderlineSvg progress={strokeProgress} />) : null}
+        {isEm ? (
+          useRing ? (
+            <RingSvg progress={strokeProgress} />
+          ) : (
+            <UnderlineSvg progress={strokeProgress} />
+          )
+        ) : null}
       </span>
     );
   };
@@ -487,11 +505,7 @@ export function EditorialReel({ plan, aspect, cutSrc, frame, fps, width, height 
               {line.map((entry, wordIdx) => (
                 <Fragment key={entry.index}>
                   {wordIdx > 0 ? " " : null}
-                  {renderWord(
-                    entry,
-                    true,
-                    entry.index === active.words.at(-1)!.index,
-                  )}
+                  {renderWord(entry, true, entry.index === active.words.at(-1)!.index)}
                 </Fragment>
               ))}
             </div>

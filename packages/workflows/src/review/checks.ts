@@ -131,3 +131,26 @@ export function checkEvidence(
     lower("sameness", "Scene order repeats a recent brand video.");
   return result;
 }
+
+/** The first number shown on screen, in a caption or in the package that the speaker never said, or null. */
+export function unspokenNumber(spoken: string, shown: readonly string[]): string | null {
+  const allowed = new Set(numbers(spoken));
+  return shown.flatMap(numbers).find((n) => !allowed.has(n)) ?? null;
+}
+
+/** Lower quality for machine-found problems in a filmed video's review, as checkEvidence does for a generated one. */
+export function checkFootageEvidence(
+  answer: ReviewAnswer,
+  quality: readonly string[],
+): ReviewAnswer {
+  if (!quality.length) return structuredClone(answer);
+  const result = structuredClone(answer);
+  const previous = result.scores.quality;
+  result.scores.quality = {
+    score: Math.min(3, previous.score),
+    reason: [previous.score < 4 ? previous.reason : "", quality.join(" ")]
+      .filter(Boolean)
+      .join(" "),
+  };
+  return result;
+}

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { ManualClock } from "@studio/core";
+import { createVideo, DEMO_BRAND_ID, setVideoOrigin } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { createRuntime } from "@studio/workflows";
@@ -42,6 +43,38 @@ it("stops an unrecorded topic offline with the offline message and renders nothi
         "SELECT state, hold_reason FROM videos",
       );
       expect(video.rows).toEqual([{ state: "needs_human", hold_reason: "stage_failed" }]);
+    } finally {
+      await db.close();
+    }
+  }));
+
+it("refuses a footage video and points the operator to pnpm studio edit", () =>
+  temporary(async (dir) => {
+    const db = await createTestDb();
+    try {
+      const rt = await createRuntime(
+        {},
+        { db, clock: new ManualClock("2026-12-21T08:00:00Z"), store: new DiskStore(dir) },
+      );
+      const { videoId } = await createVideo(
+        db,
+        { brandId: DEMO_BRAND_ID, topic: "Clip", sensitive: false },
+        { actor: "operator", at: rt.clock.now() },
+      );
+      await setVideoOrigin(db, videoId, "footage");
+      const errors: string[] = [];
+      const status = await produceCommand.run({
+        args: [],
+        rt,
+        values: { video: videoId },
+        out: () => {},
+        fail: (message) => {
+          errors.push(message);
+          return 1;
+        },
+      });
+      expect(status).toBe(1);
+      expect(errors.join("\n")).toContain("pnpm studio edit");
     } finally {
       await db.close();
     }

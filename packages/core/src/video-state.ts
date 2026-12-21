@@ -58,6 +58,8 @@ export const HOLD_REASONS = [
   "publish_unconfirmed",
   /** A stage kept failing for a reason retries will not fix. */
   "stage_failed",
+  /** A filmed video whose words or brand fit only the operator can fix: correct the transcript or bring another clip. */
+  "operator_correction",
 ] as const;
 export const HoldReason = z.enum(HOLD_REASONS);
 export type HoldReason = z.infer<typeof HoldReason>;

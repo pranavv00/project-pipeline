@@ -124,6 +124,7 @@ const HOLDS: Record<string, string> = {
   stale_topic: "Topic went stale",
   publish_unconfirmed: "Post not confirmed public",
   stage_failed: "A production step keeps failing",
+  operator_correction: "Waiting for your correction",
 };
 /** Why a video is held, in a few words. */
 export function holdWords(c: Pick<Card, "hold_reason" | "held_from">) {
