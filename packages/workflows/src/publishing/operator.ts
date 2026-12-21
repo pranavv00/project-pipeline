@@ -27,7 +27,11 @@ import {
 } from "@studio/db";
 
 /** List only actions supported by the state machine and current review evidence. */
-export async function operatorActions(db: Queryable, id: VideoId) {
+export async function operatorActions(
+  db: Queryable,
+  id: VideoId,
+  mode: PublishMode = publishingMode(),
+) {
   const pos = await getVideoPosition(db, id);
   if (pos.state !== "needs_human") throw new Error("Video is not in needs_human");
   const targets = releaseTargets(pos);
@@ -35,7 +39,7 @@ export async function operatorActions(db: Queryable, id: VideoId) {
     pos.reviewOnFile &&
     pos.holdReason !== "reviewer_unavailable" &&
     pos.holdReason !== "reviewer_unsure" &&
-    (await hasReviewOfCurrentPackage(db, id, { passing: true }));
+    (await hasReviewOfCurrentPackage(db, id, { passing: true, mode }));
   const approve: ActiveState | null =
     pos.heldFrom === "candidate"
       ? "approved"
@@ -52,14 +56,20 @@ type Decision =
   { type: "approve" } | { type: "reject"; reason: string } | { type: "release"; to: ActiveState };
 
 /** Lock the package while saving an operator sign-off and its matching state event. */
-export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
+export function decideVideo(
+  db: Db,
+  id: VideoId,
+  decision: Decision,
+  at: Date,
+  mode: PublishMode = publishingMode(),
+) {
   return queueTransaction(db, async (tx) => {
     // saveArtifact takes the same lock. https://www.postgresql.org/docs/current/sql-select.html
     const { rows } = await tx.query<{ hold_reason: HoldReason | null }>(
       "SELECT hold_reason FROM videos WHERE id=$1 FOR UPDATE",
       [id],
     );
-    const actions = await operatorActions(tx, id);
+    const actions = await operatorActions(tx, id, mode);
     const options = { actor: "operator", at };
     if (decision.type === "reject") {
       if (!decision.reason.trim()) throw new Error("A reason is required");
@@ -86,7 +96,7 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
         scores: evidence.scores,
         reviewer: "operator",
         reviewerKind: "operator",
-        mode: publishingMode(),
+        mode,
         summary: "Operator approved review " + evidence.attempt,
         verdict: "pass",
         at,
@@ -109,11 +119,11 @@ export function decideVideo(db: Db, id: VideoId, decision: Decision, at: Date) {
          WHERE video_id=$1 AND status='held' AND status_reason='lookup_failed'`,
         [id, at],
       );
-    // Rework may free unsent reservations. Never recycle an ambiguous or accepted key.
+    // Rework may free unsent reservations. Never recycle an ambiguous, accepted or privately uploaded key.
     await tx.query(
       `UPDATE publications SET status=$2, status_reason=NULL,container_id=NULL,check_at=NULL,updated_at=$3
       WHERE video_id=$1 AND status='held' AND platform_post_id IS NULL
-        AND status_reason NOT IN ('unknown','lookup_failed','unexplained')`,
+        AND status_reason NOT IN ('unknown','lookup_failed','unexplained')${to === "scheduled" ? "" : "\n        AND private_id IS NULL"}`,
       [id, to === "scheduled" ? "scheduled" : "cancelled", at],
     );
     return applyVideoEvent(tx, id, { type: "human_released", to }, options);
@@ -142,7 +152,7 @@ export async function canReleasePublication(
   return (
     !!video &&
     ["scheduled", "published", "measured"].includes(video.state) &&
-    (await hasReviewOfCurrentPackage(db, video.id, { passing: true }))
+    (await hasReviewOfCurrentPackage(db, video.id, { passing: true, mode }))
   );
 }
 

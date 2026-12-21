@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { openAsBlob } from "node:fs";
-import { DAY, SourceItem } from "@studio/core";
+import { DAY, MINUTE, SourceItem } from "@studio/core";
 import { getAccount, quotaUsed, recordSpend, type Account } from "@studio/db";
 import { z } from "zod";
 import { budget, costs, normalUnits } from "./budget";
@@ -154,12 +154,20 @@ export function live(
       const location = response.headers.get("location");
       // Never forward OAuth headers to a server selected by an arbitrary redirect.
       if (!location || !location.startsWith(upload + "videos?")) throw new Fault("unknown");
-      // Continue only this session. Acknowledged progress can take many requests,
-      // but a stalled server cannot keep a worker or its lease forever.
+      // Continue only this session. Cap requests and enforce a deadline that grows with
+      // file size so neither a stalled nor a trickling server can hold a worker forever.
+      const maxRequests = Math.min(256, Math.max(32, Math.ceil(body.size / (16 * 1024 * 1024))));
+      const deadline = +c.clock.now() + 10 * MINUTE + Math.ceil(body.size / (256 * 1024)) * 1000;
       let offset = 0;
       let stalls = 0;
+      let requests = 0;
+      const nextPut = () => {
+        if (requests >= maxRequests || +c.clock.now() >= deadline) throw new Fault("unknown");
+        requests++;
+      };
       while (offset < body.size) {
         await j.guard();
+        nextPut();
         let status: Response;
         try {
           status = await authorized(j.account, location, {
@@ -173,6 +181,7 @@ export function live(
           if (!(error instanceof Fault) || error.kind !== "unknown") throw error;
           const existing = await youtube.find(j.account, j.publication.idempotency_key);
           if (existing) return existing;
+          nextPut();
           status = await authorized(j.account, location, {
             method: "PUT",
             headers: { "Content-Range": "bytes */" + body.size, "Content-Length": "0" },
@@ -192,7 +201,8 @@ export function live(
           const ms = /^\d+$/.test(retry)
             ? Number(retry) * 1000
             : Date.parse(retry) - +c.clock.now();
-          if (!Number.isFinite(ms) || ms > 600_000) throw new Fault("unknown");
+          if (!Number.isFinite(ms) || ms > 600_000 || +c.clock.now() + Math.max(0, ms) > deadline)
+            throw new Fault("unknown");
           if (ms > 0) await delay(ms);
         }
       }

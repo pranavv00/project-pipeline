@@ -75,6 +75,25 @@ it("rejects arbitrary hosts and strips tracking before dispatch", () => {
   expect(publicVideo("https://www.linkedin.com/feed/update/urn:li:activity:123")).toBeTruthy();
 });
 
+it("validates targets for linkedin and x before quota or dispatch", async () => {
+  const session = join(dir, "validate-stub");
+  await writeFile(session, "{}", { mode: 0o600 });
+  const dispatch = vi.fn(() => Promise.resolve([]));
+  const service = collectors(
+    { db, clock },
+    { ...env, X_BURNER_SESSION: session, LINKEDIN_BURNER_SESSION: session },
+    dispatch,
+    dir,
+  );
+  for (const bad of ["../../in/someone", "-flag", "a/b", "a?b", "a b", ""]) {
+    await expect(service.run("linkedin", brand, bad)).rejects.toThrow(WorkerFailure);
+  }
+  for (const bad of ["@notanumber", "@", "", "   ", " spaced ", "bad\nquery", "a".repeat(501)]) {
+    await expect(service.run("x", brand, bad)).rejects.toThrow(WorkerFailure);
+  }
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
 it("runs no collector on a fresh demo seed with an empty environment or either switch alone", async () => {
   const seeded = (await getBrandBySlug(db, "demo"))!;
   expect(Object.values(seeded.profile.collectors ?? {}).some(Boolean)).toBe(false);
@@ -268,7 +287,10 @@ it("keeps collector challenges and failures separate from the official source br
   });
   const first = await runScout(scoutDeps(), isoBrand);
   expect(first.sources.map((s) => s.status)).toEqual(["ok", "failed"]);
-  expect(await loadBreaker(db, brand.id, "x" as SourceKind)).toEqual({ failures: 0, retryAt: null });
+  expect(await loadBreaker(db, brand.id, "x" as SourceKind)).toEqual({
+    failures: 0,
+    retryAt: null,
+  });
   expect((await loadBreaker(db, brand.id, "collector:x" as SourceKind)).retryAt).toEqual(
     new Date(+localClock.now() + 24 * HOUR),
   );
@@ -330,7 +352,10 @@ it("keeps collector challenges and failures separate from the official source br
     dir,
   );
   const recovered = await runScout(
-    { ...liFailDeps(), sources: [...officialLi, liService.sources.find((s) => s.kind === "linkedin")!] },
+    {
+      ...liFailDeps(),
+      sources: [...officialLi, liService.sources.find((s) => s.kind === "linkedin")!],
+    },
     isoBrand,
   );
   expect(recovered.sources.map((s) => s.status)).toEqual(["ok", "ok"]);
@@ -456,7 +481,7 @@ it("removes stale job and watch directories on the next run without touching liv
     const result = await worker({ kind: "x", target: "solar" }, undefined, {
       baseDir,
       command: process.execPath,
-      args: ["-e", 'process.stdout.write(JSON.stringify({ value: [] }))'],
+      args: ["-e", "process.stdout.write(JSON.stringify({ value: [] }))"],
     });
     expect(result).toEqual([]);
     await expect(access(staleJob)).rejects.toThrow();

@@ -435,3 +435,46 @@ it("uses the previous vault key for the worker's actual upload and discovery rea
   const upload = http.mock.calls.find(([url]) => url === session);
   expect(new Headers(upload?.[1]?.headers).get("authorization")).toBe("Bearer " + access);
 });
+
+it("stops a YouTube resumable upload when stalled or past its file-sized deadline", async () => {
+  const s = await connect();
+  const [p] = await s.schedule(await reviewedVideo(db, clock, size, "live"));
+  clock.advance(30 * MINUTE);
+  const session = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=stall";
+  reply(
+    new Response(null, { headers: { location: session } }),
+    new Response(null, { status: 308, headers: { Range: "bytes=0-10" } }),
+    new Response(null, { status: 308, headers: { Range: "bytes=0-10" } }),
+    new Response(null, { status: 308, headers: { Range: "bytes=0-10" } }),
+    new Response(null, { status: 308, headers: { Range: "bytes=0-10" } }),
+    channels,
+    { items: [] },
+  );
+  expect(await s.publish(p!.idempotency_key)).toBe("held");
+  expect((await listPublications(db))[0]?.status_reason).toBe("unknown");
+
+  const [p2] = await s.schedule(await reviewedVideo(db, clock, size, "live"));
+  clock.set(new Date(+p2!.slot_at - 30 * MINUTE));
+  const session2 = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=deadline";
+  let puts = 0;
+  http.mockImplementationOnce(() =>
+    Promise.resolve(Response.json({ access_token: access, expires_in: 3600 })),
+  );
+  http.mockImplementationOnce(() =>
+    Promise.resolve(new Response(null, { headers: { location: session2 } })),
+  );
+  http.mockImplementationOnce(() => {
+    puts++;
+    // Advance clock past the base 10-minute + file-size upload deadline.
+    clock.advance(11 * MINUTE + Math.ceil(size / (256 * 1024)) * 1000);
+    return Promise.resolve(new Response(null, { status: 308, headers: { Range: "bytes=0-10" } }));
+  });
+  http.mockImplementationOnce(() => Promise.resolve(Response.json(channels)));
+  http.mockImplementationOnce(() => Promise.resolve(Response.json({ items: [] })));
+  expect(await s.publish(p2!.idempotency_key)).toBe("held");
+  expect(puts).toBe(1);
+  expect(
+    (await listPublications(db)).find((r) => r.idempotency_key === p2!.idempotency_key)
+      ?.status_reason,
+  ).toBe("unknown");
+});

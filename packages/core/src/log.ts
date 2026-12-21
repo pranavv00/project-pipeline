@@ -10,7 +10,7 @@ const REDACTED = "[redacted]";
  * logged, whatever the value looks like.
  */
 const SECRET_FIELD =
-  /token|secret|password|passwd|authorization|api[-_]?key|access[-_]?key|cookie|credential|vault[-_]?key|private[-_]?key|signature|proof/i;
+  /token|secret|password|passwd|authorization|api[-_]?key|access[-_]?key|cookie|credential|vault[-_]?key|private[-_]?key|signature|proof|^(?:ct0|li_at)$/i;
 
 /**
  * URL parameters that carry secrets under names too common to mask as object
@@ -34,10 +34,11 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bIG[A-Z][A-Za-z0-9_-]{30,}/g, // Instagram user token
   /\bsk-[A-Za-z0-9_-]{16,}/g, // Anthropic and similar API keys
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
+  /(?:\bbot)?\d{6,}:[A-Za-z0-9_-]{30,}/g, // Telegram bot token (with or without URL bot prefix)
 ];
 
-/** `access_token=abc` in a URL or form body. The name is kept, the value is not. */
-const PARAM = /\b([A-Za-z][A-Za-z0-9_.-]*)=([^&\s"'<>]+)/g;
+/** `access_token=abc` in a URL, form body or Cookie header. The name is kept, the value is not. */
+const PARAM = /\b([A-Za-z][A-Za-z0-9_.-]*)=([^&\s;"'<>]+)/g;
 
 /** `"client_secret":"abc"` in JSON text, such as an API error body inside a message. */
 const JSON_STRING_FIELD = /"([^"\\]{1,64})"(\s*:\s*)"(?:[^"\\]|\\.)*"/g;

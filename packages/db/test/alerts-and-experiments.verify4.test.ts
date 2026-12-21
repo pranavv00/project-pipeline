@@ -38,10 +38,7 @@ afterAll(async () => {
 });
 
 describe("verify4 db: alert redaction, experiment modes, and gate binding (0020)", () => {
-  // BUG: raiseAlert() (packages/db/src/alerts.ts:70-89) writes alert.message and alert.payload
-  // straight to Postgres without calling redact(), leaving callers like research/activities.ts:491
-  // and publisher/src/service.ts:69 responsible for redacting secrets themselves.
-  it.fails("redacts tokens in alert message and payload before storing in alerts", async () => {
+  it("redacts tokens in alert message and payload before storing in alerts", async () => {
     await raiseAlert(db, {
       level: "warning",
       kind: "audit_test",

@@ -132,13 +132,16 @@ export async function weeklyReport(
   const start = weekStart(week);
   const scope = { brandId: brand.id, mode: rt.config.publishMode };
   const dayOf = (date: Date) => monday(brandDay(date, brand));
+  const now = rt.clock.now();
   const { grew, dropped, totals } = comparison(
-    await confirmedPosts(rt.db, scope, rt.clock.now()),
+    await confirmedPosts(rt.db, scope, now),
     (await observations(rt.db, scope, "24h")).filter(onCheckpoint),
     brand,
     start,
   );
-  const mature = (await observations(rt.db, scope, "7d")).filter((r) => dayOf(r.captured) <= start);
+  const mature = (await observations(rt.db, scope, "7d")).filter(
+    (r) => r.captured <= now && dayOf(r.captured) <= start,
+  );
   const changes = (await learnedLessons(rt.db, scope))
     .filter((r) => dayOf(r.created) === start)
     .slice(-3)
@@ -160,7 +163,7 @@ export async function weeklyReport(
     platform: string;
     metric: string;
     finished: Date | null;
-    result: { winner: string | null; videos: string[] } | null;
+    result: { winner: string | null; videos: string[]; inconclusive?: string } | null;
   }>(
     `
     SELECT variable,platform,metric,finished_at AS finished,result FROM learning_experiments
@@ -169,8 +172,11 @@ export async function weeklyReport(
   );
   for (const e of experiments.rows) {
     if (e.finished && dayOf(e.finished) === start && e.result) {
+      const outcome = e.result.inconclusive
+        ? "Inconclusive (missing or late 7-day reading)."
+        : `${e.result.winner === null ? "Tied" : e.result.winner + " led"} on median 7-day ${e.metric}.`;
       decisions.push(
-        `Review ${e.platform} ${e.variable.replaceAll("_", " ")} test (${e.result.videos.length} videos). ${e.result.winner === null ? "Tied" : e.result.winner + " led"} on median 7-day ${e.metric}.`,
+        `Review ${e.platform} ${e.variable.replaceAll("_", " ")} test (${e.result.videos.length} videos). ${outcome}`,
       );
     }
     if (decisions.length >= 4) break;

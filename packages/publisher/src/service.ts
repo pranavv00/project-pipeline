@@ -141,7 +141,7 @@ async function gate(c: Context, p: Publication) {
     ).rows.length
   )
     throw new Fault("review");
-  const pkg = await approved(c.db, p.video_id);
+  const pkg = await approved(c.db, p.video_id, c.mode);
   if (!pkg || pkg.id !== p.package_id || pkg.data.renders[p.platform].id !== p.render_id)
     throw new Fault("review");
   const text = p.platform === "youtube" ? pkg.data.description : pkg.data.caption;

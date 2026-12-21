@@ -1,4 +1,4 @@
-import type { AccountId, BrandId, VideoId } from "@studio/core";
+import { redact, type AccountId, type BrandId, type VideoId } from "@studio/core";
 import type { Queryable } from "./client";
 
 /** Things the operator should see without going looking: a paused account, research that stopped. */
@@ -76,11 +76,11 @@ export async function raiseAlert(db: Queryable, alert: NewAlert): Promise<boolea
     [
       alert.level,
       alert.kind,
-      alert.message,
+      String(redact(alert.message)),
       alert.brandId ?? null,
       alert.accountId ?? null,
       alert.videoId ?? null,
-      JSON.stringify(alert.payload ?? {}),
+      JSON.stringify(redact(alert.payload ?? {})),
       alert.dedupeKey ?? null,
       alert.at ?? null,
     ],
