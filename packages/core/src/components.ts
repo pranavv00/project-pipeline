@@ -23,6 +23,10 @@ export const COMPONENT_IDS = [
   "map_callout",
   "source_card",
   "end_card",
+  "flow_chain",
+  "worked_math",
+  "verdict_stamp",
+  "document_highlight",
 ] as const;
 export const ComponentId = z.enum(COMPONENT_IDS);
 export type ComponentId = z.infer<typeof ComponentId>;

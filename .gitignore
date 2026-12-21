@@ -17,3 +17,8 @@ coverage/
 
 # Agent worktrees made during the build.
 .claude/worktrees/
+
+# Proof renders of the video styles are large. Keep them on disk, not in git.
+# A small contact sheet per style (sheet.jpg) may be committed.
+packages/render/docs/styles/**/*.png
+packages/render/docs/styles/**/*.mp4

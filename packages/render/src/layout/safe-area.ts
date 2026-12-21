@@ -10,20 +10,22 @@ export interface Rect {
 /**
  * Where text may sit, as fractions of the frame. In 9:16 the platform UI of
  * Shorts and Reels covers the top 12 percent, the bottom 22 percent (caption,
- * handle, music strip) and the right 14 percent (like, comment, share). The
- * left margin and the 16:9 margins are ours, for breathing room.
+ * handle, music strip) and the right 14 percent (like, comment, share); we
+ * keep 2 percent more at the bottom because a Reels caption grows when it
+ * runs to two lines. The left margin and the 16:9 margins are ours, for
+ * breathing room.
  */
 export const SAFE_AREA: Record<
   AspectRatio,
   { top: number; bottom: number; left: number; right: number }
 > = {
-  "9:16": { top: 0.12, bottom: 0.22, left: 0.06, right: 0.14 },
+  "9:16": { top: 0.12, bottom: 0.24, left: 0.06, right: 0.14 },
   "16:9": { top: 0.07, bottom: 0.07, left: 0.06, right: 0.06 },
 };
 
 /** The caption band's height and its gap to the scene above it. */
 const CAPTION_BAND: Record<AspectRatio, { h: number; gap: number }> = {
-  "9:16": { h: 200, gap: 36 },
+  "9:16": { h: 210, gap: 40 },
   "16:9": { h: 150, gap: 28 },
 };
 

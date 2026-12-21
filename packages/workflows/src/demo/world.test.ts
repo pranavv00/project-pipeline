@@ -58,6 +58,8 @@ it("runs a complete offline world, replays every event, and removes only its add
       demoWorld({ ...rt, config: { ...rt.config, publishMode: "live" } }, options),
     ).rejects.toThrow("dry_run");
     const seed = await listBrands(db);
+    const seedStyles = (await db.query<{ n: number }>("SELECT count(*) AS n FROM styles")).rows[0]!
+      .n;
     const summary = await demoWorld(rt, options);
     const brands = await listBrands(db);
     expect(new Set(brands.map((brand) => brand.autonomyMode)).size).toBe(3);
@@ -183,7 +185,7 @@ it("runs a complete offline world, replays every event, and removes only its add
     await expect(readFile(join(options.brainRoot, "eval", "index.md"))).rejects.toMatchObject({
       code: "ENOENT",
     });
-    expect(await count("styles")).toBe(2);
+    expect(await count("styles")).toBe(seedStyles);
     expect(await count("media_owners")).toBe(0);
     expect((await listVideos(db, {})).map((v) => v.id)).toEqual([original.videoId]);
     expect(await count("scout_reads")).toBe(0);

@@ -229,6 +229,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@remotion/renderer@4.0.550': f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4
+
 importers:
 
   .:
@@ -397,12 +400,27 @@ importers:
       '@remotion/fonts':
         specifier: 4.0.550
         version: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/noise':
+        specifier: 4.0.550
+        version: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/paths':
+        specifier: 4.0.550
+        version: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/renderer':
+        specifier: 4.0.550
+        version: 4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/transitions':
         specifier: 4.0.550
         version: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@studio/core':
         specifier: workspace:*
         version: link:../core
+      d3-shape:
+        specifier: 3.2.1
+        version: 3.2.1
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -443,6 +461,9 @@ importers:
       '@studio/db':
         specifier: workspace:*
         version: link:../db
+      '@types/d3-shape':
+        specifier: 3.2.0
+        version: 3.2.0
       '@types/pngjs':
         specifier: ^6.0.5
         version: 6.0.5
@@ -1823,6 +1844,15 @@ packages:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
 
+  '@remotion/motion-blur@4.0.550':
+    resolution: {integrity: sha512-vBZH8V4Gv7RNhP5IW/bK4terr9LCTJtKeMOdwGNttbEWCqI9DAZLz/jvSzPQIlwzNGZy8uE9GZJXLheCZHAqAA==}
+    peerDependencies:
+      react: '>=16.8.0'
+      react-dom: '>=16.8.0'
+
+  '@remotion/noise@4.0.550':
+    resolution: {integrity: sha512-YhYi72TWJeWBiWejeiz0IM/4SCgpDQstc+3qay7usmbleuBVVTcDwdin54a32HywIGs+B3HgCnY8nzmdspLXRA==}
+
   '@remotion/openai-whisper@4.0.550':
     resolution: {integrity: sha512-weCDHckHmptPoYI7ywoAbQXTyMsdcwCuqy8JGdTdVJMh+ntb9lzHqFO1SzSgfT2ggqW2YGTmxl6EviKFv9qkUQ==}
 
@@ -1843,6 +1873,12 @@ packages:
 
   '@remotion/sdk@4.0.550':
     resolution: {integrity: sha512-cXp9h6DJgqb2ikqzkwDt+jiMgk/xDIIgdEb2kDzBYodLjSFPIw9PQPk5cVyP3+cToOjpExDKYaA4KtEfdV5NEw==}
+    peerDependencies:
+      react: '>=16.8.0'
+      react-dom: '>=16.8.0'
+
+  '@remotion/shapes@4.0.550':
+    resolution: {integrity: sha512-J4D7PwMA9l0TdXJoLK2Mr4tJ8hgX3lBEmr5XV8rmyz1d8Gaz7f8brmsKNvNS3msl/yFwR7YUipOraW/1mwoCYg==}
     peerDependencies:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
@@ -1874,6 +1910,12 @@ packages:
 
   '@remotion/timeline-utils@4.0.550':
     resolution: {integrity: sha512-/jhxQbdA2DOy92kP/HU7O4BUdLP8AhxDZ/x+WiWAV0Cnyqp3PBYviTKQhQfEAJEP2EYrXikvEya/6/Gd82Pnfw==}
+
+  '@remotion/transitions@4.0.550':
+    resolution: {integrity: sha512-Uwyb5yTM0581+9JUBxROFR39b1bpIbichjJFwcV7WuG3zsR8teGDF9ad2VGnd20uu6PkL09TgeYkEygVxvDM8w==}
+    peerDependencies:
+      react: '>=16.8.0'
+      react-dom: '>=16.8.0'
 
   '@remotion/web-renderer@4.0.550':
     resolution: {integrity: sha512-Wj7ISOL5JgwwRS3f3aisFu2AgoweSkjR5znw0H+cLAvcniBZ3kghvln9A1NQ3Jb6BNmYqTtIU6jbEdObLKNKjg==}
@@ -2355,6 +2397,12 @@ packages:
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
 
+  '@types/d3-path@3.1.1':
+    resolution: {integrity: sha512-VMZBYyQvbGmWyWVea0EHs/BwLgxc+MKi1zLDCONksozI4YJMcTt8ZEuIR4Sb1MMTE8MMW49v0IwI5+b7RmfWlg==}
+
+  '@types/d3-shape@3.2.0':
+    resolution: {integrity: sha512-kVd74ta9eof3eJOvbNd1vGKS/XERRyQbT26Og63hIsvDO84cjD5gEOhsXf26w3FSoNlPVz84DOFcKv/oou+fMw==}
+
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
 
@@ -2733,6 +2781,14 @@ packages:
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
+
+  d3-path@3.1.1:
+    resolution: {integrity: sha512-jsbgV8zIT38ReB9O7X7gcLndTQRONSqNNd+oGIaTBdUug4r5jFmp0N6RY9R5GWbdUDucn0qoTGyfjapT4tDhcg==}
+    engines: {node: '>=12'}
+
+  d3-shape@3.2.1:
+    resolution: {integrity: sha512-dm2o+lbKdzg9tY7GEag/dB9hcbodLfwkE/DkvqbELJXaMz0yKzWWhZqhbI7CKubukA7HnRyz0avdtvi7EPxPvw==}
+    engines: {node: '>=12'}
 
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
@@ -3876,6 +3932,9 @@ packages:
 
   signal-exit@3.0.7:
     resolution: {integrity: sha512-wnD2ZE+l+SPC/uoS0vXeE9L1+0wuaMqKlfz9AMUo38JsyLSBWSFcHR1Rri62LZc12vLr1gb3jl7iwQhgwpAbGQ==}
+
+  simplex-noise@4.0.1:
+    resolution: {integrity: sha512-zl/+bdSqW7HJOQ0oDbxrNYaF4F5ik0i7M6YOYmEoIJNtg16NpvWaTTM1Y7oV/7T0jFljawLgYPS81Uu2rsfo1A==}
 
   sisteransi@1.0.5:
     resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
@@ -5445,7 +5504,7 @@ snapshots:
       '@remotion/licensing': 4.0.550
       '@remotion/media-utils': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/player': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@remotion/renderer': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/renderer': 4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/studio': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/studio-protocol': 4.0.550
       '@remotion/studio-server': 4.0.550(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/helpers@0.5.24)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(typescript@6.0.3)
@@ -5548,6 +5607,20 @@ snapshots:
       remotion: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       zod: 4.6.7
 
+  '@remotion/motion-blur@4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      remotion: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+
+  '@remotion/noise@4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      remotion: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      simplex-noise: 4.0.1
+    transitivePeerDependencies:
+      - react
+      - react-dom
+
   '@remotion/openai-whisper@4.0.550':
     dependencies:
       '@remotion/captions': 4.0.550
@@ -5566,7 +5639,7 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       remotion: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@remotion/renderer@4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@remotion/renderer@4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@remotion/licensing': 4.0.550
       '@remotion/streaming': 4.0.550
@@ -5596,6 +5669,13 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       remotion: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
+  '@remotion/shapes@4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@remotion/paths': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      remotion: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+
   '@remotion/streaming@4.0.550': {}
 
   '@remotion/studio-protocol@4.0.550':
@@ -5608,7 +5688,7 @@ snapshots:
       '@babel/types': 7.24.0
       '@remotion/bundler': 4.0.550(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/helpers@0.5.24)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/codemods': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@remotion/renderer': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/renderer': 4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/studio-protocol': 4.0.550
       '@remotion/studio-shared': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@svgr/core': 8.1.0(supports-color@8.1.1)(typescript@6.0.3)
@@ -5663,7 +5743,7 @@ snapshots:
       '@remotion/openai-whisper': 4.0.550
       '@remotion/paths': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/player': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@remotion/renderer': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/renderer': 4.0.550(patch_hash=f7824f3d7d6af710d6dec44460b031654be9a8bc48eae549795269cf410d5cf4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/sdk': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@remotion/studio-protocol': 4.0.550
       '@remotion/studio-shared': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5692,6 +5772,15 @@ snapshots:
     transitivePeerDependencies:
       - react
       - react-dom
+
+  '@remotion/transitions@4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@remotion/motion-blur': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/paths': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@remotion/shapes': 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      remotion: 4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
   '@remotion/web-renderer@4.0.550(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -6150,6 +6239,12 @@ snapshots:
       '@types/deep-eql': 4.0.2
       assertion-error: 2.0.1
 
+  '@types/d3-path@3.1.1': {}
+
+  '@types/d3-shape@3.2.0':
+    dependencies:
+      '@types/d3-path': 3.1.1
+
   '@types/deep-eql@4.0.2': {}
 
   '@types/dom-mediacapture-transform@0.1.12':
@@ -6580,6 +6675,12 @@ snapshots:
       webpack: 5.105.0(@swc/core@1.16.31(@swc/helpers@0.5.24))(esbuild@0.28.1)(lightningcss@1.33.0)(postcss@8.5.35)
 
   csstype@3.2.4: {}
+
+  d3-path@3.1.1: {}
+
+  d3-shape@3.2.1:
+    dependencies:
+      d3-path: 3.1.1
 
   debug@4.4.3(supports-color@8.1.1):
     dependencies:
@@ -7732,6 +7833,8 @@ snapshots:
       side-channel-weakmap: 1.0.2
 
   signal-exit@3.0.7: {}
+
+  simplex-noise@4.0.1: {}
 
   sisteransi@1.0.5: {}
 

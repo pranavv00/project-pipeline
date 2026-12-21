@@ -1,0 +1,30 @@
+diff --git a/dist/browser/NetworkManager.js b/dist/browser/NetworkManager.js
+--- a/dist/browser/NetworkManager.js
++++ b/dist/browser/NetworkManager.js
+@@ -158,6 +158,11 @@
+             .getResponseExtraInfo(event.requestId)
+             .shift();
+         if (!extraInfo) {
++            // The load event can beat responseReceivedExtraInfo. Preserve the real
++            // local document status for navigation while still queuing extra headers.
++            if (request.isNavigationRequest() && /^http:\/\/(localhost|127\.0\.0\.1):[0-9]+\/index\.html(?:[?#]|$)/.test(request._url)) {
++                request._response = new HTTPResponse_1.HTTPResponse(event.response, null);
++            }
+             // Wait until we get the corresponding ExtraInfo event.
+             __classPrivateFieldGet(this, _NetworkManager_networkEventManager, "f").queueEventGroup(event.requestId, {
+                 responseReceivedEvent: event,
+diff --git a/dist/esm/index.mjs b/dist/esm/index.mjs
+--- a/dist/esm/index.mjs
++++ b/dist/esm/index.mjs
+@@ -2694,6 +2694,11 @@
+     if (request && !request._fromMemoryCache && event.hasExtraInfo) {
+       extraInfo = this.#networkEventManager.getResponseExtraInfo(event.requestId).shift();
+       if (!extraInfo) {
++        // The load event can beat responseReceivedExtraInfo. Preserve the real
++        // local document status for navigation while still queuing extra headers.
++        if (request.isNavigationRequest() && /^http:\/\/(localhost|127\.0\.0\.1):[0-9]+\/index\.html(?:[?#]|$)/.test(request._url)) {
++            request._response = new HTTPResponse(event.response, null);
++        }
+         this.#networkEventManager.queueEventGroup(event.requestId, {
+           responseReceivedEvent: event
+         });

@@ -16,19 +16,32 @@
   "fonts": {
     "display": "Anek Devanagari",
     "body": "Mukta",
-    "mono": "JetBrains Mono",
+    "mono": "IBM Plex Mono",
     "devanagari": "Anek Devanagari"
   },
   "radius": 32,
   "motion": {
     "easing": [0.34, 1.3, 0.64, 1],
     "enterMs": 640,
-    "staggerMs": 130
+    "staggerMs": 130,
+    "exitMs": 260,
+    "transitionMs": 420
   },
   "captions": {
     "position": "bottom",
     "maxWordsPerLine": 4,
-    "uppercase": false
+    "uppercase": false,
+    "treatment": "band",
+    "activeWord": "color"
   },
-  "handle": "@aajkibaat"
+  "handle": "@aajkibaat",
+  "look": {
+    "background": "paper",
+    "grain": 0,
+    "card": "paper",
+    "emphasis": "marker",
+    "uppercaseHeadlines": false,
+    "progress": false,
+    "anchor": "center"
+  }
 }

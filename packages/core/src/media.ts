@@ -30,8 +30,15 @@ export const DesignTokens = z.object({
     display: z.string().min(1),
     body: z.string().min(1),
     mono: z.string().min(1),
-    /** Used for any text with Devanagari in it. Must be a bundled font. */
+    /**
+     * Used for Devanagari text when the role's own face has no Devanagari.
+     * Must be a bundled font.
+     */
     devanagari: z.string().min(1),
+    /** A serif for quoted documents. Falls back to the display face. */
+    serif: z.string().min(1).optional(),
+    /** Devanagari for headlines, when it should differ from `devanagari`. */
+    devanagariDisplay: z.string().min(1).optional(),
   }),
   /** Corner radius in pixels at 1080 wide. */
   radius: z.number().min(0).max(80),
@@ -40,14 +47,53 @@ export const DesignTokens = z.object({
     easing: z.tuple([z.number(), z.number(), z.number(), z.number()]),
     enterMs: z.number().positive(),
     staggerMs: z.number().nonnegative(),
+    /** How long an element takes to leave before a cut. */
+    exitMs: z.number().positive().default(220),
+    /** The overlap between two scenes joined by a fade, slide or wipe. */
+    transitionMs: z.number().positive().default(360),
   }),
   captions: z.object({
     position: z.enum(["bottom", "middle"]),
     maxWordsPerLine: z.int().min(1).max(8),
     uppercase: z.boolean(),
+    /** How a caption line is set apart from the picture. */
+    treatment: z.enum(["pill", "band", "outline", "plain"]).default("pill"),
+    /** How the word being spoken is marked. */
+    activeWord: z.enum(["color", "box", "underline"]).default("underline"),
   }),
   /** The handle shown on end cards and thumbnails. */
   handle: z.string().min(1),
+  /**
+   * The look's grammar beyond colour and type: what the ground is, how cards
+   * and emphasis are drawn. Each style look sets its own, so two styles read
+   * differently even before their colours do.
+   */
+  look: z
+    .object({
+      /** The ground every scene sits on. */
+      background: z.enum(["glow", "plain", "paper", "grid", "editor", "ink"]).default("glow"),
+      /** Film grain over everything, 0 for none. */
+      grain: z.number().min(0).max(0.2).default(0),
+      /** How cards are drawn. */
+      card: z.enum(["surface", "outline", "paper", "flat"]).default("surface"),
+      /** How an emphasised word in a headline is drawn. */
+      emphasis: z.enum(["color", "band", "marker", "underline"]).default("color"),
+      /** Headlines in capitals. */
+      uppercaseHeadlines: z.boolean().default(false),
+      /** A thin bar along the top of the safe area showing how far through the video we are. */
+      progress: z.boolean().default(false),
+      /** Where a headline sits in the scene's space. */
+      anchor: z.enum(["center", "top", "bottom"]).default("center"),
+    })
+    .default({
+      background: "glow",
+      grain: 0,
+      card: "surface",
+      emphasis: "color",
+      uppercaseHeadlines: false,
+      progress: false,
+      anchor: "center",
+    }),
 });
 export type DesignTokens = z.infer<typeof DesignTokens>;
 

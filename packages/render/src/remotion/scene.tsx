@@ -4,7 +4,7 @@ import { COMPONENT_PROPS, type ComponentId, type RenderInput, type TimedScene } 
 import { makeStage } from "../layout/safe-area";
 import type { ComponentDef, SceneContext } from "./component-types";
 import { COMPONENTS } from "./components";
-import { enter, Transition } from "./ui";
+import { exitProgress, openingHeadMs } from "./motion";
 
 /** Where a scene sits in frames. Rounded the same way everywhere, so scenes tile the video with no gap. */
 export function sceneFrames(scene: Pick<TimedScene, "startMs" | "endMs">, fps: number) {
@@ -26,7 +26,11 @@ export function sceneAt(input: RenderInput, ms: number): TimedScene | undefined 
 export const drawsOwnCaptions = (component: ComponentId) => component === "kinetic_captions";
 
 export function sceneContext(input: RenderInput, scene: TimedScene): SceneContext {
-  const shift = (ms: number) => ms - scene.startMs;
+  const index = input.scenes.findIndex((s) => s.id === scene.id);
+  // The opening scene runs ahead of the clock by its head start (motion.ts), so its lines move with it.
+  const head = index === 0 ? openingHeadMs(input.tokens) : 0;
+  const shift = (ms: number) => ms - scene.startMs + head;
+  const next = input.scenes[index + 1];
   return {
     tokens: input.tokens,
     stage: makeStage(input.aspect, input.tokens.captions, {
@@ -35,6 +39,8 @@ export function sceneContext(input: RenderInput, scene: TimedScene): SceneContex
     fps: input.fps,
     durationInFrames: sceneFrames(scene, input.fps).durationInFrames,
     language: input.language,
+    opening: index === 0,
+    endsOnCut: next !== undefined && next.transition === "cut",
     lines: input.lines
       .filter((line) => scene.lineIds.includes(line.lineId))
       .map((line) => ({
@@ -51,19 +57,27 @@ export function sceneContext(input: RenderInput, scene: TimedScene): SceneContex
   };
 }
 
-/** One scene, entering over the brand background with its transition. The frame is relative to the scene's start. */
+/**
+ * One scene. The frame is relative to the scene's start. Before a hard cut
+ * the scene leaves on its own; other transitions are drawn by the series
+ * around it (compositions.tsx).
+ */
 export function SceneView({ input, scene }: { input: RenderInput; scene: TimedScene }) {
   const frame = useCurrentFrame();
   const ctx = useMemo(() => sceneContext(input, scene), [input, scene]);
   const props = useMemo(() => COMPONENT_PROPS[scene.component].parse(scene.props), [scene]);
   // The registry is keyed by id, so the props parsed for this id are the ones its component takes.
   const def = COMPONENTS[scene.component] as unknown as ComponentDef<ComponentId>;
-  const progress = scene.transition === "cut" ? 1 : enter(frame, ctx.fps, ctx.tokens.motion);
+  const out = exitProgress(frame, ctx);
   return (
-    <AbsoluteFill>
-      <Transition kind={scene.transition} progress={progress} width={ctx.stage.width}>
-        <def.View props={props} ctx={ctx} />
-      </Transition>
+    <AbsoluteFill
+      style={
+        out > 0
+          ? { opacity: 1 - out, transform: `translateY(${-out * 36}px) scale(${1 - out * 0.02})` }
+          : undefined
+      }
+    >
+      <def.View props={props} ctx={ctx} />
     </AbsoluteFill>
   );
 }

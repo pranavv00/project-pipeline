@@ -2,7 +2,9 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { ComponentProps } from "@studio/core";
 import { stack, type StackItem } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
-import { enter, labels, riseStyle, TextBlock } from "../ui";
+import { enter, sceneFrame } from "../motion";
+import { inkOn, labels, riseStyle, TextBlock } from "../ui";
+import { Headline } from "./kit";
 
 type Props = ComponentProps["end_card"];
 
@@ -37,9 +39,11 @@ function layout(props: Props, { stage, tokens, language }: SceneContext) {
         size: portrait ? 108 : 100,
         minSize: 52,
         maxLines: 4,
-        lineHeight: 1.02,
+        lineHeight: tokens.look.emphasis === "band" ? 1.14 : 1.02,
         letterSpacing: -0.02,
+        uppercase: tokens.look.uppercaseHeadlines,
       },
+      width: w - (tokens.look.emphasis === "band" ? 60 : 0),
       gapAfter: 48,
     },
     {
@@ -88,26 +92,33 @@ function layout(props: Props, { stage, tokens, language }: SceneContext) {
       },
     );
   }
-  const { texts } = stack(items, { x: c.x, y: c.y, w, h: c.h }, tokens.fonts, "center");
+  const anchor =
+    tokens.look.anchor === "top" ? "top" : tokens.look.anchor === "bottom" ? "bottom" : "center";
+  const { texts } = stack(items, { x: c.x, y: c.y, w, h: c.h }, tokens.fonts, anchor);
   const handle = texts.handle!;
   texts.handle = { ...handle, rect: { ...handle.rect, x: handle.rect.x + PILL_X } };
+  const cta = texts.cta!;
+  if (tokens.look.emphasis === "band")
+    texts.cta = { ...cta, rect: { ...cta.rect, x: cta.rect.x + 30 } };
   return { texts };
 }
 
 function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
-  const frame = useCurrentFrame();
+  const frame = sceneFrame(useCurrentFrame(), ctx);
   const { texts } = layout(props, ctx);
-  const { colors, motion } = ctx.tokens;
+  const { tokens } = ctx;
+  const { colors, motion } = tokens;
   const p = (i: number) => enter(frame, ctx.fps, motion, i);
   const handle = texts.handle!;
+  const ctaLines = texts.cta!.lines.length;
   return (
     <AbsoluteFill>
       <TextBlock t={texts.brand!} color={colors.accent} style={riseStyle(p(0), 16)} />
-      <TextBlock t={texts.cta!} color={colors.text} style={riseStyle(p(1))} />
+      <Headline t={texts.cta!} tokens={tokens} reveal={(i) => p(i + 1)} />
       <div
         style={{
-          opacity: p(3),
-          transform: `scale(${0.9 + 0.1 * p(3)})`,
+          opacity: p(ctaLines + 2),
+          transform: `scale(${0.9 + 0.1 * p(ctaLines + 2)})`,
           transformOrigin: "left center",
         }}
       >
@@ -122,12 +133,18 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
             background: colors.accent,
           }}
         />
-        <TextBlock t={handle} color={colors.background} />
+        <TextBlock t={handle} color={inkOn(colors.accent)} />
       </div>
       {texts.nextLabel && (
-        <TextBlock t={texts.nextLabel} color={colors.muted} style={riseStyle(p(5), 12)} />
+        <TextBlock
+          t={texts.nextLabel}
+          color={colors.muted}
+          style={riseStyle(p(ctaLines + 4), 12)}
+        />
       )}
-      {texts.next && <TextBlock t={texts.next} color={colors.text} style={riseStyle(p(5), 12)} />}
+      {texts.next && (
+        <TextBlock t={texts.next} color={colors.text} style={riseStyle(p(ctaLines + 4), 12)} />
+      )}
     </AbsoluteFill>
   );
 }

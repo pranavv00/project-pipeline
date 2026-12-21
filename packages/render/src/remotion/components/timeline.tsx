@@ -2,7 +2,8 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { ComponentProps } from "@studio/core";
 import { fitText, place, stack, type PlacedText, type StackItem } from "../../layout/text";
 import type { ComponentDef, SceneContext } from "../component-types";
-import { enter, riseStyle, TextBlock } from "../ui";
+import { between, enter, revealTimes, sceneFrame } from "../motion";
+import { riseStyle, TextBlock } from "../ui";
 
 type Props = ComponentProps["timeline"];
 
@@ -19,10 +20,12 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
         text: props.title,
         role: "display",
         weight: 800,
-        size: portrait ? 72 : 62,
-        minSize: 38,
+        size: portrait ? 76 : 68,
+        minSize: 40,
         maxLines: 2,
-        lineHeight: 1.05,
+        lineHeight: 1.04,
+        letterSpacing: -0.015,
+        uppercase: tokens.look.uppercaseHeadlines,
       },
       c.w,
       tokens.fonts,
@@ -59,8 +62,8 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
           text: e.what,
           role: "body",
           weight: 700,
-          size: 44,
-          minSize: 26,
+          size: 50,
+          minSize: 28,
           maxLines: 2,
           lineHeight: 1.25,
           align: "right",
@@ -94,13 +97,13 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
             text: e.when,
             role: "mono",
             weight: 500,
-            size: 38,
-            minSize: 24,
+            size: 44,
+            minSize: 26,
             maxLines: 1,
             lineHeight: 1.25,
             tabular: true,
           },
-          gapAfter: 14,
+          gapAfter: 16,
         },
         {
           key: `what${i}`,
@@ -108,9 +111,9 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
             text: e.what,
             role: "body",
             weight: 700,
-            size: 40,
-            minSize: 24,
-            maxLines: 4,
+            size: 46,
+            minSize: 26,
+            maxLines: 5,
             lineHeight: 1.25,
           },
         },
@@ -126,20 +129,21 @@ function layout(props: Props, { stage, tokens }: SceneContext) {
 }
 
 function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
-  const frame = useCurrentFrame();
+  const frame = sceneFrame(useCurrentFrame(), ctx);
   const { texts, dots, spine } = layout(props, ctx);
   const { colors, motion } = ctx.tokens;
-  const spread = Math.max(
-    motion.staggerMs,
-    ((ctx.durationInFrames / ctx.fps) * 1000 * 0.5) / props.events.length,
-  );
-  const p = (i: number) => enter(frame, ctx.fps, motion, 0, motion.enterMs * 0.5 + i * spread);
-  const draw = enter(
+  // Each event lands when the voice reaches it; the spine draws ahead of the events.
+  const times = revealTimes(
+    ctx,
+    props.events.map((e) => `${e.when} ${e.what}`),
+  ).map((t, i) => Math.max(t, motion.enterMs * 0.6 + i * motion.staggerMs));
+  const p = (i: number) => enter(frame, ctx.fps, motion, 0, times[i]);
+  const draw = between(
     frame,
     ctx.fps,
-    { ...motion, enterMs: spread * props.events.length + motion.enterMs },
-    0,
-    motion.enterMs * 0.5,
+    motion,
+    motion.enterMs * 0.3,
+    times.at(-1)! + motion.enterMs,
   );
   return (
     <AbsoluteFill>
@@ -147,7 +151,7 @@ function View({ props, ctx }: { props: Props; ctx: SceneContext }) {
         <TextBlock
           t={texts.title}
           color={colors.text}
-          style={riseStyle(enter(frame, ctx.fps, motion))}
+          reveal={(i) => enter(frame, ctx.fps, motion, i)}
         />
       )}
       <svg

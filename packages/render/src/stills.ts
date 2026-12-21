@@ -1,3 +1,4 @@
+import { browserOptions } from "./browser";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
@@ -43,7 +44,7 @@ export async function renderStills(
   log: (msg: string) => void = () => {},
 ) {
   const serveUrl = await bundleProject();
-  const browser = await openBrowser("chrome");
+  const browser = await openBrowser("chrome", browserOptions);
   const files: Array<StillJob & { file: string }> = [];
   try {
     for (const job of jobs) {
@@ -56,6 +57,7 @@ export async function renderStills(
       });
       const inputProps = stillProps(input, "S1", 72);
       const composition = await selectComposition({
+        ...browserOptions,
         serveUrl,
         id: COMPOSITION_IDS.still,
         inputProps,
@@ -65,6 +67,7 @@ export async function renderStills(
       mkdirSync(dir, { recursive: true });
       const file = join(dir, `${job.component}.png`);
       await renderStill({
+        ...browserOptions,
         composition,
         serveUrl,
         inputProps,

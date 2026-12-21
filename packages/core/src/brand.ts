@@ -108,5 +108,11 @@ export const StyleSpec = z.object({
   components: z.array(ComponentId).min(3),
   titlePattern: z.string(),
   notes: z.string().default(""),
+  /**
+   * Names a style look in `@studio/render`. When set, this style's videos
+   * use the look's tokens (palette, type, motion, grammar) with the brand's
+   * name and handle; when not, they use the brand's own tokens.
+   */
+  look: z.string().min(1).optional(),
 });
 export type StyleSpec = z.infer<typeof StyleSpec>;
