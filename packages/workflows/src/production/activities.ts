@@ -87,17 +87,25 @@ export function createProductionActivities(
   const reusePlan = repair?.from === "planned";
   async function asked(videoId: VideoId) {
     if (!repair) return undefined;
-    // An operator release may resume a send-back after an intervening hold.
-    const { rows } = await db.query<{ id: number; detail: string | null }>(
-      `SELECT id,detail FROM video_events WHERE video_id=$1 AND id<=$2
-       AND event->>'type'='review_sent_back' ORDER BY id DESC LIMIT 1`,
+    // Whatever was asked before the video was last made is answered. An operator release may
+    // resume a send-back, or an earlier release, after an intervening hold.
+    const { rows } = await db.query<{ id: number; type: string; detail: string }>(
+      `SELECT id, event->>'type' AS type, coalesce(detail,'') AS detail FROM video_events
+        WHERE video_id=$1 AND id<=$2 AND event->>'type' IN ('review_sent_back','human_released')
+          AND to_state IN ('approved','scripted','planned')
+          AND id > (SELECT coalesce(max(id),0) FROM video_events
+                     WHERE video_id=$1 AND id<$2 AND event->>'type'='render_completed')
+        ORDER BY id`,
       [videoId, repair.eventId],
     );
-    const sentBack = rows[0] && { id: Number(rows[0].id), detail: rows[0].detail ?? "" };
-    // The operator's own note on a later release adds to what the review said.
-    const note = sentBack?.id === Number(repair.eventId) ? "" : repair.detail;
+    const sentBack = rows.findLast((r) => r.type === "review_sent_back");
+    // The operator's own latest note adds to what the review said.
+    const notes = rows.filter((r) => r.type === "human_released" && r.detail);
+    const note = notes.at(-1)?.detail ?? "";
+    // The same note given again asks for nothing new, so it counts from when it was first given.
+    const since = notes.slice(notes.findLastIndex((r) => r.detail !== note) + 1)[0];
     return {
-      attempt: sentBack && !note ? sentBack.id : repair.eventId,
+      attempt: Number((since ?? sentBack)?.id ?? repair.eventId),
       sentBack: !!sentBack,
       detail: [sentBack?.detail, note].filter(Boolean).join("\n"),
     };

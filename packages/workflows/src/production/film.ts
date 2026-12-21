@@ -88,8 +88,8 @@ export interface Stage {
     key: string,
   ) => Promise<{ content?: unknown; meta: Record<string, unknown> } | undefined>;
   /**
-   * Why this attempt follows an earlier one: the last review that sent the video back, or
-   * else the operator's release. `attempt` numbers the first attempt that could act on it.
+   * What is still asked of the video since it was last made: the review that sent it back and
+   * the operator's latest note. `attempt` numbers the first attempt that could act on all of it.
    */
   asked: (
     videoId: VideoId,
@@ -154,6 +154,9 @@ export function chaptersNamed(feedback: string): Set<string> {
   );
 }
 
+/** Which attempt saved an artifact, read from its key. */
+const ATTEMPT = "coalesce(substring(idempotency_key from 'repair-([0-9]+):')::int, 0)";
+
 /** The hook as a claim against everything the chapters saved. */
 function hookClaim(
   { hook }: FilmOutline,
@@ -215,20 +218,44 @@ export function createFilmActivities(
       meta: Record<string, unknown>;
       attempt: number;
     }>(
-      `SELECT DISTINCT ON (variant) variant AS id, content, meta,
-              coalesce(substring(idempotency_key from 'repair-([0-9]+):')::int, 0) AS attempt
+      `SELECT DISTINCT ON (variant) variant AS id, content, meta, ${ATTEMPT} AS attempt
          FROM artifacts WHERE video_id=$1 AND kind=$2 AND idempotency_key NOT LIKE $3
         ORDER BY variant, version DESC`,
       [videoId, kind, prefix + "%"],
     );
-    const named = chaptersNamed(ask.detail);
-    const unwanted = (id: string) => (named.size ? named.has(id) : ask.sentBack);
     const usable = rows.filter((r) => ids.includes(r.id) && fits(r.id, r.meta));
-    let keep = usable.filter((r) => !unwanted(r.id) || r.attempt >= ask.attempt);
-    // With nothing left to finish, coming back here means making it again.
-    if (keep.length === ids.length)
-      keep = ids.some(unwanted) ? usable.filter((r) => !unwanted(r.id)) : [];
+    const made = await lastWhole(videoId, kind);
+    const named = chaptersNamed(ask.detail);
+    // Chapters already in a finished or refused whole are not work in progress any more.
+    const fresh = (r: { attempt: number }) => r.attempt > made;
+    const answers = (r: { attempt: number }) => fresh(r) && r.attempt >= ask.attempt;
+    // A request that names no chapter is about all of them, once the film has been whole.
+    const everyOne = ask.sentBack || (!!ask.detail && made >= 0);
+    let keep = usable.filter((r) =>
+      named.size ? !named.has(r.id) || answers(r) : everyOne ? answers(r) : fresh(r),
+    );
+    // On a first draft it guides the chapters still to write, or all of them if none are.
+    if (!named.size && ask.detail && keep.length === ids.length) keep = keep.filter(answers);
     return new Map(keep.map((r) => [r.id, r.content]));
+  }
+
+  /** The last earlier attempt that joined its chapters into a whole, accepted or refused, or -1. */
+  async function lastWhole(videoId: VideoId, kind: "chapter_script" | "chapter_plan") {
+    const wholes =
+      kind === "chapter_script" ? ["script", "script_refused"] : ["scene_plan", "plan_refused"];
+    const { rows } = await db.query<{ attempt: number | null }>(
+      `SELECT max(${ATTEMPT}) AS attempt FROM artifacts
+        WHERE video_id=$1 AND kind = ANY($2::text[]) AND idempotency_key NOT LIKE $3`,
+      [videoId, wholes, prefix + "%"],
+    );
+    return rows[0]!.attempt ?? -1;
+  }
+
+  /** Whether this attempt may keep the spoken opening. Nobody rewrites it, so a refused one goes for good. */
+  async function hookAllowed(videoId: VideoId): Promise<boolean> {
+    if (chaptersNamed(await feedback(videoId)).has("C0")) return false;
+    const before = await getLatestArtifact(db, videoId, "script");
+    return !before || Script.parse(before.content).chapters?.[0]?.kind === "hook";
   }
 
   /** The length the operator asked for, kept with the video for any process that continues it. */
@@ -298,7 +325,27 @@ export function createFilmActivities(
     const tokens = DesignTokens.parse(row?.meta.tokens);
     const script = await scriptOf(videoId);
     const voice = VoiceTrack.parse((await saved(videoId, "voice"))?.content);
-    return { plan, spec, tokens, script, voice, film: filmPlan(script, plan, voice, LOOK_PACKS) };
+    const film = filmPlan(script, plan, voice, LOOK_PACKS);
+    const fallback = new Set(row?.meta.fallback as string[] | undefined);
+    return { plan, spec, tokens, script, voice, film, fallback };
+  }
+
+  /** Scenes the finished voice leaves too short, too long or too still, among those a planner can redraw. */
+  function mistimed({ plan, script, spec, film, fallback }: Awaited<ReturnType<typeof filmOf>>) {
+    const drawn = film.chapters
+      .filter(({ chapter }) => chapter.kind !== "hook" && chapter.kind !== "credits")
+      .flatMap((c) => c.scenes)
+      .filter((s) => s.component !== "chapter_title" && !fallback.has(s.id));
+    const untimed = new Set(validateScenePlan(plan, script, spec).map((p) => JSON.stringify(p)));
+    return validateScenePlan(plan, script, spec, drawn)
+      .filter((p) => !untimed.has(JSON.stringify(p)))
+      .flatMap(({ sceneId, problem }) => {
+        const scene = drawn.find((s) => s.id === sceneId);
+        if (!scene) return [];
+        // The planner only had an estimate, so tell it how long the voice really takes.
+        const seconds = ((scene.endMs - scene.startMs) / 1000).toFixed(1);
+        return [{ sceneId: scene.id, problem: `${problem}. The voice takes ${seconds} s here` }];
+      });
   }
 
   async function savePlan(
@@ -378,7 +425,14 @@ export function createFilmActivities(
       ...validateFilm(script, ruler, plan),
       ...validateScenePlan(plan, script, style.spec),
     ].map(({ sceneId, problem }) => [sceneId, problem].filter(Boolean).join(" "));
-    if (problems.length) return problems;
+    if (problems.length) {
+      await save(videoId, "plan-refused", {
+        kind: "plan_refused",
+        createdBy: "scene_planner",
+        content: { problems },
+      });
+      return problems;
+    }
     await savePlan(
       videoId,
       0,
@@ -508,8 +562,11 @@ export function createFilmActivities(
           done("Wrote " + chapter.title);
         }
         // The hook promises something, so the film's own passages must bear it out or it goes.
-        const hook = !(await unsupportedClaims(agents, hookClaim(outline, drafts), scope)).length;
-        if (!hook) done("Dropped the hook: no passage supports it");
+        const allowed = await hookAllowed(videoId);
+        if (!allowed) done("Dropped the hook: it was sent back");
+        const hook =
+          allowed && !(await unsupportedClaims(agents, hookClaim(outline, drafts), scope)).length;
+        if (allowed && !hook) done("Dropped the hook: no passage supports it");
         const script = joinChapters(outline, drafts, {
           hook,
           language: brand.language,
@@ -519,8 +576,14 @@ export function createFilmActivities(
           ...validateFilm(script, outline.ruler).map((p) => p.problem),
           ...validateQuotes(script),
         ];
-        if (problems.length)
+        if (problems.length) {
+          await save(videoId, "script-refused", {
+            kind: "script_refused",
+            createdBy: "writer",
+            content: { problems },
+          });
           return { ok: false, reason: "stage_failed", detail: problems.join(" ") };
+        }
         await save(videoId, "script", { kind: "script", createdBy: "writer", content: script });
         return {};
       });
@@ -584,7 +647,8 @@ export function createFilmActivities(
     },
 
     async check({ videoId, revision }) {
-      const { film, voice, tokens, script, spec, plan } = await filmOf(videoId, revision);
+      const made = await filmOf(videoId, revision);
+      const { film, voice, tokens, script, spec, plan } = made;
       const { brand } = await context(videoId);
       const scope = await chargeTo(videoId);
       return agent(async () => {
@@ -632,6 +696,12 @@ export function createFilmActivities(
             });
           }
           problems.push(...FrameCheck.parse(content).scenes.filter((s) => !s.ok));
+        }
+        for (const { sceneId, problem } of mistimed(made)) {
+          const issue = { kind: "mistimed" as const, detail: problem };
+          const known = problems.find((p) => p.sceneId === sceneId);
+          if (known) known.issues.push(issue);
+          else problems.push({ sceneId, ok: false, issues: [issue] });
         }
         done(problems.length ? "Frame check found problems" : "Frame check passed");
         return { problems };

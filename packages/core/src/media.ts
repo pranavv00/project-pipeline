@@ -78,6 +78,7 @@ export const FRAME_ISSUES = [
   "blank_or_broken",
   "unreadable_text",
   "wrong_script",
+  "mistimed",
 ] as const;
 
 /** The vision agent's verdict on one frame per scene. */

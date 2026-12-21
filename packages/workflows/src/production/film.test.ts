@@ -487,3 +487,266 @@ it("keeps the asked length for a process that continues the film without it", as
     },
   );
 });
+
+it("drops an opening the review sends back and keeps every chapter", async () => {
+  await world(
+    async ({ rt, calls, run }) => {
+      const { videoId } = await run();
+      expect(await runReview(rt, videoId, reviewOptions)).toMatchObject({ state: "approved" });
+      calls.length = 0;
+      expect(await run()).toMatchObject({ videoId, state: "rendered" });
+      expect(written(calls)).toEqual([]);
+      const script = Script.parse((await getLatestArtifact(rt.db, videoId, "script"))!.content);
+      expect(script.chapters!.map((c) => c.kind)).not.toContain("hook");
+    },
+    ({ role }) => (role === "reviewer" ? scored({ facts: "L101 is not supported." }) : undefined),
+  );
+});
+
+it("keeps the written chapters when the check of the opening fails", async () => {
+  let down = true;
+  await world(
+    async (w) => {
+      const { videoId, state } = await w.run();
+      expect(state).toBe("needs_human");
+      expect(written(w.calls)).toHaveLength(3);
+      down = false;
+      w.calls.length = 0;
+      await release(w, videoId, "approved");
+      expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+      expect(written(w.calls)).toEqual([]);
+    },
+    ({ role, prompt }) => {
+      if (down && role === "claim_checker" && prompt.includes(outline.hook))
+        throw new Error("The checker is down");
+      return undefined;
+    },
+  );
+});
+
+it("follows the operator's note alone once an older review was acted on", async () => {
+  const seen: string[] = [];
+  await world(
+    async (w) => {
+      const { videoId } = await w.run();
+      await runReview(w.rt, videoId, reviewOptions);
+      expect(await w.run()).toMatchObject({ state: "rendered" });
+      w.calls.length = 0;
+      seen.length = 0;
+      await release(w, videoId, "scripted", "S403 is dull");
+      expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContain("S403 is dull");
+      expect(seen[0]).not.toContain("L303 is vague");
+    },
+    ({ role, prompt }) => {
+      if (role === "scene_planner") seen.push(prompt);
+      return role === "reviewer" ? scored({ facts: "L303 is vague." }) : undefined;
+    },
+  );
+});
+
+it("redraws a scene that the finished voice leaves standing still", async () => {
+  const redraws: string[] = [];
+  const over = (component: string, props: object, ...lineIds: string[]) => ({
+    id: "S" + lineIds[0]!.slice(1),
+    component,
+    props,
+    lineIds,
+    transition: "cut",
+  });
+  await world(
+    async ({ rt, run }) => {
+      const { videoId, state } = await run();
+      expect(state).toBe("rendered");
+      expect(redraws).toHaveLength(1);
+      expect(redraws[0]).toMatch(/every 6 seconds\. The voice takes \d+\.\d s here/);
+      const { scenes } = ScenePlan.parse(
+        (await getLatestArtifact(rt.db, videoId, "scene_plan"))!.content,
+      );
+      expect(scenes.find((s) => s.id === "S302")!.component).toBe("typewriter_page");
+    },
+    ({ role, prompt }) => {
+      if (role !== "scene_planner" || chapterIn(prompt) !== "C2") return undefined;
+      if (prompt.includes("Replace this one scene")) {
+        redraws.push(prompt);
+        const page = over(
+          "typewriter_page",
+          { text: "Each wheel turned the next" },
+          "L302",
+          "L303",
+        );
+        const typed = { lineId: "L303", word: "turned", occurrence: 1, action: "type" };
+        return { scenes: [{ ...page, anchors: [typed] }] };
+      }
+      return {
+        scenes: [
+          over("headline_card", { headline: "A row of small wheels" }, "L302", "L303"),
+          over("kinetic_captions", { highlight: [] }, "L304"),
+          over("headline_card", { headline: "The workshop closed" }, "L305"),
+          over("kinetic_captions", { highlight: [] }, "L306"),
+        ],
+      };
+    },
+  );
+});
+
+/** Whether the check of the spoken opening is up, and which chapter's writer is down. */
+interface Faults {
+  opening?: boolean;
+  chapter?: string;
+}
+const faulty =
+  (faults: Faults, review?: string, seen: string[] = []) =>
+  ({ role, prompt }: AgentRequest<unknown>) => {
+    if (role === "writer") seen.push(prompt);
+    if (role === "writer" && faults.chapter === chapterIn(prompt)) throw new Error("Writer down");
+    if (role === "claim_checker" && faults.opening && prompt.includes(outline.hook))
+      throw new Error("Checker down");
+    return role === "reviewer" && review ? scored({ facts: review }) : undefined;
+  };
+
+it("finishes a rewrite of the whole film that stopped part way", async () => {
+  const faults: Faults = {};
+  await world(async (w) => {
+    const { videoId } = await w.run();
+    const note = "Make the whole film calmer";
+    faults.chapter = "C3";
+    await release(w, videoId, "approved", note);
+    expect(await w.run()).toMatchObject({ state: "needs_human" });
+    faults.chapter = undefined;
+    w.calls.length = 0;
+    await release(w, videoId, "approved", note);
+    expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+    expect(written(w.calls)).toEqual(["writer C3"]);
+  }, faulty(faults));
+});
+
+it("rewrites every chapter for a note about the whole film, then once is enough", async () => {
+  const faults: Faults = { opening: true };
+  const seen: string[] = [];
+  await world(
+    async (w) => {
+      const { videoId, state } = await w.run();
+      expect(state).toBe("needs_human");
+      w.calls.length = seen.length = 0;
+      await release(w, videoId, "approved", "Make the whole film calmer");
+      expect(await w.run()).toMatchObject({ state: "needs_human" });
+      expect(written(w.calls)).toEqual(["writer C1", "writer C2", "writer C3"]);
+      expect(seen.every((p) => p.includes("whole film calmer"))).toBe(true);
+      faults.opening = false;
+      w.calls.length = 0;
+      await release(w, videoId, "approved");
+      expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+      expect(written(w.calls)).toEqual([]);
+    },
+    faulty(faults, undefined, seen),
+  );
+});
+
+it.each([
+  ["The film overstates things.", ["writer C1", "writer C2", "writer C3"]],
+  ["L303 is vague.", ["writer C2"]],
+])(
+  "keeps chapters rewritten for a review when the opening's check fails: %s",
+  async (review, rewritten) => {
+    const faults: Faults = {};
+    await world(
+      async (w) => {
+        const { videoId } = await w.run();
+        await runReview(w.rt, videoId, reviewOptions);
+        faults.opening = true;
+        w.calls.length = 0;
+        expect(await w.run()).toMatchObject({ state: "needs_human" });
+        expect(written(w.calls)).toEqual(rewritten);
+        faults.opening = false;
+        w.calls.length = 0;
+        await release(w, videoId, "approved");
+        expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+        expect(written(w.calls)).toEqual([]);
+      },
+      faulty(faults, review),
+    );
+  },
+);
+
+it("still follows the operator's note after a hold and a release without one", async () => {
+  const seen: string[] = [];
+  let down = false;
+  await world(
+    async (w) => {
+      const { videoId } = await w.run();
+      await runReview(w.rt, videoId, reviewOptions);
+      expect(await w.run()).toMatchObject({ state: "rendered" });
+      down = true;
+      await release(w, videoId, "scripted", "S403 is dull");
+      expect(await w.run()).toMatchObject({ state: "needs_human" });
+      down = false;
+      seen.length = 0;
+      await release(w, videoId, "scripted");
+      expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContain("S403 is dull");
+      expect(seen[0]).not.toContain("L303 is vague");
+    },
+    ({ role, prompt }) => {
+      if (role === "scene_planner") {
+        if (down) throw new Error("Planner down");
+        seen.push(prompt);
+      }
+      return role === "reviewer" ? scored({ facts: "L303 is vague." }) : undefined;
+    },
+  );
+});
+
+it("goes on with a rewrite of a first draft that stopped part way", async () => {
+  const faults: Faults = { opening: true };
+  await world(async (w) => {
+    const { videoId } = await w.run();
+    Object.assign(faults, { opening: false, chapter: "C2" });
+    await release(w, videoId, "approved", "Make the whole film calmer");
+    expect(await w.run()).toMatchObject({ state: "needs_human" });
+    faults.chapter = undefined;
+    w.calls.length = 0;
+    await release(w, videoId, "approved");
+    expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+    expect(written(w.calls)).toEqual(["writer C2", "writer C3"]);
+  }, faulty(faults));
+});
+
+it("gives a second note about the whole film to every chapter", async () => {
+  const faults: Faults = {};
+  await world(async (w) => {
+    const { videoId } = await w.run();
+    faults.chapter = "C3";
+    await release(w, videoId, "approved", "Make the whole film calmer");
+    expect(await w.run()).toMatchObject({ state: "needs_human" });
+    faults.chapter = undefined;
+    w.calls.length = 0;
+    await release(w, videoId, "approved", "Make it funnier");
+    expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+    expect(written(w.calls)).toEqual(["writer C1", "writer C2", "writer C3"]);
+  }, faulty(faults));
+});
+
+it("never takes a note to the reviewer as an order to the writer", async () => {
+  await world(
+    async (w) => {
+      const { videoId } = await w.run();
+      const opts = { actor: "operator", at: w.rt.clock.now() };
+      await applyVideoEvent(w.rt.db, videoId, { type: "escalated", reason: "stage_failed" }, opts);
+      const detail = "L303 is right, leave it";
+      await applyVideoEvent(
+        w.rt.db,
+        videoId,
+        { type: "human_released", to: "rendered" },
+        { ...opts, detail },
+      );
+      await runReview(w.rt, videoId, reviewOptions);
+      w.calls.length = 0;
+      expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
+      expect(written(w.calls)).toEqual(["writer C3"]);
+    },
+    faulty({}, "L403 is vague."),
+  );
+});

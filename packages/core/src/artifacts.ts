@@ -31,6 +31,8 @@ export const ARTIFACT_KINDS = [
   "film_outline",
   "chapter_script",
   "chapter_plan",
+  "script_refused",
+  "plan_refused",
 ] as const;
 export const ArtifactKind = z.enum(ARTIFACT_KINDS);
 export type ArtifactKind = z.infer<typeof ArtifactKind>;
