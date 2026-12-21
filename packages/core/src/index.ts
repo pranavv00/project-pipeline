@@ -24,3 +24,4 @@ export * from "./facts";
 export * from "./fallback";
 export * from "./look-pack";
 export * from "./cues";
+export * from "./sim";

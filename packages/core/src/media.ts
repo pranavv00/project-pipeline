@@ -123,6 +123,18 @@ export const TimedScene = z.object({
 export type TimedScene = z.infer<typeof TimedScene>;
 
 /**
+ * A scene from elsewhere in the film, with what it needs to be drawn as it was
+ * there: its own look, and the lines spoken over it on its own clock.
+ */
+export const QuotedScene = z.object({
+  scene: TimedScene,
+  tokens: DesignTokens,
+  texture: Texture.optional(),
+  lines: z.array(VoicedLine).default([]),
+});
+export type QuotedScene = z.infer<typeof QuotedScene>;
+
+/**
  * Everything the Remotion composition needs to draw one video. It is purely
  * visual: the render driver mixes the voice and music in afterwards, which
  * lets it render scene by scene and resume after a crash.
@@ -140,6 +152,8 @@ export const RenderInput = z.object({
   tokens: DesignTokens,
   captionStyle: z.enum(["word_by_word", "phrase_block"]),
   scenes: z.array(TimedScene).min(1),
+  /** Scenes of other chapters that a flash_montage here shows a frame of. */
+  quoted: z.array(QuotedScene).max(16).optional(),
   /** The burned-in captions: every line with its timed tokens. */
   lines: z.array(VoicedLine).min(1),
 });

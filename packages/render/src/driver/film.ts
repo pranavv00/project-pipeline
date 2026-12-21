@@ -4,26 +4,21 @@ import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import {
   applyLookPack,
-  COMPONENT_PROPS,
-  PARTS,
   RenderInput,
   RENDER_FPS,
   RENDER_SIZES,
   RenderedVideo,
   type AspectRatio,
-  type ComponentId,
-  type ComponentProps,
   type DesignTokens,
   type FilmPlan,
-  type PartManifest,
   type Script,
-  type TimedScene,
   type VoiceTrack,
 } from "@studio/core";
 import { scorePlanForFilm } from "@studio/core/score";
 import { concatVideos, mixFilmAudio, muxAudio, preflight, ScoreEngine } from "@studio/media";
 import type { ObjectStore } from "@studio/storage";
 import { temporary } from "@studio/media/ffmpeg";
+import { busiestFrame } from "../busiest";
 import { sceneFrames } from "../remotion/scene";
 import { checkpoint, timed, pictureHash, RenderTimeout } from "./checkpoint";
 import { remotionRenderer, type Renderer } from "./renderer";
@@ -77,16 +72,6 @@ interface FilmRender {
   timeoutMs?: number;
   renderer?: Renderer;
   progress?: (message: string) => void;
-}
-
-function stillFrame<K extends ComponentId>(id: K, scene: TimedScene, fps: number) {
-  const part: PartManifest<K> = PARTS[id];
-  const props = COMPONENT_PROPS[id].parse(scene.props) as ComponentProps[K];
-  const durationMs = scene.endMs - scene.startMs;
-  return Math.max(
-    0,
-    Math.round((part.busiestAt(props, durationMs, scene.actions ?? []) * fps) / 1000),
-  );
 }
 
 /** Every scene that failed to draw, so the caller can replace those alone. */
@@ -143,7 +128,7 @@ export async function renderFilm({
           const start = performance.now();
           if (job.kind === "still") {
             const scene = job.input.scenes[job.index]!;
-            await session.run({ ...job, frame: stillFrame(scene.component, scene, job.input.fps) });
+            await session.run({ ...job, frame: busiestFrame(scene, job.input.fps) });
           } else {
             await session.run(job);
           }

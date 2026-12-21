@@ -82,10 +82,12 @@ export function checkPlan(
   return undefined;
 }
 
-/** The parts a planner may use, with their exact props. */
+/** The parts a planner may use, with their exact props. Code alone fills the rest. */
 export function partCatalog(components: readonly ComponentId[]): string {
   return JSON.stringify(
-    components.map((id) => [id, PARTS[id].note, z.toJSONSchema(COMPONENT_PROPS[id])]),
+    components
+      .filter((id) => !PARTS[id].filledByCode)
+      .map((id) => [id, PARTS[id].note, z.toJSONSchema(COMPONENT_PROPS[id])]),
   );
 }
 

@@ -44,6 +44,7 @@ export async function planChapter(runner: AgentRunner, input: PlanChapterInput):
   const components = input.components.filter(
     (id) =>
       !["chapter_title", "end_card"].includes(id) &&
+      !PARTS[id].filledByCode &&
       !(repair && id === repair.scene.component) &&
       (PARTS[id].looks?.includes(chapter.look) ?? true),
   );

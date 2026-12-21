@@ -10,6 +10,7 @@ import {
   type RenderInput,
 } from "@studio/core";
 import { bundleProject, COMPOSITION_IDS, stillProps } from "./index";
+import { busiestFrame } from "./busiest";
 import { sampleInput } from "./samples";
 import { loadTokens } from "./tokens";
 
@@ -55,7 +56,7 @@ export async function renderStills(
         language: job.language,
         captionStyle: job.captionStyle,
       });
-      const inputProps = stillProps(input, "S1", 72);
+      const inputProps = stillProps(input, "S1", busiestFrame(input.scenes[0]!, input.fps));
       const composition = await selectComposition({
         ...browserOptions,
         serveUrl,

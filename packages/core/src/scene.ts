@@ -4,7 +4,8 @@ import type { Script } from "./script";
 import type { TimedScene } from "./media";
 import { words } from "./text";
 
-import { COMPONENT_PROPS, PARTS, type ComponentProps } from "./parts";
+import type { TimedAction } from "./cues";
+import { COMPONENT_PROPS, PARTS, type ComponentProps, type PartManifest } from "./parts";
 export { SceneTransition } from "./components";
 export * from "./parts";
 export const Anchor = z.strictObject({
@@ -162,6 +163,13 @@ export function validateScenePlan(
         const clock = timed.find((t) => t.id === scene.id);
         if (clock) {
           const duration = clock.endMs - clock.startMs;
+          const actions = clock.actions ?? [];
+          const work = parsedWork(scene, actions);
+          if (duration < work.needsMs)
+            problems.push({
+              sceneId: scene.id,
+              problem: `${scene.component} needs ${Math.ceil(work.needsMs)} ms to finish and the scene lasts ${Math.round(duration)} ms. Give it less to do, or more lines`,
+            });
           if (duration < part.minMs || duration > (part.maxMs ?? Infinity))
             problems.push({
               sceneId: scene.id,
@@ -172,8 +180,11 @@ export function validateScenePlan(
                 part.minMs +
                 " ms)",
             });
-          const changes = [0, ...(clock.actions ?? []).map((a) => a.atMs), duration];
-          if (changes.some((v, i) => i > 0 && v - changes[i - 1]! > 6000))
+          const changes = [0, ...actions.map((a) => a.atMs), ...work.cuesMs, duration].sort(
+            (a, b) => a - b,
+          );
+          // Parts filled by code scroll or roll from end to end, so their picture never holds still.
+          if (!part.filledByCode && changes.some((v, i) => i > 0 && v - changes[i - 1]! > 6000))
             problems.push({
               sceneId: scene.id,
               problem: "Change the picture at least every 6 seconds",
@@ -204,6 +215,19 @@ export function validateScenePlan(
     }
   }
   return problems;
+}
+
+/** What a part's own work asks of its scene: the time to finish, and when it changes the picture. */
+function parsedWork(scene: Scene, actions: readonly TimedAction[]) {
+  const parsed = COMPONENT_PROPS[scene.component].safeParse(scene.props);
+  if (!parsed.success) return { needsMs: 0, cuesMs: [] };
+  // The registry is keyed by id, so the props parsed for this id are the ones its manifest takes.
+  const part = PARTS[scene.component] as unknown as PartManifest<ComponentId>;
+  const props = parsed.data;
+  return {
+    needsMs: part.needsMs?.(props, actions) ?? 0,
+    cuesMs: part.cues(props, actions).map((cue) => cue.atMs),
+  };
 }
 
 /** Guards the registry itself: every component id has props and a note. */

@@ -8,6 +8,7 @@ import {
   type LookPackId,
 } from "@studio/core";
 import { ffmpeg, temporary } from "@studio/media/ffmpeg";
+import { busiestFrame } from "./busiest";
 import { remotionRenderer } from "./driver/renderer";
 import { LOOK_PACKS } from "./looks/registry";
 import { sampleInput } from "./samples";
@@ -54,7 +55,8 @@ export async function renderLookSheets(
               texture: look.texture,
             };
             const output = join(dir, `${id}-${shape}-${String(i).padStart(2, "0")}.png`);
-            await renderer.run({ kind: "still", input, index: 0, output, frame: 72 });
+            const frame = busiestFrame(input.scenes[0]!, input.fps);
+            await renderer.run({ kind: "still", input, index: 0, output, frame });
           }
           await mkdir(join(outDir, id), { recursive: true });
           const sheet = join(outDir, id, `sheet-${shape}.jpg`);
