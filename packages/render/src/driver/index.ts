@@ -126,3 +126,5 @@ export async function renderProduction(
     }
   });
 }
+
+export { renderReel, remotionReelRenderer, type ReelRenderer, type RenderReelRequest, type RenderReelResult } from "./reel";

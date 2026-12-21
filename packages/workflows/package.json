@@ -8,6 +8,7 @@
     "./brain": "./src/learning/brain.ts",
     "./report": "./src/learning/report.ts",
     "./testing": "./src/pipeline/fixture.ts",
+    "./footage-testing": "./src/footage/fixture.ts",
     "./operator": "./src/publishing/operator.ts",
     "./review-demo": "./src/review/demo.ts",
     "./runtime": "./src/runtime.ts",

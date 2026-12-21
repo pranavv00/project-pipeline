@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { getBrand, getVideo } from "@studio/db";
+import { getBrand, getVideo, getVideoOrigin } from "@studio/db";
 import { VideoId } from "@studio/core";
 import { checkStorage, failure, NO_OFFLINE_SCRIPT, runProduction } from "@studio/workflows";
 import type { Command } from "../command";
@@ -24,6 +24,10 @@ export const produceCommand: Command = {
     if (values.video !== undefined && !video.success)
       return fail("produce needs --video <id> with a valid video UUID");
     const current = video.success ? await getVideo(rt.db, video.data) : undefined;
+    if (current && (await getVideoOrigin(rt.db, current.id)) === "footage")
+      return fail(
+        `Video ${current.id} was made from a clip. Use pnpm studio edit --video ${current.id}.`,
+      );
     const owner = current && (await getBrand(rt.db, current.brandId))?.slug;
     const brandSlug = typeof values.brand === "string" ? values.brand : owner;
     if (!brandSlug) return fail("produce needs --brand <slug> or --video <id>");

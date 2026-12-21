@@ -31,6 +31,7 @@ describe("video-state adversarial checks", () => {
       "stage_failed",
       "stale_topic",
       "publish_unconfirmed",
+      "operator_correction",
     ] as const) {
       expect(unreviewedTargets("packaged"), reason).not.toContain("reviewed");
       expect(

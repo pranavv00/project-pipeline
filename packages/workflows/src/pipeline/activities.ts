@@ -1,5 +1,15 @@
 import { HOUR, type BrandId, type HoldReason, type VideoId, type VideoState } from "@studio/core";
-import { applyVideoEvent, checkpointHours, listPublications, type Checkpoint } from "@studio/db";
+import {
+  applyVideoEvent,
+  checkpointHours,
+  getBrand,
+  getVideo,
+  getVideoOrigin,
+  listPublications,
+  type Checkpoint,
+} from "@studio/db";
+import { createFootageActivities, type FootageOptions } from "../footage/activities";
+import { editFootage } from "../footage/orchestration";
 import { createLearningActivities } from "../learning/activities";
 import { learnBrand } from "../learning/orchestration";
 import { withRetries } from "../local";
@@ -10,6 +20,7 @@ import type { Runtime } from "../runtime";
 
 export interface PipelineOptions {
   production?: ProductionOptions;
+  footage?: FootageOptions;
   review?: ReviewOptions;
   brainRoot?: string;
 }
@@ -48,6 +59,10 @@ export function pipelineActivities(rt: Runtime, options: PipelineOptions = {}) {
     async produceStage(videoId: VideoId) {
       const { state } = await pipelinePosition(videoId);
       if (!["approved", "scripted", "planned"].includes(state)) return;
+      if ((await getVideoOrigin(db, videoId)) === "footage") {
+        await editFootage(withRetries(createFootageActivities(rt, options.footage)), { videoId });
+        return;
+      }
       const { rows } = await db.query<{
         eventId: number;
         from: "approved" | "scripted" | "planned";
@@ -64,6 +79,29 @@ export function pipelineActivities(rt: Runtime, options: PipelineOptions = {}) {
       await produceVideo(withRetries(acts), { videoId });
     },
     async holdForEditor(id: VideoId, eventId: number, detail: string | null) {
+      if ((await getVideoOrigin(db, id)) === "footage") {
+        const video = await getVideo(db, id);
+        const slug = (video && (await getBrand(db, video.brandId))?.slug) ?? "<slug>";
+        await applyVideoEvent(
+          db,
+          id,
+          { type: "escalated", reason: "operator_correction" },
+          {
+            actor: "editor_in_chief",
+            at: clock.now(),
+            idempotencyKey: "pipeline:editor:" + eventId,
+            detail:
+              "The reviewer found this clip does not fit the brand: " +
+              (detail ?? "") +
+              " Bring another clip with pnpm studio edit --brand " +
+              slug +
+              " --clip <file> --own, or reject this one with pnpm studio reject " +
+              id +
+              ' --reason "<reason>".',
+          },
+        );
+        return;
+      }
       await applyVideoEvent(
         db,
         id,

@@ -5,6 +5,7 @@ export * from "./brands";
 export * from "./seed";
 export * from "./artifacts";
 export * from "./videos";
+export * from "./footage";
 export * from "./alerts";
 export * from "./agent-runs";
 export * from "./candidates";

@@ -1,7 +1,7 @@
 import { failure, type Diagnostics } from "../pipeline/failure";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { z } from "zod";
 import {
   AgentOutputError,
@@ -41,11 +41,18 @@ import {
 import { marker, prepareDelivery } from "@studio/publisher/contracts";
 import { temporary } from "@studio/media/ffmpeg";
 import { loadTokens, renderThumbnails } from "@studio/render/thumbnails";
+import { beatFrameTimes, extractFrames } from "../footage/frames";
 import { withRetries } from "../local";
 import type { Runtime } from "../runtime";
-import { checkEvidence, offlineSources, type SourceReader } from "./checks";
+import {
+  checkEvidence,
+  checkFootageEvidence,
+  offlineSources,
+  unspokenNumber,
+  type SourceReader,
+} from "./checks";
 import { inspectMedia } from "./media";
-import { production, lastOrders } from "./inputs";
+import { evidence, lastOrders } from "./inputs";
 import { reviewRendered } from "./orchestration";
 import type { ReviewActivities, ReviewInput, ReviewResult, Packaged, Assessment } from "./types";
 
@@ -132,7 +139,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
   }
   async function assess({ videoId, packageId }: Packaged, dir: string): Promise<Assessment> {
     const pkg = await getLatestArtifact(db, videoId, "package");
-    const data = await production(db, videoId);
+    const data = await evidence(db, videoId);
     const video = await getVideo(db, videoId);
     if (!video || !data || pkg?.id !== packageId || pkg.meta.signature !== data.signature)
       return { hold: "stage_failed", detail: "Production changed. Rebuild the package." };
@@ -147,6 +154,78 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       const actual = data.renders[platform];
       if (ref.id !== actual.id || ref.version !== actual.version || ref.aspect !== actual.aspect)
         return { hold: "stage_failed", detail: "Package references a different render." };
+    }
+    const { title, description, caption, tags, hashtags } = p;
+    const stripMarker = (value: string, channel: "instagram" | "youtube") => {
+      const suffix = marker(videoId + ":" + channel);
+      return value.endsWith(suffix) ? value.slice(0, -suffix.length) : value;
+    };
+    const cleanCaption = stripMarker(caption, "instagram");
+    const cleanDescription = stripMarker(description, "youtube");
+    if (data.origin === "footage") {
+      const invented = unspokenNumber(data.transcript, [
+        ...data.onScreen,
+        ...data.captions,
+        title,
+        cleanDescription,
+        cleanCaption,
+        ...p.thumbnails,
+      ]);
+      if (invented !== null) {
+        return {
+          hold: "stage_failed",
+          detail: `"${invented}" is shown but was never said. Rebuild the plan or the package so every number on screen and in the copy is one the speaker said.`,
+        };
+      }
+      const { quality } = await inspect(store, data.media, dir);
+      const frames: string[] = [];
+      for (const render of data.media) {
+        const subDir = join(dir, "review-" + render.aspect.replace(":", "x"));
+        await mkdir(subDir, { recursive: true });
+        const file = join(subDir, "video.mp4");
+        await store.getToFile(render.storageKey, file);
+        const times = beatFrameTimes(
+          { cutaways: data.plan.cutaways, cutDurationMs: data.plan.cut.cutDurationMs },
+          render.scenes,
+        );
+        const extracted = await extractFrames(file, times, subDir, 640);
+        frames.push(...extracted.map((e) => e.path));
+      }
+      const covers = await Promise.all(
+        p.thumbnailKeys.map(async (key, i) => {
+          const path = join(dir, `cover-${i}.png`);
+          await store.getToFile(key, path);
+          return { text: p.thumbnails[i]!, path };
+        }),
+      );
+      const answer = await reviewVideo(forBrand(video.brandId), videoId, {
+        origin: "footage",
+        video: { frames, captions: data.captions, onScreen: data.onScreen },
+        package: { title, description, caption, tags, hashtags, thumbnails: covers },
+        transcript: {
+          text: data.transcript,
+          declaration: `These are the operator's own words, in a clip they filmed and declared as theirs on ${data.declaration.declaredAt} (file ${data.declaration.fileName}).`,
+        },
+      });
+      const checked = checkFootageEvidence(ReviewAnswer.parse(redact(answer)), quality);
+      const sensitive =
+        detectSensitive(
+          video.topic,
+          data.transcript,
+          ...data.captions,
+          title,
+          description,
+          caption,
+          ...tags,
+          ...hashtags,
+          ...p.thumbnails,
+        ).length > 0;
+      return {
+        answer: checked,
+        packageHash: packageHash(pkg.content),
+        sensitive,
+        reviewer: agents.mode === "fixture" ? "fixture" : DEFAULT_MODEL,
+      };
     }
     const sources = [];
     for (const source of data.script.sources) {
@@ -163,7 +242,6 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         return { text: p.thumbnails[i]!, path };
       }),
     );
-    const { title, description, caption, tags, hashtags } = p;
     const answer = await reviewVideo(forBrand(video.brandId), videoId, {
       video: { frames, captions: data.captions, onScreen: data.onScreen },
       package: { title, description, caption, tags, hashtags, thumbnails: covers },
@@ -173,9 +251,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       // The delivery reference is a digest, not a numeric claim.
       package: {
         ...p,
-        caption: caption.endsWith(marker(videoId + ":instagram"))
-          ? caption.slice(0, -marker(videoId + ":instagram").length)
-          : caption,
+        caption: cleanCaption,
       },
       ...data,
       pages: new Map(sources.map((s) => [s.url, s.page])),
@@ -247,12 +323,12 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         );
       try {
         const brand = await getBrand(db, video.brandId);
-        const data = await production(db, videoId);
+        const data = await evidence(db, videoId);
         if (!brand || !data) return stop("stage_failed", "Missing production artifacts.");
         const { draft, fallback } = await draftPackage(
           forBrand(brand.id),
           videoId,
-          data.script,
+          data.origin === "footage" ? data.narration : data.script,
           brand.name,
         );
         const keys = await temporary(async (dir) => {
@@ -271,11 +347,15 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           );
         });
         const caption = [draft.summary, draft.hashtags.join(" ")].join("\n\n");
-        const description = [
-          draft.summary,
-          ...data.script.sources.map((s) => s.title + " — " + s.url),
-          draft.hashtags.join(" "),
-        ].join("\n\n");
+        const description = (
+          data.origin === "footage"
+            ? [draft.summary, draft.hashtags.join(" ")]
+            : [
+                draft.summary,
+                ...data.script.sources.map((s) => s.title + " — " + s.url),
+                draft.hashtags.join(" "),
+              ]
+        ).join("\n\n");
         const delivery = prepareDelivery(videoId, {
           title: winningTitle(draft),
           caption,
@@ -293,7 +373,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         });
         return await atomic(db, videoId, async (tx) => {
           if ((await latestEvent(tx, videoId)) !== eventId) return current(tx, videoId);
-          if ((await production(tx, videoId))?.signature !== data.signature)
+          if ((await evidence(tx, videoId))?.signature !== data.signature)
             return hold(tx, input, "stage_failed", "Render changed during packaging.");
           const base = { videoId, createdBy: "packager" };
           for (const [i, storageKey] of keys.entries())
@@ -412,7 +492,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         if (
           pkg?.id !== packageId ||
           packageHash(pkg.content) !== assessment.packageHash ||
-          pkg.meta.signature !== (await production(tx, videoId))?.signature
+          pkg.meta.signature !== (await evidence(tx, videoId))?.signature
         )
           return hold(tx, input, "stage_failed", "Package or render replaced during review.");
         const { answer, sensitive } = assessment;
