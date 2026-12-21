@@ -1,3 +1,4 @@
+import { failure } from "../pipeline/failure";
 import { GATE, IG_GATE, STALE_CLAIM, UNKNOWN_RECHECK, wakeup } from "@studio/publisher/policy";
 import type { Platform, VideoId } from "@studio/core";
 import type { Destination, PublishingActivities, WaitUntil } from "./types";
@@ -30,7 +31,7 @@ export async function publishVideo(acts: Delivery, videoId: VideoId, wait: WaitU
   try {
     return await drive(acts, videoId, wait);
   } catch (error) {
-    await acts.alertPublishingFailure(videoId);
+    await acts.alertPublishingFailure(videoId, failure(error, "Publishing failed after retries."));
     throw error;
   }
 }

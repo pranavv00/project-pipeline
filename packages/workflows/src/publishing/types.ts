@@ -1,3 +1,4 @@
+import type { Diagnostics } from "../pipeline/failure";
 import type { AccountId, Platform, VideoId, VideoState } from "@studio/core";
 import type { Publication } from "@studio/db";
 
@@ -23,7 +24,7 @@ export interface PublishingResult {
 }
 
 export interface PublishingActivities {
-  alertPublishingFailure(id: VideoId): Promise<void>;
+  alertPublishingFailure(id: VideoId, problem?: Diagnostics & { detail: string }): Promise<void>;
   scheduleVideo(id: VideoId): Promise<PublishingResult>;
   advancePublication(id: VideoId, platform: Platform): Promise<PublishingResult>;
   healthAccounts(): Promise<AccountId[]>;
