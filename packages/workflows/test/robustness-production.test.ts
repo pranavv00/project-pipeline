@@ -115,11 +115,13 @@ it("uses the current brand dictionary and speaks lakh and crore before synthesis
       });
       await acts.voice({ videoId });
       const voice = VoiceTrack.parse((await getLatestArtifact(db, videoId, "voice"))?.content);
-      expect(voice.lines.map((line) => line.words.map((w) => w.text).join(" "))).toEqual([
+      expect(voice.lines.map((line) => line.spokenText)).toEqual([
         pronunciation,
         "one lakh",
         "one crore",
       ]);
+      // The voice hears the respelling. Word timings keep the written name.
+      expect(voice.lines[0]!.words.map((w) => w.text)).toEqual(["nginx"]);
       expect(voice.lines[0]!.captions[0]!.text).toBe("nginx");
     }
   });

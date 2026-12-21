@@ -99,10 +99,6 @@ export function ReelComposition(props: ReelProps) {
       return <ExplainerReel {...viewProps} />;
     case "yellow":
       return <YellowReel {...viewProps} />;
-    default:
-      throw new Error(
-        `reel look "${plan.look.id}" is not implemented yet; available: ${IMPLEMENTED_REEL_LOOKS.join(", ")}`,
-      );
   }
 }
 

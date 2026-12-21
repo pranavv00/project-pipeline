@@ -6,8 +6,21 @@ allowBuilds:
   esbuild: true
   'onnxruntime-node@1.21.0': false
   protobufjs: false
-  'sharp@0.34.5': false
+  sharp: false
 
 # https://pnpm.io/settings#patcheddependencies
 patchedDependencies:
   '@remotion/renderer@4.0.550': packages/render/remotion-renderer.patch
+
+# Patched versions of packages that dependencies pin to a vulnerable release.
+# Remove a line once the parent asks for a fixed version itself.
+# https://pnpm.io/settings#overrides
+overrides:
+  # kokoro-js > @huggingface/transformers
+  sharp: ^0.35.6
+  # kokoro-js > @huggingface/transformers > onnxruntime-node (install script only, never run here)
+  tar: ^8.1.12
+  # @remotion/bundler > @remotion/studio
+  semver: ^7.8.6
+minimumReleaseAgeExclude:
+  - tar@8.1.12

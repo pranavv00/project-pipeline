@@ -7,7 +7,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "bash scripts/lint.sh",
     "typecheck": "pnpm -r --no-bail typecheck",
     "test": "vitest run",
     "test:voice": "node --import tsx packages/media/test/kokoro.live.ts",

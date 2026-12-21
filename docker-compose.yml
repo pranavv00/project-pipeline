@@ -1,6 +1,7 @@
 # The three services Studio needs: Postgres with pgvector, S3-compatible
 # storage, and Temporal. Start with `pnpm stack:up`, stop with `pnpm stack:down`.
-# Credentials here are for local development only and match .env.example.
+# Credentials here are for local development only and match .env.example. They are
+# public, so every port is published on this machine only, never on the network.
 name: studio
 
 services:
@@ -11,7 +12,7 @@ services:
       POSTGRES_PASSWORD: studio
       POSTGRES_DB: studio
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -29,8 +30,8 @@ services:
       MINIO_ROOT_USER: studio
       MINIO_ROOT_PASSWORD: studio-local-secret
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - miniodata:/data
 
@@ -42,8 +43,8 @@ services:
     user: "0:0"
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/data/temporal.db"]
     ports:
-      - "7233:7233"
-      - "8233:8233"
+      - "127.0.0.1:7233:7233"
+      - "127.0.0.1:8233:8233"
     volumes:
       - temporaldata:/data
     healthcheck:
