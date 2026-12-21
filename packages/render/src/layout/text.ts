@@ -218,6 +218,8 @@ export interface TextSpec {
   tabular?: boolean;
   /** Even line lengths. On by default for display and serif text. */
   balance?: boolean;
+  /** Try smaller sizes before splitting a word across lines. */
+  keepWords?: boolean;
 }
 
 export interface FittedText {
@@ -273,12 +275,16 @@ export function fitText(spec: TextSpec, width: number, fonts: DesignTokens["font
   const sizes: number[] = [];
   for (let size = spec.size; size > spec.minSize; size = Math.floor(size * 0.95)) sizes.push(size);
   sizes.push(spec.minSize);
+  const whole = spec.keepWords ? text.trim().replace(/\s+/g, " ") : undefined;
   for (const size of sizes) {
     const lines = wrap(text, font, size, width, letterSpacing, tabular);
-    if (lines.length <= spec.maxLines) {
-      const broken = breakLines(text, font, size, width, { letterSpacing, tabular, balance });
-      return result(size, broken.length <= spec.maxLines ? broken : lines, false);
-    }
+    if (lines.length > spec.maxLines) continue;
+    if (whole !== undefined && lines.join(" ") !== whole && size > spec.minSize) continue;
+    const broken = breakLines(text, font, size, width, { letterSpacing, tabular, balance });
+    // Balancing can split a word even when it fits at the full column width.
+    const useBalanced =
+      broken.length <= spec.maxLines && (whole === undefined || broken.join(" ") === whole);
+    return result(size, useBalanced ? broken : lines, false);
   }
   const lines = wrap(text, font, spec.minSize, width, letterSpacing, tabular);
   return result(spec.minSize, lines, true);
