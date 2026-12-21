@@ -1,11 +1,13 @@
 # Where the data lives
 
-Four places hold state: the database (embedded PGlite in `.studio/pglite`, or Postgres), object storage (`.studio/objects`, or S3), the render cache (`.studio/scenes`), and markdown under `brain/`. Logs are thin; the database tables are the real record.
+Four places hold state: the database (embedded PGlite in `.studio/pglite`, or Postgres), object storage (`.studio/objects`, or S3), the render cache (`.studio/scenes`), and notes under `brain/` and `.studio/brain/`. Logs are thin; the database tables are the real record.
 To find out what happened to a video, read `video_events` for it, then `agent_runs`, then `alerts`.
 
 ## The database
 
-With `DATABASE_URL` empty, every process opens the embedded Postgres in `.studio/pglite`, relative to the directory you run from (the dashboard uses `<repo>/.studio/pglite`). With `DATABASE_URL` set it uses that Postgres (the compose one is `postgres://studio:studio@localhost:5432/studio`). Every CLI command, the worker and the dashboard apply pending migrations and seed the demo brand when they start.
+With `DATABASE_URL` empty, the default is embedded PGlite in `.studio/pglite`, relative to the directory you run from (the dashboard uses `<repo>/.studio/pglite`). With `DATABASE_URL` set it uses that Postgres (the compose one is `postgres://studio:studio@localhost:5432/studio`). The CLI runtime, worker and dashboard apply migrations. The dashboard seeds only an empty embedded installation. `STUDIO_EMBEDDED_DIR` and `STUDIO_OBJECT_DIR` override their local paths. The standalone migration script reads `DATABASE_URL` and uses the default embedded path when it is empty.
+
+A process claims `.studio/pglite.lock` for the life of the embedded connection. A second opener is refused. A later opener can reclaim a dead process’s lock. Stop the owner before inspecting or copying the database.
 
 ### Tables that matter
 
@@ -33,46 +35,94 @@ With `DATABASE_URL` empty, every process opens the embedded Postgres in `.studio
 | `alerts` | incident | `level`, `kind` (for example `account_paused`, `publication_unknown`, `research_stopped`), `message`, `acknowledged_at` |
 | `system_flags` | key | `publishing_paused` (the kill switch), `publisher_heartbeat:<mode>` |
 | `brands`, `styles`, `brand_styles` | | See [brands.md](brands.md) |
+| `scout_reads`, `view_history` | reading or observation | Source history and view samples |
+| `research_windows` | quota bucket | Research retry time |
+| `research_daily` (view) | brand, day, source and tier | Totals from `scout_polls`, including origin, duplicates and watched count. The polls hold format cards and watch attempts. |
+| `delivery_holds` (view) | video with held publications | Comma-separated summary of held platforms and reasons even after a peer reaches measurement |
+| `daily_videos` | admitted video | Local research day, original capacity and whether a place was claimed |
+| `media_owners` | media digest | Brand ownership across video IDs |
+| `variant_tests` | publication experiment | Mode, variants and windows. Only reviewed cover comparisons can start. |
 | `schema_migrations` | applied migration | |
 
-A trigger refuses any direct change to a video's state columns; see [how-it-works.md](how-it-works.md#the-12-states). `video_events` and `quota_ledger` refuse updates and deletes.
+A trigger refuses any direct change to a video's state columns; see [how-it-works.md](how-it-works.md#the-12-states). `video_events`, `reviews` and `quota_ledger` refuse updates and deletes. Reviews record `mode` and `reviewer_kind`. Check `artifacts.invalidated` and the package version before trusting old evidence.
+
+On `publications`, compare `published_at` with the current clock before interpreting results. Check `private_id`, `cover_set`, `lookup_required`, `preparing`, `media_digest` and `cover_digest` before investigating a partial send. `slot_kind` classifies the booking, while `slot_rule` and `slot_sample` record the choice. `brands.use_result_slots` controls timing advice. On `alerts` distinguish delivery claim, delivery and operator acknowledgement.
 
 ### Inspecting
 
-Embedded database, from the repo root, with no other Studio process running:
+The following read-only checks ran after stopping other processes. Replace the ID with one from your inbox. Agent errors only cover agent calls.
 
 ```bash
 node --import tsx --input-type=module -e 'import { openEmbedded } from "./packages/db/src/client.ts"; const db = await openEmbedded(".studio/pglite"); console.table((await db.query(process.argv[1])).rows); await db.close();' "SELECT state, hold_reason, count(*) FROM videos GROUP BY 1,2"
 ```
 
-What it printed for us:
+Exit 0.
 
 ```text
-┌─────────┬───────────────┬─────────────────────┬───────┐
-│ (index) │ state         │ hold_reason         │ count │
-├─────────┼───────────────┼─────────────────────┼───────┤
-│ 0       │ 'failed'      │ null                │ 7     │
-│ 1       │ 'needs_human' │ 'stage_failed'      │ 1     │
-│ 2       │ 'needs_human' │ 'awaiting_approval' │ 2     │
-└─────────┴───────────────┴─────────────────────┴───────┘
+┌─────────┬───────────────┬────────────────┬───────┐
+│ (index) │ state         │ hold_reason    │ count │
+├─────────┼───────────────┼────────────────┼───────┤
+│ 0       │ 'failed'      │ null           │ 6     │
+│ 1       │ 'needs_human' │ 'stage_failed' │ 4     │
+└─────────┴───────────────┴────────────────┴───────┘
 ```
 
-Useful queries:
-
-```sql
--- the story of one video
-SELECT at, actor, event, from_state, to_state, left(detail, 120) FROM video_events WHERE video_id = '<id>' ORDER BY id;
--- why an agent failed
-SELECT started_at, role, status, left(error, 300) FROM agent_runs WHERE video_id = '<id>' ORDER BY started_at;
--- open alerts
-SELECT created_at, level, kind, message FROM alerts WHERE acknowledged_at IS NULL ORDER BY created_at;
--- held posts
-SELECT video_id, platform, mode, status, status_reason, slot_at, last_error FROM publications WHERE status = 'held';
+```bash
+node --import tsx --input-type=module -e 'import { openEmbedded } from "./packages/db/src/client.ts"; const db = await openEmbedded(".studio/pglite"); console.table((await db.query(process.argv[1])).rows); await db.close();' "SELECT at, actor, event, from_state, to_state, left(detail, 120) FROM video_events WHERE video_id = 'a9f2a947-7069-424e-914b-b7e8e7b70862' ORDER BY id;"
 ```
 
-The packaging failure in this guide was found with the second query: `no recording at …/fixtures/agents/packager/en_India_s_satellite_internet_launch_Would_this_change_how_y-4dff7ae24d.json and no offline answer`.
+Exit 0.
 
-Postgres: `docker compose exec postgres psql -U studio studio`. The same SQL works.
+```text
+┌─────────┬──────────────────────────┬───────────────────┬────────────────────────────────────────────────────┬───────────────┬───────────────┬────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ (index) │ at                       │ actor             │ event                                              │ from_state    │ to_state      │ left                                                                                                                       │
+├─────────┼──────────────────────────┼───────────────────┼────────────────────────────────────────────────────┼───────────────┼───────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 6       │ 2026-12-21T12:45:43.326Z │ 'operator'        │ { to: 'planned', type: 'human_released' }          │ 'needs_human' │ 'planned'     │ null                                                                                                                       │
+│ 7       │ 2026-12-21T12:45:54.875Z │ 'producer'        │ { type: 'escalated', reason: 'stage_failed' }      │ 'planned'     │ 'needs_human' │ 'Voicing the script failed after retries. '                                                                                │
+└─────────┴──────────────────────────┴───────────────────┴────────────────────────────────────────────────────┴───────────────┴───────────────┴────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+```bash
+node --import tsx --input-type=module -e 'import { openEmbedded } from "./packages/db/src/client.ts"; const db = await openEmbedded(".studio/pglite"); console.table((await db.query(process.argv[1])).rows); await db.close();' "SELECT started_at, role, status, left(error, 300) FROM agent_runs WHERE video_id = 'a9f2a947-7069-424e-914b-b7e8e7b70862' ORDER BY started_at;"
+```
+
+Exit 0.
+
+```text
+┌─────────┬──────────────────────────┬─────────────────┬────────┬──────┐
+│ (index) │ started_at               │ role            │ status │ left │
+├─────────┼──────────────────────────┼─────────────────┼────────┼──────┤
+│ 0       │ 2026-12-21T12:45:05.320Z │ 'analyst'       │ 'ok'   │ null │
+│ 1       │ 2026-12-21T12:45:05.523Z │ 'writer'        │ 'ok'   │ null │
+│ 2       │ 2026-12-21T12:45:05.600Z │ 'scene_planner' │ 'ok'   │ null │
+└─────────┴──────────────────────────┴─────────────────┴────────┴──────┘
+```
+
+```bash
+node --import tsx --input-type=module -e 'import { openEmbedded } from "./packages/db/src/client.ts"; const db = await openEmbedded(".studio/pglite"); console.table((await db.query(process.argv[1])).rows); await db.close();' "SELECT created_at, level, kind, message FROM alerts WHERE acknowledged_at IS NULL ORDER BY created_at;"
+```
+
+Exit 0.
+
+```text
+┌─────────┐
+│ (index) │
+├─────────┤
+└─────────┘
+```
+
+```bash
+node --import tsx --input-type=module -e 'import { openEmbedded } from "./packages/db/src/client.ts"; const db = await openEmbedded(".studio/pglite"); console.table((await db.query(process.argv[1])).rows); await db.close();' "SELECT video_id, platform, mode, status, status_reason, slot_at, last_error FROM publications WHERE status = 'held';"
+```
+
+Exit 0.
+
+```text
+┌─────────┐
+│ (index) │
+├─────────┤
+└─────────┘
+```
 
 ## Object storage
 
@@ -96,20 +146,19 @@ Git-ignored. Holds only local state:
 | --- | --- |
 | `.studio/pglite/` | The embedded database |
 | `.studio/objects/` | Local object storage (above) |
-| `.studio/scenes/` | Render cache: one `.mp4` and one `.png` per finished scene, named by a hash of everything that affects it. This is what lets a failed render resume. Safe to delete; the next render redoes the work. One produced video left 34 of each. |
+| `.studio/collectors/` | Installed model, browser, virtual environment and frame reader |
+| `.studio/scenes/` | Render cache: one `.mp4` and one `.png` per finished scene, named by a hash of everything that affects it. This is what lets a failed render resume. Removing the cache forces a fresh render. |
 
 ## The `brain` folder
 
-Markdown notes, tracked in git.
+Shared and live notes are in the repository. Simulated output is ignored.
 
 | Path | What | Written by |
 | --- | --- | --- |
 | `brain/controller/` | `rules`, `sensitive-topics`, `styles`, `review-rubric`: rules for every brand | Us |
 | `brain/<slug>/` | `index`, `context`, `niche`, `competitors`, `how-we-make-videos`, `topics-covered`, `lessons`, `tasks` | Us; in live mode the learning stage appends to `topics-covered.md` and `lessons.md` |
-| `brain/<slug>/reports/<YYYY-Www>.md` | Weekly reports in live mode | `pnpm studio report`, learning |
-| `brain/<slug>/dry_run/` | `topics-covered.md`, `lessons.md` and `reports/` from dry runs | Learning, `pnpm studio report` |
-
-The brain path is fixed to the repo's `brain/`, whatever directory you run from. `brain/<slug>/dry_run/` is **not** git-ignored: after `pnpm studio report --brand demo`, `git status` shows `?? brain/demo/dry_run/`. Do not commit it.
+| `brain/<slug>/reports/<YYYY-Www>.md` | Weekly reports in live mode | Report command and learning |
+| `.studio/brain/<slug>/dry_run/` | `topics-covered.md`, `lessons.md` and `reports/` from dry runs | Learning and the report command |
 
 Agents load only the top-level notes of `brain/controller/` and `brain/<slug>/`, so dry-run notes and reports never reach a prompt. Which notes each role reads is `ROLE_NOTES` in `packages/agents/src/brain/brain.ts`.
 
@@ -119,23 +168,14 @@ Agents load only the top-level notes of `brain/controller/` and `brain/<slug>/`,
 - The worker logs to stderr the same way.
 - There are no log files. Persisted records are `video_events`, `agent_runs`, `alerts`, `scout_polls` and `publications.last_error`.
 
-## Reset
+## Back up and reset
 
-Embedded, everything local (videos, decisions, accounts, the render cache):
+Stop writers. Copy the embedded directory together with local media and notes. Store the environment file, active and previous vault keys separately from the repository. For Postgres, back up the database, object bucket and notes together. A database dump contains references to media.
 
 ```bash
-rm -rf .studio
-rm -rf brain/demo/dry_run
+cp -R .studio ../studio-backup-$(date +%F)
 ```
 
-The next command recreates the database, migrates and seeds the demo brand. To keep finished scene renders, delete only `.studio/pglite` and `.studio/objects`.
+Exit 0. No output.
 
-Compose stack: `pnpm stack:down` keeps the data in Docker volumes. `docker compose down -v` deletes Postgres, MinIO and Temporal data. Then `pnpm stack:up` and `pnpm db:migrate`.
-
-## Back up
-
-Embedded: stop every Studio process (CLI, dashboard, worker), then copy the folder: `cp -R .studio ../studio-backup-$(date +%F)`. A copy taken while a process is writing may be unusable.
-
-Postgres (not run for this guide): `docker compose exec postgres pg_dump -U studio studio > studio-$(date +%F).sql`, plus the MinIO data and `VAULT_KEY`. Without `VAULT_KEY` a restored database's account tokens cannot be read.
-
-Always back up `.env` (and `VAULT_KEY` in particular) somewhere outside the repo.
+To start over without deleting work, use a separate checkout with no `.env` or `.studio`. The next CLI operation migrates and seeds it. Removing `.studio` loses the embedded database, local objects, scene cache, collectors and dry-run notes. Stopping Compose normally preserves volumes. Volume deletion and restoring a backup were not run for this guide.

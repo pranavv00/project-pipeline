@@ -1,18 +1,18 @@
 # Brands
 
 A brand is one YouTube channel plus one Instagram account with its own niche, language, look, styles, posting slots and sources. Everything an agent knows about a brand comes from its row in `brands`, its styles, its design tokens and its folder in `brain/`.
-There is no command or screen to add a brand. Today a brand is added in code (`packages/db/src/seed.ts`) or with SQL, as described below. Only the demo brand, Tech in 24, exists.
+The seed inserts Tech in 24 on first use and leaves existing profile edits in place.
 
 ## What a brand is made of
 
 | Part | Where | Notes |
 | --- | --- | --- |
 | Row | `brands`: `slug`, `name`, `language` (`en`, `hi`, `hinglish`), `autonomy_mode`, `profile` (jsonb), `paused` | `autonomy_mode` defaults to `approve_all` in the database |
-| Profile | `brands.profile`, schema `BrandProfile` in `packages/core/src/brand.ts` | Parsed every time a brand is read. **One bad profile breaks every command and the dashboard**, because listing brands fails. Validate before you write. |
+| Profile | `brands.profile`, schema `BrandProfile` in `packages/core/src/brand.ts` | Parsed every time a brand is read. A malformed row can break brand listing. Use the validated brand commands. |
 | Styles | `styles` (one row per format, `spec` jsonb, schema `StyleSpec`) linked through `brand_styles` | Styles are shared; a brand adopts some |
 | Design tokens | `packages/render/tokens/<name>.json`, registered in `packages/render/src/tokens.ts` | Colours, fonts, radius, motion, caption look, handle |
 | Notes | `brain/<slug>/*.md` | What the agents read about the brand |
-| Accounts | `accounts`, one per brand per platform | Created when connected or when the scheduler first books a slot |
+| Accounts | `accounts`, one per brand, platform and mode | Created when connected or when the scheduler first books a slot |
 
 ## The profile, field by field
 
@@ -31,7 +31,10 @@ From the demo brand (`packages/db/src/seed.ts`):
 | `sources` | see below | The scout |
 | `pronunciation` | `AI → "A I"`, `GPT → "G P T"`, `nginx → "engine x"`, `Kubernetes → "koo-ber-net-eez"`… | Applied to the speech text before voice |
 | `dailyTopics` | `{ min: 3, max: 5 }` | The editor's daily approval cap; the scout shortlists `max × 2` |
-| `dailyVideos` | `1` | **Nothing reads it.** |
+| `dailyVideos` | `1` | Production places per scheduled day. The CLI rehearsal uses its own limit. |
+| `dailyStartTime` | `07:00` | Local start of scheduled research |
+| `dailyWatchBudget` | 20 by default | Maximum temporary analyses per local day |
+| `collectors` | absent | Optional `video`, `x` and `linkedin` switches. Instagram reels stay disabled. |
 
 ### Sources
 
@@ -42,47 +45,151 @@ From the demo brand (`packages/db/src/seed.ts`):
 | `rssFeeds` | TechCrunch, The Verge |
 | `subreddits` | `technology`, `artificial` |
 | `hackerNews` | `true` |
-| `instagramAccounts` | `fixture_tech_daily`, `fixture_ai_explained`. Read through Business Discovery only, never scraped. Remove before going live (see [going-live.md](going-live.md#what-is-blocking-today-before-any-setup)). |
+| `instagramAccounts` | `fixture_tech_daily`, `fixture_ai_explained`. Read through Business Discovery only, never scraped. Remove before going live (see [going-live.md](going-live.md)). |
+
+Optional source fields include `queries`, `xAccountIds`, `xListIds`, `linkedinCompanies`, `linkedinFeeds`, `googleNewsTopics`, `googleTrendsRegion`, `instagramHashtags`, `watchMediaIds` and `pagesPerQuery`. Only list owned clips cleared for analysis.
 
 ## Styles
 
-A style is a format: `format` (`short` or `long`), `aspects`, `lengthSec`, `beats` (name, purpose, share of runtime), `pacing`, `captionStyle` (`word_by_word` or `phrase_block`), `components` (the only components the scene planner may use, at least 3 of the 15), `titlePattern`, `notes`. The demo has:
+A style is a format: `format` (`short` or `long`), `aspects`, `lengthSec`, `beats` (name, purpose, share of runtime), `pacing`, `captionStyle` (`word_by_word` or `phrase_block`), `components` (the only components the scene planner may use, at least 3 of the 19), `titlePattern`, `notes`. The demo has:
 
 - `news-in-24-hours`: short, 45 to 75 s, hook, rundown, why it matters, sign-off; 9 components.
 - `explainer-with-charts`: long, 90 to 150 s, hook, context, the numbers, what it means, sign-off; 12 components including bar and line charts.
 
-The 15 component ids are in `packages/core/src/components.ts`. The analyst picks the style for each topic in its brief. The Styles screen previews each style with fictional figures.
+The 19 component ids are in `packages/core/src/components.ts`. The analyst picks the style for each topic in its brief. The Styles screen previews each style with fictional figures.
+
+Five additional library styles have their own palette, typography and motion. They keep the brand name and handle. The demo seed links only the two formats above.
+
+| Style slug | Use it for |
+| --- | --- |
+| `one-chart-proof` | Show the axes, build one chart and explain a surprising number |
+| `policy-to-wallet` | Trace a rule change through a rupee example |
+| `myth-vs-ledger` | Check a claim against a primary source |
+| `minute-in-code` | Show a code change and its main limitation |
+| `paper-trail` | Highlight the decisive words in a document |
 
 ## Adding a brand
 
-Do all of this with nothing else running against the database.
+```bash
+pnpm studio brand list
+```
 
-1. **Decide** niche, language, look and slots. The brief requires each brand to differ in niche, styles and look.
-2. **Design tokens.** Copy `packages/render/tokens/demo.json` to `packages/render/tokens/<name>.json`, change colours, fonts (only fonts bundled in `packages/render/public/fonts`; `Noto Sans Devanagari` covers Hindi) and `handle`. Register it in `TOKEN_FILES` in `packages/render/src/tokens.ts`. `packages/render/tokens/sample-hindi.json` is an example of a second look. Run `pnpm check`; the font and token tests cover every registered file.
-3. **Notes.** Create `brain/<slug>/` with the same notes as `brain/demo/`: `index`, `context`, `niche`, `competitors`, `how-we-make-videos`, `topics-covered`, `lessons`, `tasks`. Agents read them by name (`ROLE_NOTES` in `packages/agents/src/brain/brain.ts`): for example the editor-in-chief reads `context`, `niche`, `competitors`, `how-we-make-videos`, `topics-covered` and `lessons`; the reviewer reads `context` and `niche`. A missing note is simply not read. Link notes with `[[note]]` or `[[controller/rules]]`. Only top-level files are loaded; `dry_run/` and `reports/` are not.
-4. **The brand row.** The simplest durable way is a second seed function beside `seedDemo` in `packages/db/src/seed.ts`, built with `BrandProfile.parse(...)` so a bad profile fails at once, called from wherever `seedDemo` is called (`packages/workflows/src/runtime.ts`, `apps/dashboard/src/runtime.ts`, `packages/db/src/bin/migrate.ts`). Use fixed ids. Note that `seedDemo` overwrites the demo brand's profile, name and language on every start, so edits to the demo brand made with SQL are lost at the next command; edit `seed.ts` instead. Its autonomy mode is kept.
-   With SQL instead (not overwritten, but not validated):
-   ```sql
-   INSERT INTO brands (slug, name, language, profile)
-   VALUES ('<slug>', '<Name>', 'hinglish', '<profile json>'::jsonb);
-   INSERT INTO brand_styles (brand_id, style_id)
-   SELECT b.id, s.id FROM brands b, styles s
-   WHERE b.slug = '<slug>' AND s.slug IN ('news-in-24-hours');
-   ```
-   See [data.md](data.md#inspecting) for how to run SQL against the embedded database.
-5. **Check.** `pnpm studio research --brand <slug>` should print its sources and topics. The dashboard should list it in the brand filter.
-6. **Accounts.** Connect its own YouTube channel and Instagram account on the Accounts screen. A channel already attached to another brand is refused.
-7. **Autonomy.** It starts on `approve_all`. Loosen it only after we have watched enough of its videos: `pnpm studio autonomy --brand <slug> --mode approve_flagged`.
+Exit 0.
 
-Untested: no second brand, no Hindi or Hinglish brand, and no Hindi script has ever gone through production on this revision. The Hindi and Hinglish paths (Devanagari fonts, numbers in words with lakh and crore) are covered by unit and render tests only.
+```text
+demo  Tech in 24  en  approve_flagged  active
+```
+
+```bash
+pnpm studio brand show demo
+```
+
+Exit 0.
+
+```text
+  "slug": "demo",
+    "dailyStartTime": "07:00",
+    "dailyVideos": 1
+    "explainer-with-charts",
+    "news-in-24-hours"
+```
+
+
+Choose a distinct niche, voice and look. Save this example as `brand.json`. It uses demo tokens for the exercise. For a new identity register a bundled token file in `packages/render/src/tokens.ts`. The example has one YouTube slot. Add Instagram slots before planning both destinations.
+
+```json
+{
+  "slug": "field-notes",
+  "name": "Field Notes",
+  "language": "en",
+  "styles": ["one-chart-proof", "paper-trail"],
+  "profile": {
+    "niche": "City transport data",
+    "audience": "Commuters",
+    "tone": "Direct and specific",
+    "designTokens": "demo",
+    "voice": { "provider": "fake", "voiceId": "demo-en" },
+    "sources": { "hackerNews": true },
+    "postingSlots": [{ "platform": "youtube", "days": [1, 3, 5], "time": "17:00" }]
+  }
+}
+```
+
+Only these five top-level keys are accepted. Use a unique slug other than `controller`. The command validates the profile and known style slugs, starts on `approve_all` and creates eight starter notes in `brain/<slug>/` without replacing existing notes. Edit the notes for the new audience. Brand creation writes there even in dry run. Connect each platform separately on Accounts.
+
+```bash
+pnpm studio brand add brand.json
+```
+
+Exit 0.
+
+```text
+field-notes added on approve_all
+```
+
+```bash
+pnpm studio brand set field-notes --pause
+```
+
+Exit 0.
+
+```text
+field-notes paused
+```
+
+To resume with a different schedule, save just the entire `profile` object as `profile.json` with `dailyStartTime` set to `08:15`. The profile replaces the old one. Omitted fields take schema defaults where available. This command does not change the name, language, styles or autonomy.
+
+```bash
+pnpm studio brand set field-notes --resume --profile profile.json
+```
+
+Exit 0.
+
+```text
+field-notes resumed
+```
+
+```bash
+pnpm studio brand show field-notes
+```
+
+Exit 0.
+
+```text
+  "slug": "field-notes",
+  "autonomyMode": "approve_all",
+    "dailyStartTime": "08:15",
+  "paused": false,
+    "one-chart-proof",
+    "paper-trail"
+```
+
+Check the saved schedule, then reconcile Temporal as described in [operating](operating.md). Pausing stops new research and can hold posts. Check the inbox after resuming.
+
+### Checking seed behavior
+
+In a separate demo database I saved the existing profile with only `dailyStartTime` changed to `08:30` in `updated.json`. A later command read the change back after startup.
+
+```bash
+pnpm studio brand set demo --profile updated.json
+```
+
+Exit 0.
+
+```text
+demo updated
+```
+
+```bash
+pnpm studio brand show demo
+```
+
+Exit 0.
+
+```text
+    "dailyStartTime": "08:30",
+```
 
 ## Adding a style
 
-1. Write a `StyleSpec` and insert it into `styles` (or add it to the `styles` list in `seed.ts`), with a unique `slug`.
-2. Link it to the brand in `brand_styles`.
-3. Mention it in the brand's `brain/<slug>/how-we-make-videos.md` so the analyst knows when to pick it.
-4. If it needs a component that does not exist, see [development.md](development.md#adding-a-remotion-component).
-
-## Pausing a brand
-
-`brands.paused = true` stops research for that brand and holds its publications with reason `brand`. There is no command or button for it: `UPDATE brands SET paused = true WHERE slug = '<slug>';`. The Controller shows "Brand paused" next to its name.
+Define a `StyleSpec`, seed its unique slug and link it through `brand_styles`. Document when to choose it in `how-we-make-videos.md`. See [adding a component](development.md#adding-a-remotion-component).

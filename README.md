@@ -1,129 +1,179 @@
 # Studio
 
-Studio is an agent-run video studio. For each brand (one YouTube channel paired with one Instagram account) it finds rising topics, writes a script, renders a video in 9:16 and 16:9, packages it, has an independent agent review it, schedules it, publishes it through the official APIs, then measures the results and learns. We are its only operators; this file and `docs/guide/` are our manual.
+Studio runs one video pipeline per brand. A brand pairs a YouTube channel with an Instagram account. Start with a recorded day, inspect the decisions and check each destination separately.
 
 ## State today
 
-Checked on 21 December 2026 against commit `4709099`, by running every command below.
+Checked on 21 December 2026 against `88fda6d54299a7912d506a02be14c814dc5984ac` with Node 26.15.0 and pnpm 12.28.0. Examples use clean embedded databases in disposable copies. Commands show selected output lines from those runs. The CLI can also print `.env not found. Continuing without it.` when no environment file exists. IDs, dates and absolute paths will vary.
 
-What truly works, offline, with no keys:
-
-- Research: 46 items from 6 recorded sources, scored, briefed and ruled on by the editor-in-chief. Runs once per brand per day.
-- Production: an approved topic becomes two real MP4 files (1080x1920 and 1920x1080, H.264 and AAC, about 54 s), with burned-in captions, synthesised music and a resumable per-scene render cache.
-- The review gate, the state machine, the kill switch, autonomy modes, holds and operator decisions, from both the CLI and the dashboard.
-- `review-demo`: a planted factual error is blocked and the corrected script passes.
-- `simulate`: 14 days of dry-run publishing to fake platforms, zero missed and zero doubled posts, with and without injected faults.
-- The dashboard's six screens on the real local database.
-- `pnpm check`: 72 test files, 846 passed, 30 expected failures (known gaps pinned as tests), `== ci passed`.
-
-What does not work yet:
-
-- A real research topic cannot get past packaging offline. `review` and `run-day` stop at `needs_human / stage_failed: Unable to build a valid package.` because the packager has no recorded answer for these topics and no offline fallback. So no real topic has ever reached `reviewed`, a dry-run post or a measurement. See [Known problems](#known-problems).
-- The offline script is a generic template ("Write down the result you expect before you begin."), not a script about the topic, and the offline voice is tones, not speech. The video proves the machinery, not the content.
-
-What is simulated: agents (recorded answers), research sources (recorded HTTP), embeddings, voice, both platforms (fake YouTube and Instagram in memory), and the 14-day run.
-
-What has never touched a real service: the Claude Agent SDK runner, live research sources, ElevenLabs, Voyage, the YouTube Data API, the Instagram API, OAuth with Google or Meta, and S3 outside local MinIO. No account has ever been connected and nothing has ever been uploaded.
+- **Research** read 57 items from 11 recorded sources, 55 official and two licensed. One repeat was dropped. The editor approved four of ten shortlisted topics and rejected six. Repeating the day returned its stored decisions.
+- **Production and review** have topic-specific recordings for all four demo ideas. The writer stops for an unrecorded topic. The packager can fall back to the script. The reviewer blocked a planted 90% claim and passed the 50% correction. The real day resumed after browser failures. Four videos reached `measured` with five confirmed dry-run posts. Three YouTube bookings missed their freshness deadlines and remained held.
+- **Publishing and measurement** use simulated platforms and a clock that advances through 24 hours, 72 hours and seven days. Both 14-day simulations finished with 14 posts per platform, no misses and no duplicates. The fault run recovered four Instagram holds.
+- **Operations** include brand creation, daily schedules, a shared publishing pause, review decisions, results, reports and alert delivery. A continuation run of `pnpm check` passed 111 files and 1,732 tests with three expected failures (1,735 total) in 112.89 s. Earlier runs under load hit timeouts and an intermittent word split (`PROPOSE / D`).
+- **Simulation boundaries** include recorded agent answers, synthetic and captured research responses, lexical embeddings, timed tones and fake platform responses. FFmpeg, the renderer, files and database writes are real when running production. Footage editing and a dedicated Results screen are plans at this commit.
+- **External services** have separate switches. No real Google or Meta consent, platform upload, live metrics, Claude agent call, ElevenLabs narration, Voyage embedding, Telegram delivery or remote S3 deployment was verified here. The project reports no real publishing account or upload. The [collector report](docs/reports/g3-collectors.md) records public YouTube downloads and logged-out Instagram refusals. Recorded research also includes captured RSS and Hacker News data.
 
 ## Quick start
 
-Needs Node 22 or later (developed on Node 26), pnpm 12, FFmpeg and ffprobe on the PATH (`brew install ffmpeg`), and Google Chrome installed (the renderer uses it when no Remotion headless shell is cached in `node_modules/.remotion`).
+Use Node 22.12 or newer, the pinned pnpm, FFmpeg and ffprobe. For rendering, use a local Chrome installation or point `REMOTION_BROWSER_EXECUTABLE` at a compatible headless shell. Start without a root `.env` and without inherited service credentials. The sample environment selects Postgres and MinIO. An empty `DATABASE_URL` only switches the database.
 
 ```bash
 pnpm install
-pnpm check                                   # about 100 s. Ends with "== ci passed".
-pnpm studio research --brand demo            # about 2 s
 ```
 
-Do not create `.env` yet. With no `.env` every command is offline and uses an embedded database in `.studio/pglite`. Each command first prints `.env not found. Continuing without it.`; that is Node, and harmless. If you already have a `.env` that points at Postgres, prefix commands with `DATABASE_URL=` to force the embedded database.
+Exit 0.
 
-`research` prints the sources it read, then the topics:
+```text
+Done in 6m 28.9s using pnpm v12.28.0
+```
+
+```bash
+pnpm studio research --brand demo
+```
+
+Exit 0.
 
 ```text
 Research for demo, 2026-12-21
-
-Sources
-  youtube_channel  10 read (10 new, 0 refreshed)
-  youtube_chart    2 read (2 new, 0 refreshed)
-  rss              20 read (20 new, 0 refreshed)
-  reddit           2 read (2 new, 0 refreshed)
-  hackernews       10 read (10 new, 0 refreshed)
-  instagram        2 read (2 new, 0 refreshed)
-  1 repeats and duplicates dropped
-
+  official total  55 read, 0 watched
+  licensed total  2 read, 0 watched
 Topics the editor-in-chief approved: 4
-
 1. India’s rules for app stores explained
-   APPROVED BY THE EDITOR, WAITING FOR YOU
-   ...
+2. Testing Hindi support in open speech models
+3. India’s satellite internet launch and network coverage
+4. TypeScript’s Content Mapper and the misplaced error underline
 Rejected: 6
-  ...
 4 topics are waiting for your approval before anything is made.
 ```
 
-Then approve one and make it:
-
 ```bash
-pnpm studio inbox                                      # lists the 4 held topics with their ids
-pnpm studio approve <video-id>                         # prints "<id> approved"
-pnpm studio produce --brand demo --video <video-id>    # several minutes; see below
+pnpm studio inbox
 ```
 
-`produce` prints each stage and the two files:
+Exit 0.
 
 ```text
-Video 7878d429-2059-4766-992d-e3c520ebc296
-Script written
-Scenes planned
-Voice and captions ready
-Rendered 9:16 and 16:9
-Frame check passed
-9:16 /…/.studio/objects/videos/7878d429-…/production/0/9x16/video.mp4
-16:9 /…/.studio/objects/videos/7878d429-…/production/0/16x9/video.mp4
+3774a0e1-016f-43a2-9858-45a970b7e9c7  TypeScript’s Content Mapper and the misplaced error underline  candidate / awaiting_approval  This is a tooling change viewers can test in one file. Reproduce the diagnostic on a named compiler and plugin build before showing the comparison. Keep the version-specific example for four days.
+approve 3774a0e1-016f-43a2-9858-45a970b7e9c7  reject 3774a0e1-016f-43a2-9858-45a970b7e9c7 --reason <text>  release 3774a0e1-016f-43a2-9858-45a970b7e9c7 --to candidate|approved
 ```
 
-The brief says about 90 seconds. On our machine, with other renders running, the first attempt took 6 min 40 s and failed in the renderer; after `pnpm studio release <id> --to planned` the second attempt reused the 34 finished scenes and finished in 2 min 25 s. See [troubleshooting](docs/guide/troubleshooting.md#render-failed-after-retries).
-
-Open the MP4 in QuickTime. Expect generic placeholder lines and a tone track, not a real news script.
-
-## A first day as operator
-
-| Step | CLI | Dashboard |
-| --- | --- | --- |
-| Research | `pnpm studio research --brand demo` | Autopilot: sources read, new and refreshed, and every idea with its verdict and reason. Research itself is started from the CLI only. |
-| Decide topics | `pnpm studio inbox`, then `approve <id>` or `reject <id> --reason "<why>"` | Today, lane "Needs you": **Approve topic** or **Reject…** with a reason |
-| Make the video | `pnpm studio produce --brand demo --video <id>` | Today, lane "Being made" shows progress. Production is started from the CLI only. |
-| Review | `pnpm studio review --video <id>` | Controller: the approval queue with scores and reasons; **Approve video** after a pass on `approve_all` |
-| Dry-run post | `pnpm studio run-day --brand demo --approve-held` takes every approved topic through production, review, the dry-run post and the measurements | Today: Scheduled, then Posted today; Controller shows the slots and quota |
-| Report | `pnpm studio report --brand demo` | Brain: "What we learned" and the weekly report |
-
-Today the review step and everything after it stop at packaging for real topics. To see the review gate work, run `pnpm studio review-demo`:
-
-```text
-Planted 90% instead of 50% — BLOCKED — sent back to writer (approved) — facts: L2: https://kestrel.example/release does not support 90%. Source figures: 50%, 200, 100, 40, 4000, 8000, 80, 8000.
-Restored 50% — PASS (reviewed) — Clear explanation of the hosted rate cut.
-```
-
-Start the dashboard after the CLI commands, not beside them (see [Known problems](#known-problems)):
+For a dry rehearsal that approves routine holds, use a fresh demo database. The output below comes from resuming after [browser launch failures](docs/guide/operating.md#rehearse-a-day). Allow time for rendering both aspect ratios. The command makes decisions on your behalf. Omit the approval flag to stop at the gates.
 
 ```bash
-pnpm --filter @studio/dashboard dev -p 3100            # http://127.0.0.1:3100
+pnpm studio run-day --brand demo --approve-held
 ```
 
-The step-by-step version is [operating.md](docs/guide/operating.md).
+Exit 0.
 
-## Rules that cannot be switched off
+```text
+DRY RUN  demo  2026-12-21  research already ran
+video                                 title                                                  final state  youtube     instagram  stopped
+3a3daf27-af9f-46ef-834c-1a23d09d6e24  India's app store rule: does your Friday build count?  measured     held stale  confirmed  publishing — youtube held (stale)
+8575393e-3c18-49a8-a41d-60ec9aa2a004  Hindi dictation and the PIN code that lost a digit     measured     confirmed   confirmed  —
+15c487cb-5050-4316-bbe0-b738345f8bc4  Satellite internet at PIN 341001: book it or wait?     measured     held stale  confirmed  publishing — youtube held (stale)
+4627ec38-b250-434c-804e-2b9fb55df848  TypeScript's Content Mapper: the underline goes home   measured     held stale  confirmed  publishing — youtube held (stale)
+```
 
-From `docs/BRIEF.md`. There is no setting for any of them.
+To examine individual decisions instead, follow [operating](docs/guide/operating.md). Start the [dashboard](docs/guide/dashboard.md) after the CLI exits. The embedded database admits one process.
 
-| Rule | What enforces it |
+## Publishing rules
+
+- Generate original work. The writer receives the brief without copied transcript text. Optional research collectors use separate sessions. Publishing uses only the official platform adapters.
+- A brand owns its media. Topic locks, account bindings and media digests guard against cross-channel reuse. The publisher owns credentials and checks both video and cover.
+- A live send needs a passing live independent review of the current material. A sign-off cannot replace it. Reviews are append-only. Title tests are refused. Two reviewed covers may be compared.
+- Publishing defaults to dry run. A private YouTube upload needs a second call at its slot after another gate check. Reconnect older grants before enabling live dispatch. See [going live](docs/guide/going-live.md).
+
+## Every `pnpm` script
+
+Run these from the repository root. See the [verification log](docs/guide/development.md#verification) for output, failures and commands not run for this guide.
+
+| Root script | Action |
 | --- | --- |
-| Original content only; no one else's footage or audio | The analyst's brief is retried if it copies source wording (`packages/agents/src/roles/format-brief.ts`); the writer never sees transcript text; music is synthesised in-house (`packages/media/src/music`); the reviewer scores originality |
-| Official APIs only; no scraping, browser automation of social sites or proxies | The only platform code is the YouTube Data API v3 and Instagram API adapters (`packages/publisher/src/live.ts`); Instagram research uses Business Discovery only |
-| Each brand has its own niche and look; the same video never goes to two of our channels | `topic_locks` stop two brands taking one topic; a trigger ties each publication to its brand's account (`0006_publisher.sql`); one channel per brand per platform (unique constraints) |
-| Agents never see account tokens | `packages/agents` cannot import the publisher (tested); the agent SDK process gets only `PATH` and `ANTHROPIC_API_KEY`; tokens are sealed with AES-256-GCM in `accounts.token_ciphertext` |
-| Fail closed: an unavailable or unsure reviewer means nothing publishes and the video goes to `needs_human` | The state machine (`packages/core/src/video-state.ts`) and database triggers refuse `reviewed` without a stored review of the current package; the publisher checks the review again before every upload |
-| `PUBLISH_MODE` defaults to `dry_run`; only the exact word `live` publishes | `packages/core/src/config.ts` rejects any other value at startup; the live adapter and every HTTP call check `PUBLISH_MODE` again; `run-day` refuses to run live |
+| `lint` | ESLint over the workspace |
+| `typecheck` | Recursive package checks with no early bail |
+| `test` | Default Vitest suite with embedded databases |
+| `check` | Lint, typecheck, then test |
+| `test:pg` | Default suite using disposable databases on local Postgres |
+| `test:stack` | Postgres plus MinIO integration cases |
+| `test:render` | Geometry, components, styles, browser rendering, concurrency and production streams |
+| `test:temporal` | Workflow tests with local Temporal test servers |
+| `format` | Prettier writes files throughout the workspace |
+| `studio` | Run the TypeScript CLI, loading the root environment file if present |
+| `db:migrate` | Apply migrations and seed demo data |
+| `stack:up` | Start Compose and wait for health |
+| `stack:down` | Stop Compose and retain volumes |
+| `worker` | Reconcile daily schedules, dispatch work each minute, check health every six hours, learn hourly and poll configured alerts |
+
+The dashboard package separately exposes `dev`, `build`, `start`, `typecheck`, `smoke`, `budget` and `screens`. See [dashboard](docs/guide/dashboard.md).
+
+## Every `pnpm studio` command
+
+```bash
+pnpm studio help
+```
+
+Exit 0.
+
+```text
+Studio
+
+Usage:
+  pnpm studio collectors status|install|test [--brand demo] [--url URL]                                 Inspect, install or smoke-test isolated research collectors.
+  pnpm studio research --brand <slug> [--day YYYY-MM-DD] [--json]                                       Scout, brief and rule on today's topics for one brand.
+  pnpm studio run-day --brand <slug> [--day YYYY-MM-DD] [--approve-held] [--limit N]                    Run research, production and review through measured dry-run posts.
+  pnpm studio schedule status | sync                                                                    Inspect or reconcile daily brand schedules in Temporal.
+  pnpm studio produce --brand <slug> [--video <id>] [--topic "<text>"]                                  Turn an approved topic into finished videos.
+  pnpm studio review --video <id>                                                                       Package and independently review a rendered video.
+  pnpm studio review-demo                                                                               Block a planted pricing error and review the correction offline.
+  pnpm studio inbox                                                                                     Show holds, reasons and permitted decisions.
+  pnpm studio approve <video>                                                                           Approve a held topic or sign off its reviewed package.
+  pnpm studio reject <video> --reason <text>                                                            Reject a held video and record why.
+  pnpm studio release <video> --to <state> | --platform youtube|instagram                               Return a held video to an allowed stage.
+  pnpm studio kill-switch on|off|status                                                                 Pause or resume publishing across all brands.
+  pnpm studio accounts                                                                                  Show account status, token age and last reported quota.
+  pnpm studio alerts [--send]                                                                           List open alerts and optionally send unsent alerts to Telegram.
+  pnpm studio autonomy --brand <slug> --mode <mode>                                                     Set approve_all, approve_flagged or automatic.
+  pnpm studio brand list | show <slug> | add <file> | set <slug> [--pause|--resume] [--profile <file>]  Add JSON with slug, name, language, styles (slugs) and profile. --profile replaces the profile only.
+  pnpm studio simulate --days 14 [--faults]                                                             Run isolated dry-run arrivals on a manual clock.
+  pnpm studio demo-world [--days 14] [--render | --no-render] [--reset]                                 Build a simulated studio, or remove only its dry-run data.
+  pnpm studio report --brand <slug> [--week YYYY-Www]                                                   Print and save a brand's weekly performance report.
+  pnpm studio results --brand <slug> [--slots on|off]                                                   Show confirmed posts and observed performance.
+
+Options for every command:
+  --verbose   Show log lines (they go to stderr).
+
+With no .env the commands run fully offline: recorded sources, recorded agent
+answers and an embedded database under .studio/.
+```
+
+Help also accepts `help` and `-h` as the first argument. The help footer describes the pipeline defaults. Schedule commands still need Temporal, and installing collectors needs a network connection.
+
+## Known problems
+
+1. **Citation coverage.** Review reads five synthetic pages. An unknown URL gives `reviewer_unsure` even with live agents. No general citation reader is connected. This limits live review.
+2. **Missing cause on storage failure.** With an unreachable MinIO endpoint all four topics stopped with `Voicing the script failed after retries.` Exit 1. Verbose production reported no failed agent runs. No alert appeared.
+3. **Subcommand help.** The parser rejects `--help` after a command name. Use top-level help.
+4. **Text layout under load.** Production reproduced the split `EXPERIMENT / AL` and held the video after two repairs. The [layout investigation](docs/briefs/r7-layout-under-load.md) records a split word on a busy machine and a pass with the same inputs when quiet. This differs from the patched Chrome response race.
+5. **Editor activity replay.** A repeated editor activity can spend the budget twice. Replaying a stored day is a different operation.
+6. **One-sided authorization loss.** The affected destination stays held but the video can become published when its peer confirms. This follows the recorded decision and conflicts with the brief’s video hold.
+7. **Devanagari digits.** The package validator can miss an invented figure. Check the numbers against the narration. Items 5–7 are the [expected failures](docs/ROBUSTNESS.md#three-expected-failures).
+8. **Instagram research grant.** Publishing consent does not supply the separate Facebook discovery authorization. Accounts has no discovery connection flow. The logged-out reels collector is disabled.
+9. **Browser selection.** Production and thumbnail generation look for cached shells in different directories. Installed Chrome failed to launch in this environment. Three videos rendered but stopped making covers. Set the absolute executable path before startup. The [recovery run](docs/guide/operating.md#rehearse-a-day) reached review.
+10. **Checks under load.** Concurrent runs exceeded test deadlines, including those for the demo day and world. See [verification](docs/guide/development.md#verification) for counts. An earlier ordinary check also reproduced a `PROPOSE / D` word split without the separate video jobs; a subsequent `pnpm check` run passed all 111 files (1,732 passed, 3 expected failures, 112.89 s). Next’s development watcher also reported `EMFILE` here. Polling served Today.
+11. **Weekly counts and views disagree.** The report excluded simulated future releases from the number of posts but included their 24-hour views. It printed zero Instagram posts and 1,152 views across four posts.
+
+See [troubleshooting](docs/guide/troubleshooting.md) for the evidence, recovery steps and why results can be empty after a measured dry run.
+
+## The guide
+
+- [Operating](docs/guide/operating.md) covers commands, holds, alerts and schedules.
+- [Dashboard](docs/guide/dashboard.md) covers sign-in, decisions and the six screens.
+- [How it works](docs/guide/how-it-works.md) traces the 12 states, agents and delivery.
+- [Going live](docs/guide/going-live.md) covers settings, grants, rotation and unverified paths.
+- [Brands](docs/guide/brands.md) shows a working JSON example and the five library styles.
+- [Troubleshooting](docs/guide/troubleshooting.md) maps symptoms to checks.
+- [Data](docs/guide/data.md) covers storage, inspection and backups.
+- [Development](docs/guide/development.md) maps packages, tests and the verification run.
 
 ## Repo map
 
@@ -131,83 +181,15 @@ From `docs/BRIEF.md`. There is no setting for any of them.
 | --- | --- |
 | `apps/cli` | The `pnpm studio` command, one file per command in `src/commands/` |
 | `apps/dashboard` | The Next.js operator console |
-| `packages/core` | zod schemas, the 12-state machine, config, logger with redaction. No I/O. |
+| `packages/core` | Schemas, state transitions, configuration and redaction |
 | `packages/db` | SQL migrations, Postgres and embedded PGlite drivers, queries, the only video-state writer, the demo seed |
 | `packages/agents` | Agent runner (Claude Agent SDK or recorded answers), one role per stage, the scout and its sources, recorded fixtures |
 | `packages/media` | Speech text, voice, captions timing, music, FFmpeg loudness and preflight |
-| `packages/render` | Remotion project, 15 components, design tokens per brand, fonts, the render driver, thumbnails |
+| `packages/render` | Remotion project, 19 components, design tokens per brand, fonts, the render driver, thumbnails |
 | `packages/storage` | Object store: local disk or S3 |
 | `packages/publisher` | Token vault, YouTube and Instagram adapters (live and fake), scheduler, quota ledger, publish service, health check |
 | `packages/workflows` | Stage activities and orchestration, run in-process or on Temporal; the worker |
 | `brain/` | Markdown notes the agents read: `controller/` for all brands, one folder per brand |
 | `docs/` | `BRIEF.md` (the spec), audits, research, worker briefs, this guide |
 | `scripts/` | `ci.sh` (the gate), `land-pr.sh` and `pr-unit.sh` (landing work as pull requests) |
-| `.studio/` | Local state, git-ignored: embedded database, object files, render cache |
-
-## Every `pnpm` script
-
-| Script | What it does |
-| --- | --- |
-| `pnpm check` | Lint, typecheck and the offline test suite (`scripts/ci.sh`). No Docker, no keys, no network. |
-| `pnpm lint` | ESLint over the repo |
-| `pnpm typecheck` | `tsc --noEmit` in every package |
-| `pnpm test` | The offline vitest suite on embedded PGlite |
-| `pnpm test:pg` | The same suite against the compose Postgres |
-| `pnpm test:stack` | The same suite against the compose Postgres and MinIO |
-| `pnpm test:render` | Remotion render tests (downloads a headless browser once) |
-| `pnpm test:temporal` | Temporal integration tests (downloads a test server once) |
-| `pnpm format` | Prettier over the repo |
-| `pnpm studio <command>` | The operator CLI, below |
-| `pnpm db:migrate` | Apply migrations and seed the demo brand on the database `DATABASE_URL` names |
-| `pnpm stack:up` | Start Postgres, MinIO and Temporal from `docker-compose.yml` and wait until healthy |
-| `pnpm stack:down` | Stop them (data stays in Docker volumes) |
-| `pnpm worker` | The Temporal worker: publishing dispatch every minute, account health every 6 hours, learning every hour |
-| `pnpm --filter @studio/dashboard dev -p <port>` | The dashboard in development mode on 127.0.0.1 |
-| `pnpm --filter @studio/dashboard build` / `start` | Production build and server of the dashboard |
-| `pnpm --filter @studio/dashboard smoke` | Starts the built dashboard on a temporary database and fetches every route |
-
-## Every `pnpm studio` command
-
-| Command | What it does |
-| --- | --- |
-| `research --brand <slug> [--day YYYY-MM-DD] [--json]` | Scout, brief and rule on the day's topics. A second run the same day prints the first result. |
-| `inbox` | Every held video with its reason and the decisions allowed, then held publications |
-| `approve <video>` | Approve a held topic, or sign off a reviewed package |
-| `reject <video> --reason <text>` | End a held video in `failed`, keeping the reason |
-| `release <video> --to <state>` | Send a held video back to a stage, or retry the stage it was held at |
-| `produce --brand <slug> [--video <id>] [--topic "<text>"]` | Script, scenes, voice, captions, render and frame check |
-| `review --video <id>` | Package and independently review a rendered video |
-| `review-demo` | The planted-error demonstration of the review gate, on its own throwaway database |
-| `run-day --brand <slug> [--day] [--approve-held] [--limit N]` | Research, then each topic through production, review, a dry-run post and measurements on a manual clock. Refuses `PUBLISH_MODE=live`. |
-| `kill-switch on\|off\|status` | Pause or resume all publishing |
-| `accounts` | Each account's status, token age, quota and last health check |
-| `autonomy --brand <slug> --mode <mode>` | Set `approve_all`, `approve_flagged` or `automatic` |
-| `simulate --days 14 [--faults]` | 14 days of dry-run publishing on a throwaway database |
-| `report --brand <slug> [--week YYYY-Www]` | Print and save the weekly report |
-| `help` | The usage text. Every command also takes `--verbose` to show log lines on stderr. |
-
-## Known problems
-
-Found while writing this guide. Exact output is in [troubleshooting.md](docs/guide/troubleshooting.md).
-
-1. **No real topic gets past packaging offline.** `review --video <id>` and `run-day --approve-held` end in `needs_human / stage_failed — Unable to build a valid package.` The agent log says `no recording at …/fixtures/agents/packager/<key>.json and no offline answer`. `run-day` still exits 0.
-2. **The reviewer can only read one source offline.** It reads cited pages through a reader that knows only `https://kestrel.example/release`, so even with a package every other script would be held `reviewer_unsure` ("Missing evidence for <url>"). Nothing in the product passes a real reader.
-3. **Render failures under load.** The first `produce` failed after 6 min 40 s with `Rendering failed after retries. Error: Visited "http://localhost:3005/index.html" but got no response.` Releasing to `planned` resumed and finished.
-4. **The CLI and the dashboard can open the embedded database at the same time, silently.** With the dashboard running, `pnpm studio kill-switch on` succeeded but the dashboard still showed "Pause all publishing" (not paused). Each process works on its own copy; writes can be lost. Stop one before using the other, or use Postgres.
-5. **The dashboard README's port flag fails.** `pnpm --filter @studio/dashboard dev -- -p 3100` fails with `Invalid project directory provided, no such directory: …/apps/dashboard/-p`. Use `dev -p 3100` with no `--`.
-6. **`report` and `run-day` write into the git tree.** The weekly report goes to `brain/demo/dry_run/reports/<week>.md`, and learning notes to `brain/demo/dry_run/`. That folder is not git-ignored.
-7. **Nothing starts research or production on a schedule.** `pnpm worker` only dispatches publishing, checks account health and runs learning. Every day must be started by hand from the CLI.
-8. **There is no way to add a brand** except editing `packages/db/src/seed.ts` or raw SQL, and the seed overwrites the demo brand's profile on every start.
-9. **`.env.example` is out of step with the code.** It lacks `GOOGLE_OAUTH_REDIRECT_URI`, `META_REDIRECT_URI`, `GOOGLE_PROJECT_ID` and the three Reddit variables, and lists `PEXELS_API_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, which nothing reads. Alerts are stored in the database only; nothing sends them anywhere.
-10. **`PROGRESS.md` is out of date.** It says M2 to M6 are in progress and research approves 5 topics; the code has all of them merged and research approves 4 and rejects 6.
-
-## The guide
-
-- [operating.md](docs/guide/operating.md): every operator task, holds and what each allows, kill switch, autonomy, held posts, paused accounts, failed renders.
-- [dashboard.md](docs/guide/dashboard.md): each screen and where every number comes from.
-- [how-it-works.md](docs/guide/how-it-works.md): the 12 states, each stage, the review gate, the agent runner and budgets, offline versus live, Temporal versus in-process.
-- [going-live.md](docs/guide/going-live.md): Google and Meta setup, `VAULT_KEY`, every environment variable, what has never been tested.
-- [brands.md](docs/guide/brands.md): adding a brand, its profile, notes, styles, slots, sources and autonomy.
-- [troubleshooting.md](docs/guide/troubleshooting.md): symptoms, causes and fixes.
-- [data.md](docs/guide/data.md): tables, object storage, `.studio/`, `brain/`, logs; reset, back up, inspect.
-- [development.md](docs/guide/development.md): code layout, adding commands, stages, components, styles and migrations; tests; how work is built and landed.
+| `.studio/` | Local state, git-ignored: embedded database, object files, render cache, collectors and dry-run notes |

@@ -1,121 +1,151 @@
-# The dashboard
+# Dashboard
 
-Six screens on the same database as the CLI: Today, Autopilot, Brain, Styles, Controller, Accounts. Decisions, the kill switch and autonomy go through the same functions as `pnpm studio approve|reject|release|kill-switch|autonomy`.
-It has no login and listens on 127.0.0.1 only. Keep it on our own machine.
+## Start and sign in
 
-## Starting and stopping
+Start from the repository root. The scripts bind to 127.0.0.1. Open `/today` at the Local address printed by the server. Stop one server before starting another on that port.
 
 ```bash
-pnpm --filter @studio/dashboard dev -p 3100     # development server, http://127.0.0.1:3100
-pnpm --filter @studio/dashboard build           # production build (not run for this guide)
-pnpm --filter @studio/dashboard start -p 3100   # production server (not run for this guide)
+pnpm --filter @studio/dashboard dev -p 3100
 ```
 
-Without `-p` it uses port 3000. Do not put `--` before `-p`: `dev -- -p 3100` fails with `Invalid project directory provided, no such directory: …/apps/dashboard/-p`. Stop it with Ctrl-C.
-
-On first request it runs the migrations and, on an empty embedded database, seeds the demo brand. The first page load took about 7 s on our machine (compiling); later ones under 0.2 s.
-
-**Database.** With no `DATABASE_URL` it opens `<repo>/.studio/pglite` (or `STUDIO_EMBEDDED_DIR`). The embedded database is meant for one process at a time, and nothing enforces that: while the dashboard was running, `pnpm studio kill-switch on` succeeded, yet the dashboard kept showing publishing as enabled. Each process had its own copy. Stop the dashboard before CLI commands that write, or run both on Postgres (`pnpm stack:up`, `.env` from `.env.example`, `pnpm db:migrate`). The dashboard loads the repo-root `.env` itself.
-
-**Media.** Thumbnails and render previews are served from `/media/<artifact id>` out of `<repo>/.studio/objects` (or `STUDIO_OBJECT_DIR`, or S3 when configured).
-
-If the database cannot be opened, every screen shows "Studio unavailable / Could not confirm current data or publishing status." with **Try again**.
-
-## On every screen
-
-- Navigation to the six screens. `/` is Today. Any other path is a 404.
-- **DRY RUN** or **LIVE**: `PUBLISH_MODE`.
-- **Pause all publishing** / **Resume publishing**: the kill switch (`system_flags.publishing_paused`). A banner "Publishing paused for all brands" while paused.
-- Brand filter (**Apply**): narrows every screen; kept in the URL as `?brand=`.
-- "As of <time> · <timezone>" and **Refresh**. Pages do not refresh themselves.
-- Today and Controller also show "Open alerts · all brands": unacknowledged rows in `alerts` (account paused, publication held, research stopped, learning stopped).
-
-## Today
-
-The daily board across brands.
-
-- **Heading**: the date in the brand's timezone (Asia/Kolkata for the demo).
-- **Totals line**: "<n> ideas · <n> need you · <n> being made · <n> scheduled · <n> videos with <n> confirmed platform posts today." Counts of the cards in each lane; the last two count videos and confirmed publications separately, so a YouTube success beside an Instagram hold stays visible.
-- **Slots strip**: per brand and platform, each posting slot from the brand profile over the next 8 days, as "HH:MM · status". The status is the booked publication's status, otherwise "Unfilled" (time passed), "Paused" (kill switch or brand paused), "Open" (account active), the account's status, or "Disconnected" (no account yet).
-- **Lanes**:
-  - *Ideas*: videos in `candidate` not held.
-  - *Being made*: videos between `approved` and `reviewed`; shows the current activity from `video_progress` and its age.
-  - *Needs you*: videos in `needs_human`, and any video with a held or failed publication.
-  - *Scheduled*: videos in `scheduled`.
-  - *Posted today*: videos with a post confirmed today.
-- **Each card**: brand and age since last change; topic; thumbnail; source, outlier score (`167.0×` = views over the channel's median at that age) and velocity (views per hour); hold reason; the detail, or the editor's reason; "Fresh until <time>" (the freshness deadline, warning when passed); for scheduled cards "Review on file" or "Check review evidence"; one line per publication with status, time, reason and a link to the post; **Preview video** (the render); for held cards the review attempts with each score out of 5 and its reason, scores under 4 marked.
-- **Buttons on held cards**: **Approve topic** or **Approve video** when allowed; otherwise **Retry <stage>** for the held-from stage; **Reject…** with a required reason; **Other actions** for the other release targets. With none allowed: "No release available for this hold. Reject it, or read the reason above."
-
-A decision moves the card at once and shows "Saving…"; the status line then says "Saved · <topic>" or the server's refusal. If the card changed since the page loaded (a newer event or package), nothing happens and it says "This card changed since you opened it. Refresh to read the current hold and package."
-
-What we saw with the four demo topics held and one packaging failure:
+Server output before shutdown.
 
 ```text
-0 ideas · 4 need you · 0 being made · 0 scheduled · 0 videos with 0 confirmed platform posts today.
-Tech in 24  Asia/Kolkata  youtube 18:30 · Disconnected   instagram 21:00 · Disconnected
-Needs you 4
-  Tech in 24 · 8m ago  India’s satellite internet launch and network coverage
-  youtube channel · 167.0×  awaiting approval
-  Fresh until 22 Dec, 04:10   Approve topic   Reject…   Other actions: Retry editor
-  …
-  Tech in 24 · 8m ago  India’s rules for app stores explained
-  reddit  stage failed  Unable to build a valid package.
-  Preview video   Retry packager   Reject…   Other actions: Return to producer, scene planner, writer, editor
+▲ Next.js 16.5.3 (webpack)
+- Local:         http://127.0.0.1:3100
+- Network:       http://127.0.0.1:3100
+✓ Ready in 1090ms
+Watchpack Error (watcher): Error: EMFILE: too many open files, watch
 ```
 
-"Ideas 0" is right: topics held for our approval sit in Needs you, not Ideas.
+The default watcher reported too many open files here. With polling enabled on port 3110, Today returned HTTP 200. The production server also returned 200.
 
-## Autopilot
+```bash
+WATCHPACK_POLLING=true pnpm --filter @studio/dashboard dev -p 3110
+```
 
-What research did today.
+Server output before shutdown.
 
-- "Source configuration · fixture|live": `SOURCES_MODE`.
-- Per brand: "Research done", or "has not run today" with the command to run.
-- **Source cards**, one per source kind, from the latest `scout_polls` row: "<n> read", "<n> new · <n> refreshed", a status ("New items", "No new items", "Unavailable", "Not configured", "No successful check today"), and "Last success · <age>".
-- **Ideas · all dates (<n>)**: every row in `candidates` with first seen, source, headline, score (0 to 100), verdict with the video's state, and reason. Ideas the editor never ruled on show "pending · No reason recorded".
+```text
+▲ Next.js 16.5.3 (webpack)
+- Local:         http://127.0.0.1:3110
+- Network:       http://127.0.0.1:3110
+✓ Ready in 638ms
+✓ Running next.config.mjs took 126ms
+○ Compiling /(console)/today/page ...
+```
 
-We saw 10, 2, 20, 2, 10 and 2 read for the six sources and 46 ideas, matching the CLI.
+```bash
+pnpm --filter @studio/dashboard build
+```
 
-## Brain
+Exit 0.
 
-Learning first, then the notes.
+```text
+✓ Compiled successfully in 10.1s
+┌ ƒ /
+├ ƒ /accounts
+├ ƒ /api/live
+├ ƒ /api/palette
+├ ƒ /autopilot
+├ ƒ /brain
+├ ƒ /controller
+├ ƒ /design
+├ ƒ /media/[id]
+├ ƒ /oauth/callback
+├ ƒ /oauth/start
+├ ƒ /styles
+└ ƒ /today
+```
 
-- **What we learned**, per brand: "Simulated · dry run" or "Live"; counts of lessons, open experiments, measured posts; the latest report week. In dry run a note says every figure comes from fake platforms.
-  - *Lessons*: active live lessons, or dry-run (retired) ones in dry run. Empty: "None yet. A lesson needs ten measured videos of evidence."
-  - *Posting-time advice*: per platform from 7-day readings; needs 10 videos per time band, otherwise "Keep configured slots."
-  - *Experiments*: `learning_experiments`, up to 5.
-  - *Weekly report*: the newest file under `brain/<slug>/[dry_run/]reports/`, shown in full.
-  - *Measurements*: up to 30 confirmed posts with views, likes and comments at 24 h, 72 h and 7 d from `metrics`. Empty: "No confirmed posts yet. Readings start 24 hours after a post goes public."
-- **Notes**: every markdown note under `brain/` (13 today), as a graph with the controller notes in the middle or as a plain list. Search, Tab and Enter, arrow keys between nodes. Opening a note shows its markdown, its links, and "Recent decisions using this note": up to 10 `agent_runs` whose prompt included it (times always shown in IST).
+```bash
+pnpm --filter @studio/dashboard start -p 3110
+```
 
-## Styles
+Server output before shutdown.
 
-Each style in `styles`: adopting brands, format (short or long), name and description; a live Remotion preview with fictional figures ("Sample preview · fictional figures"); aspects, length range, caption style, pacing; beats with their share of the runtime and the title pattern; the components the scene planner may use; and "Live results · 30 days" (mean views per brand, platform, style version and checkpoint, from confirmed live posts only). Dry-run posts never appear there: "No measured live posts."
+```text
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3110
+- Network:       http://127.0.0.1:3110
+✓ Ready in 233ms
+✓ Running next.config.mjs took 107ms
+```
 
-## Controller
+The server checks its actual listening sockets on startup. Only a verified loopback listener in `dry_run` with no `DATABASE_URL` can omit `DASHBOARD_PASSPHRASE`. A shared Postgres requires it even locally. Setting it also protects the embedded demo. Use at least 12 characters in the root environment file and restart.
 
-Health first, then the approval queue.
+```bash
+DATABASE_URL=postgres://localhost/studio pnpm --filter @studio/dashboard start -p 3110
+```
 
-- "Publisher heartbeat · <age>" from `system_flags.publisher_heartbeat:<mode>`, written by the worker's dispatch every minute. Warning when missing ("No heartbeat recorded. The publisher has not ticked in this mode yet.") or older than 15 minutes. Without `pnpm worker` running it is always missing.
-- Per brand: autonomy select and **Save**; a table per platform:
-  - *Connection*: "Fake connected", "Connected", the account status and reason, or "Disconnected"; **Open Accounts** when not active.
-  - *Last check*: last health check, warning when missing or older than 6 hours.
-  - *Last confirmed*: last post confirmed public.
-  - *Today / target*: posts confirmed today over today's slots.
-  - *Next slot*: time and status, or "Unbooked".
-  - *Quota used*: YouTube "Project uploads x / 100" and "Units x / 10000" for the Pacific day; Instagram "Posts · 24h x / 50" (or the limit the API reported). From `quota_ledger`; dry-run spending is counted separately.
-- **Approval queue · <n>**: the held cards, each with the review of the current package, "Topic decision. The video is not made yet, so there is no review to read.", or "No completed review for this package." Earlier attempts under "Other attempts". Empty: "No decisions waiting."
+Exit 1.
 
-## Accounts
+```text
+Error: Set DASHBOARD_PASSPHRASE because DATABASE_URL is set.
+```
 
-Connect, reconnect and pause each brand's two accounts.
+I also started a separate server with a temporary passphrase. An unauthenticated request returned 401. A sign-in POST from a different origin returned 403. Same-origin sign-in redirected to Today, which returned 200. After logout the same cookie got 401.
 
-- In dry run: "Dry run connects fake accounts only. No OAuth, real token or upload." Each row has **Connect fake** (or **Resume fake**) and "To connect a real account", which lists the settings still missing, for example: `Needs PUBLISH_MODE=live, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI, VAULT_KEY (32 random bytes, base64).`
-- In live mode: **Connect via Google** or **Connect via Instagram** (**Reconnect via …** when one exists). The link is valid for 10 minutes in this browser only, and is lost if the server restarts.
-- **Pause** on an active account: status `paused`, "Paused by operator", a critical alert.
-- Columns: connection, last check, token age and expiry ("No token" in dry run), quota.
-- After OAuth the page shows the outcome: connected, expired, declined, taken (channel already on another brand), different (a different channel than this brand's), configuration, failed or forbidden.
+```bash
+pnpm --filter @studio/dashboard start -p 3111
+```
 
-## What we have not checked
+Exit 0.
 
-We fetched all six screens with curl and read their text. We did not click any button in a browser: approve, reject, kill switch, autonomy, Connect fake and Pause from the dashboard are covered by the dashboard tests (`apps/dashboard/test/`) but were not exercised for this guide. Live OAuth has never run.
+```text
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3111
+- Network:       http://127.0.0.1:3111
+✓ Ready in 1261ms
+```
+
+Enter the passphrase on the sign-in form. The operator cookie is HttpOnly and SameSite Strict. Sign out in the sidebar. Sessions expire after eight hours or a server restart. Failed attempts are delayed and excess requests can return 429. The default hosts are localhost and 127.0.0.1 on the listener port. Signed-in access through another name needs `DASHBOARD_ALLOWED_HOSTS` with comma-separated hosts including non-default ports. Preserve Host and protocol through the proxy. Writes require matching Origin.
+
+## Find the next decision
+
+Check the mode and publishing switch first. **Today** puts the oldest waiting decision first. Open the item to read why it was chosen, preview the video, compare reviews, inspect posts, read the script and scenes and follow the event history. Use only the actions offered for the current revision. If a decision is refused after another operator changes the item, refresh and read the new version.
+
+Use the arrows to change decision, Enter for details and Esc to close. A approves, X asks for a rejection reason and V repeats review where offered. Z undoes while the notification offers it. R refreshes. Press ? for shortcuts or Command-K for search, navigation, brand filtering and actions. **Rest of today** shows production, bookings and posts. A quiet queue can still have scheduled work.
+
+| Press G then | Screen | What to check |
+| --- | --- | --- |
+| T | Today (`/today` or `/`) | Waiting items, progress and bookings from videos, events, progress and publications |
+| A | Autopilot (`/autopilot`) | Sources today, recorded versus live readings, counts and last success from polls, then ideas with verdicts and reasons |
+| B | Brain (`/brain`) | Lessons, experiments, report and checkpoint readings, then search or open linked notes and see their use |
+| S | Styles (`/styles`) | Format, beats, components, sample and performance by version. Samples use illustrative content. |
+| C | Controller (`/controller`) | Publisher heartbeat, channels, checks, last confirmations, next slots, quota and autonomy. Open Today to decide a video. |
+| O | Accounts (`/accounts`) | Connection state, token age and quota by destination. Pause or reconnect one account here. |
+
+The command palette also opens `/design` for interface components. There is no dedicated Results route at this revision. See [operating](operating.md) for the CLI report. The brand filter travels in the URL. A simulated account indicates a dry run. The heartbeat records a dispatch tick, not a successful post.
+
+## Connections
+
+A missing setting appears in place of the connection action. Start from Accounts and return to the same browser. The callback uses one-time state bound to the account and session for ten minutes. Continue on the callback form if scripts are disabled. Sign in again if asked. Start over after a restart or expired state. See [going live](going-live.md) for consent changes.
+
+## Route checks
+
+The smoke script starts the production build with temporary data and checks responses. The OAuth cases use invalid state and cross-site requests. This did not exercise real consent.
+
+```bash
+pnpm --filter @studio/dashboard smoke
+```
+
+Exit 0.
+
+```text
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:59483
+- Network:       http://127.0.0.1:59483
+✓ Ready in 170ms
+✓ Running next.config.mjs took 47ms
+PASS / Check the benchmark source · Approve video
+PASS /today 1 being made · Review the compiler release · Rest of today
+PASS /autopilot 87 items today · 31 new · Reading recorded samples
+PASS /brain?note=demo%2Fniche demo/niche.md · controller · What we learned · simulated platforms
+PASS /styles News in 24 hours · Explainer with charts · bar chart
+PASS /controller 1 thing waits for you · 18:30 · 21:00 · Connected (simulated) · Approve flagged
+PASS /accounts 24 h Connect · Connected (simulated) · 100 uploads · PUBLISH_MODE=live
+PASS /accounts?result=expired already used, is older than ten minutes
+PASS /media/[id] · seeded thumbnail and non-media ID refused
+PASS /oauth/callback and /oauth/start · forged state and cross-site start refused
+```
