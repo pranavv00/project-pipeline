@@ -24,12 +24,15 @@ import {
   type Embedder,
   type Logger,
 } from "@studio/core";
+import { failure, serviceError } from "./pipeline/failure";
 import { join } from "node:path";
 import { readdirSync } from "node:fs";
 import { migrate, openDb, seedDemo, type Db } from "@studio/db";
 import { graphReader } from "./research/graph";
 import { type bindPublisher, workerPublisher } from "./publishing/publisher";
 import { openObjectStore, studioDirectories, type ObjectStore } from "@studio/storage";
+
+export { failure, serviceError } from "./pipeline/failure";
 
 /**
  * Everything the activities need, built once per process from the environment.
@@ -65,6 +68,51 @@ function runtimeAgents(config: Config, db: Db, clock: Clock): AgentRunner {
   };
 }
 
+// Only label errors from actual I/O. A voice provider timeout is not an S3 outage.
+function remoteStore(store: ObjectStore, address: string): ObjectStore {
+  async function call<T>(work: () => Promise<T>) {
+    try {
+      return await work();
+    } catch (error) {
+      throw serviceError("object store", address, error);
+    }
+  }
+  return {
+    kind: store.kind,
+    check: store.check?.bind(store),
+    put: (...args) => call(() => store.put(...args)),
+    putFile: (...args) => call(() => store.putFile(...args)),
+    get: (...args) => call(() => store.get(...args)),
+    getToFile: (...args) => call(() => store.getToFile(...args)),
+    head: (...args) => call(() => store.head(...args)),
+    signedUrl: (...args) => call(() => store.signedUrl(...args)),
+    delete: (...args) => call(() => store.delete(...args)),
+  };
+}
+
+/** Check the configured store before a command creates or approves any work. */
+export async function checkStorage(rt: Runtime) {
+  if (rt.store.kind !== "s3") return;
+  try {
+    if (rt.store.check) await rt.store.check();
+    else await rt.store.head("studio-preflight");
+  } catch (error) {
+    throw serviceError("object store", rt.config.s3?.endpoint ?? "S3_ENDPOINT", error);
+  }
+}
+
+function postgres(db: Db, address: string): Db {
+  function failed(error: unknown): never {
+    throw serviceError("database", address, error);
+  }
+  return {
+    ...db,
+    query: <T>(sql: string, params?: readonly unknown[]) => db.query<T>(sql, params).catch(failed),
+    exec: (sql) => db.exec(sql).catch(failed),
+    transaction: (fn) => db.transaction(fn).catch(failed),
+  };
+}
+
 /** Build the worker or CLI runtime, allowing tests to inject offline services. */
 export async function createRuntime(
   env: Record<string, string | undefined>,
@@ -75,23 +123,37 @@ export async function createRuntime(
   const clock = overrides.clock ?? systemClock;
 
   const { embeddedDir, objectDir } = studioDirectories(env, process.cwd());
-  const db = overrides.db ?? (await openDb({ databaseUrl: config.databaseUrl, embeddedDir }));
+  const connection =
+    overrides.db ?? (await openDb({ databaseUrl: config.databaseUrl, embeddedDir }));
+  const db =
+    !overrides.db && config.databaseUrl ? postgres(connection, config.databaseUrl) : connection;
+  const backing = overrides.store ?? openObjectStore(config, objectDir);
+  const store =
+    backing.kind === "s3" ? remoteStore(backing, config.s3?.endpoint ?? "S3_ENDPOINT") : backing;
   if (!overrides.db) {
-    await migrate(db);
-    // The demo seed refreshes its profile at startup. Preserve explicit collector choices.
-    const saved = await db.query<{ switches: unknown }>(
-      "SELECT profile->'collectors' AS switches FROM brands WHERE slug='demo'",
-    );
-    await seedDemo(db);
-    const switches = saved.rows[0]?.switches;
-    if (switches)
-      await db.query(
-        "UPDATE brands SET profile=jsonb_set(profile,'{collectors}',$1::jsonb) WHERE slug='demo'",
-        [JSON.stringify(switches)],
+    if (db.driver === "pglite" && store.kind === "s3")
+      log.warn("Mixed setup: embedded database with remote object store (S3_ENDPOINT).");
+    if (db.driver === "postgres" && store.kind === "disk")
+      log.warn("Mixed setup: remote database (DATABASE_URL) with local object folder.");
+    try {
+      await db.query("SELECT 1");
+      await migrate(db);
+      // The demo seed refreshes its profile at startup. Preserve explicit collector choices.
+      const saved = await db.query<{ switches: unknown }>(
+        "SELECT profile->'collectors' AS switches FROM brands WHERE slug='demo'",
       );
+      await seedDemo(db);
+      const switches = saved.rows[0]?.switches;
+      if (switches)
+        await db.query(
+          "UPDATE brands SET profile=jsonb_set(profile,'{collectors}',$1::jsonb) WHERE slug='demo'",
+          [JSON.stringify(switches)],
+        );
+    } catch (error) {
+      await db.close();
+      throw new Error(failure(error).detail, { cause: error });
+    }
   }
-
-  const store = overrides.store ?? openObjectStore(config, objectDir);
   // Non-publishing commands (including the emergency stop) work even if the vault is down.
   const { settings: publishing, getPublisher } = workerPublisher(
     db,

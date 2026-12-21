@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import type * as ChildProcess from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import {
 } from "@studio/core";
 import { getBrandBySlug, listBrandStyles, type Db, type Brand, type Style } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
-import { beforeAll, afterAll, it, expect, describe } from "vitest";
+import { vi, beforeAll, afterAll, it, expect, describe } from "vitest";
 import {
   createOfflineRunner,
   offlineBrief,
@@ -27,6 +28,12 @@ import {
   type CheckFramesInput,
 } from "../src/index";
 import { DEMO_SLATE } from "./demo-slate";
+
+// https://vitest.dev/api/vi.html#vi-mock
+vi.mock("node:child_process", async (original) => {
+  const child = await original<typeof ChildProcess>();
+  return { ...child, spawnSync: vi.fn(child.spawnSync) };
+});
 
 let db: Db;
 let brand: Brand;
@@ -351,6 +358,48 @@ describe("frame check", () => {
       },
     };
     expect(await checkFrames(spy, input)).toEqual(good);
+  });
+  it("retries a stalled decoder on the same still and surfaces persistent timeouts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "slow-decode-"));
+    const path = join(dir, "frame.png");
+    const stalled = {
+      pid: 1,
+      status: null,
+      signal: "SIGKILL" as const,
+      output: [],
+      stdout: Buffer.alloc(0),
+      stderr: Buffer.alloc(0),
+      error: Object.assign(new Error("spawnSync ffmpeg ETIMEDOUT"), { code: "ETIMEDOUT" }),
+    };
+    const decode = vi.mocked(spawnSync);
+    const check = () =>
+      checkFrames(createOfflineRunner({ db }), {
+        ...input,
+        frames: [{ ...input.frames[0]!, path }],
+      });
+    try {
+      execFileSync("ffmpeg", [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=s=1920x1080",
+        "-frames:v",
+        "1",
+        path,
+      ]);
+      decode.mockClear();
+      decode.mockReturnValueOnce(stalled);
+      expect((await check()).scenes[0]!.ok).toBe(true);
+      expect(decode).toHaveBeenCalledTimes(2);
+      expect(decode.mock.calls[1]).toEqual(decode.mock.calls[0]);
+      decode.mockReturnValue(stalled);
+      await expect(check()).rejects.toThrow(/ETIMEDOUT/);
+    } finally {
+      decode.mockReset();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
   it.each(["9:16", "16:9"] as const)(
     "decodes %s and flags flat, wrong-size and corrupt frames",
