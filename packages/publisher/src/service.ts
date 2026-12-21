@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { scopes } from "./vault";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,11 +63,12 @@ async function settle(tx: Db, id: VideoId, at: Date) {
   }
 }
 
-async function alert(tx: Db, p: Publication, reason: string, at: Date) {
+async function alert(tx: Db, p: Publication, reason: string, at: Date, detail?: string) {
   await raiseAlert(tx, {
     level: "warning",
     kind: "publication_" + reason,
-    message: p.platform + " publication needs attention (" + reason + ")",
+    message:
+      p.platform + " publication needs attention (" + reason + ")" + (detail ? " " + detail : ""),
     videoId: p.video_id,
     accountId: p.account_id,
     dedupeKey: p.id + ":" + reason,
@@ -73,19 +76,21 @@ async function alert(tx: Db, p: Publication, reason: string, at: Date) {
   });
 }
 
-async function hold(c: Context, p: Publication, reason: string) {
+async function hold(c: Context, p: Publication, reason: string, detail?: string) {
   const at = c.clock.now();
   return queueTransaction(c.db, async (tx) => {
     const result = await tx.query(
       `UPDATE publications
-       SET status = 'held', status_reason = $2, updated_at = $3
+       SET status = 'held', status_reason = $2, updated_at = $3, lookup_required=lookup_required OR $2='unknown'
        WHERE id = $1 AND status = $4 AND attempts = $5 AND slot_at = $6
        RETURNING id`,
       [p.id, reason, at, p.status, p.attempts, p.slot_at],
     );
     if (!result.rows.length) return;
-    if (reason === "auth") await pauseAccount(tx, await getAccount(tx, p.account_id), reason, at);
-    else if (!["paused", "account"].includes(reason)) await alert(tx, p, reason, at);
+    if (reason === "auth") {
+      const account = await getAccount(tx, p.account_id);
+      await pauseAccount(tx, account, missingYouTubeScope(c, account) ? reconnect : reason, at);
+    } else if (!["paused", "account"].includes(reason)) await alert(tx, p, reason, at, detail);
     if (reason === "stale") {
       await tx.query(
         `UPDATE publications
@@ -98,6 +103,15 @@ async function hold(c: Context, p: Publication, reason: string) {
   });
 }
 
+const reconnect = "Missing YouTube permissions. Reconnect YouTube to grant youtube.force-ssl.";
+function missingYouTubeScope(c: Context, a: Account) {
+  return (
+    c.mode === "live" &&
+    a.platform === "youtube" &&
+    !scopes.youtube.every((scope) => a.scopes.includes(scope))
+  );
+}
+
 async function gate(c: Context, p: Publication) {
   if (await publishingPaused(c.db)) throw new Fault("paused");
   const a = await getAccount(c.db, p.account_id);
@@ -108,6 +122,8 @@ async function gate(c: Context, p: Publication) {
     p.project !== c.project
   )
     throw new Fault("account");
+  if (c.mode === "live" && !scopes[a.platform].every((scope) => a.scopes.includes(scope)))
+    throw new Fault("auth");
   const v = await getVideo(c.db, p.video_id);
   if (!v || !["scheduled", "published", "measured"].includes(v.state) || v.brandId !== a.brand_id)
     throw new Fault("state");
@@ -138,7 +154,7 @@ async function receipt(c: Context, p: Publication, a: Account, id: string) {
       await recordSpend(tx, budget(c, a), "media_publish", p.id, 1, now);
     await tx.query(
       `UPDATE publications
-       SET status = 'published', platform_post_id = $2, updated_at = $3, check_at = $4, status_reason = NULL
+       SET status = 'published', lookup_required=false, platform_post_id = $2, updated_at = $3, check_at = $4, status_reason = NULL
        WHERE id = $1 AND attempts = $5 AND status IN ('publishing', 'held')`,
       [p.id, id, now, new Date(Math.max(+now, +p.slot_at) + 15 * MINUTE), p.attempts],
     );
@@ -178,6 +194,12 @@ async function checkFile(job: Job, c: Context) {
         ? "youtube_shorts"
         : "youtube_long";
   try {
+    job.cover = await c.store.get(job.data.thumbnailKey);
+    if (
+      !job.cover.length ||
+      createHash("sha256").update(job.cover).digest("hex") !== job.publication.cover_digest
+    )
+      throw new Fault("preflight");
     await c.store.getToFile(job.media.storageKey, job.file);
     if ((await fileDigest(job.file)) !== job.publication.media_digest) throw new Fault("preflight");
     if (
@@ -187,6 +209,10 @@ async function checkFile(job: Job, c: Context) {
     ) {
       const key = "delivery/" + job.publication.media_digest + ".mp4";
       await c.store.putFile(key, job.file, { contentType: "video/mp4" });
+      const png = job.cover[0] === 137;
+      const thumbnailKey = "delivery/" + job.publication.cover_digest + (png ? ".png" : ".jpg");
+      await c.store.put(thumbnailKey, job.cover, { contentType: png ? "image/png" : "image/jpeg" });
+      job.data = { ...job.data, thumbnailKey };
       job.media = { ...job.media, storageKey: key };
     }
     const result = await preflight(job.file, dest);
@@ -204,19 +230,49 @@ async function checkFile(job: Job, c: Context) {
   throw new Fault("preflight");
 }
 
-// Once an upload might have reached a channel, even a failed lookup cannot authorize a retry.
+// A found YouTube upload may still be private. Only a public receipt starts verification.
+async function adopt(c: Context, adapters: Adapters, p: Publication, a: Account, id: string) {
+  if (p.platform === "youtube" && !(await adapters.youtube.confirm(a, id))) {
+    await c.db.query(
+      `UPDATE publications SET private_id=$2, lookup_required=false, status='scheduled',
+       check_at=slot_at, status_reason=NULL, updated_at=$3
+       WHERE id=$1 AND attempts=$4 AND status=$5`,
+      [p.id, id, c.clock.now(), p.attempts, p.status],
+    );
+  } else await receipt(c, p, a, id);
+  return "adopted" as const;
+}
+
+// Give platform indexing one delayed check. A failed read never counts as absence.
 async function reconcile(c: Context, adapters: Adapters, p: Publication, a: Account) {
   try {
+    if (p.private_id) {
+      if (await adapters.youtube.confirm(a, p.private_id)) {
+        await receipt(c, p, a, p.private_id);
+        return "adopted";
+      }
+      await hold(
+        c,
+        p,
+        "unpublished",
+        "The uploaded video is still private. Release to check visibility again.",
+      );
+      return "held";
+    }
     const id = await adapters[p.platform].find(a, p.idempotency_key);
-    if (id) {
-      await receipt(c, p, a, id);
-      return "adopted";
+    if (id) return await adopt(c, adapters, p, a, id);
+    if (p.status === "held") {
+      await hold(c, p, "absent", "No matching post found. Release to check again and send.");
+      return "held";
     }
   } catch (error) {
     if (error instanceof Fault && error.kind === "auth")
       await pauseAccount(c.db, a, "auth", c.clock.now());
+    if (p.status === "held") {
+      await hold(c, p, "lookup_failed", "Check the account and release to repeat the lookup.");
+      return "held";
+    }
   }
-  if (p.status === "held") return "refused";
   await hold(c, p, "unknown");
   return "held";
 }
@@ -226,22 +282,35 @@ async function dispatch(c: Context, adapters: Adapters, p: Publication, dir: str
     ...(await gate(c, p)),
     publication: p,
     file: join(dir, "video.mp4"),
+    cover: Buffer.alloc(0),
     guard: async () => {
       await gate(c, p);
+      // Renew ownership between resumable requests and fence stale workers.
+      const owned = await c.db.query(
+        "UPDATE publications SET updated_at=$3 WHERE id=$1 AND attempts=$2 AND status='publishing'",
+        [p.id, p.attempts, c.clock.now()],
+      );
+      if (!owned.rowCount) throw new Fault("state");
     },
   };
   const a = job.account;
+  // This flag survives quota moves, reconnects, operator releases and crashes.
+  if (p.lookup_required) {
+    const existing = p.private_id ?? (await adapters[p.platform].find(a, p.idempotency_key));
+    if (existing) return adopt(c, adapters, p, a, existing);
+  }
   // Creating a Reels container does not consume the publishing window.
   const spendAt =
     p.platform === "instagram" && c.clock.now() < p.slot_at ? p.slot_at : c.clock.now();
-  if ((await remaining(c, c.db, a, spendAt, p.id, true)) < 1) throw new Fault("quota");
+  if ((await remaining(c, c.db, a, spendAt, p.id, true, !!p.private_id)) < 1)
+    throw new Fault("quota");
   await checkFile(job, c);
   await job.guard();
   // Only this compare-and-set authorizes a potentially public write. A slow
   // preparer that lost its lease cannot send after its replacement takes over.
   async function beginSend() {
     const result = await c.db.query(
-      `UPDATE publications SET preparing=false,updated_at=$3
+      `UPDATE publications SET preparing=false,lookup_required=true,updated_at=$3
       WHERE id=$1 AND attempts=$2 AND status='publishing' AND preparing`,
       [p.id, p.attempts, c.clock.now()],
     );
@@ -276,22 +345,29 @@ async function dispatch(c: Context, adapters: Adapters, p: Publication, dir: str
     if (!(await beginSend())) return "refused";
     id = await adapters.instagram.publish(job, container);
   } else {
-    if (c.mode === "dry_run")
-      await recordSpend(
-        c.db,
-        budget(c, a),
-        "videos.insert",
-        p.id + ":" + p.attempts,
-        1,
-        c.clock.now(),
+    if (!p.private_id) {
+      if (!(await beginSend())) return "refused";
+      if (c.mode === "dry_run")
+        await recordSpend(
+          c.db,
+          budget(c, a),
+          "videos.insert",
+          p.id + ":" + p.attempts,
+          1,
+          c.clock.now(),
+        );
+      const uploaded = await adapters.youtube.upload(job);
+      // Save the private handle before any thumbnail or visibility request.
+      const saved = await c.db.query(
+        `UPDATE publications SET private_id=$3,preparing=true,lookup_required=false,updated_at=$4
+         WHERE id=$1 AND attempts=$2 AND status='publishing' AND NOT preparing`,
+        [p.id, p.attempts, uploaded, c.clock.now()],
       );
-    if (!(await beginSend())) return "refused";
-    id = await adapters.youtube.upload(job);
-  }
-  // Persist acceptance before any secondary operation can fail.
-  await receipt(c, p, a, id);
-  if (p.platform === "youtube") {
-    try {
+      if (!saved.rowCount) return "refused";
+      p.private_id = uploaded;
+    }
+    id = p.private_id;
+    if (!p.cover_set) {
       await job.guard();
       if (c.mode === "dry_run")
         await recordSpend(
@@ -303,12 +379,35 @@ async function dispatch(c: Context, adapters: Adapters, p: Publication, dir: str
           c.clock.now(),
         );
       await adapters.youtube.thumbnail(job, id);
-    } catch (e) {
-      if (e instanceof Fault && e.kind === "auth")
-        await pauseAccount(c.db, a, "auth", c.clock.now());
-      await alert(c.db, p, "thumbnail", c.clock.now());
+      await c.db.query(
+        "UPDATE publications SET cover_set=true WHERE id=$1 AND attempts=$2 AND status='publishing'",
+        [p.id, p.attempts],
+      );
     }
+    if (c.clock.now() < p.slot_at) {
+      await c.db.query(
+        `UPDATE publications SET status='scheduled',preparing=false,check_at=slot_at
+         WHERE id=$1 AND attempts=$2 AND status='publishing' AND preparing`,
+        [p.id, p.attempts],
+      );
+      return "processing";
+    }
+    await job.guard();
+    if (!(await beginSend())) return "refused";
+    if (c.mode === "dry_run") {
+      for (const kind of ["videos.list", "videos.update"] as const)
+        await recordSpend(
+          c.db,
+          budget(c, a),
+          kind,
+          p.id + ":" + p.attempts,
+          costs[kind],
+          c.clock.now(),
+        );
+    }
+    await adapters.youtube.makePublic(job, id);
   }
+  await receipt(c, p, a, id);
   return "sent";
 }
 
@@ -406,7 +505,12 @@ export async function publish(c: Context, adapters: Adapters, key: string, tick 
         /* No eligible slot. */
       }
     }
-    await hold(c, p, reason);
+    const detail =
+      e instanceof Fault && e.kind === "refused"
+        ? (e.detail ?? "Platform refused the request.") +
+          " Check the submitted media and metadata before release."
+        : undefined;
+    await hold(c, p, reason, detail);
     return "held";
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true });
@@ -417,36 +521,63 @@ export async function publish(c: Context, adapters: Adapters, key: string, tick 
 export async function checkHealth(c: Context, adapters: Adapters, id: AccountId) {
   const a = await getAccount(c.db, id);
   if (a.mode !== c.mode) throw new Error("Account mode mismatch");
-  let health: Health;
-  try {
-    health = await adapters[a.platform].health(a);
-  } catch (error) {
-    const quota = error instanceof Fault && error.kind === "quota";
-    health = {
-      valid: quota,
-      permissions: quota,
-      remaining: 0,
-      ageDays: a.token_obtained_at ? (+c.clock.now() - +a.token_obtained_at) / DAY : 0,
-    };
-  }
   const at = c.clock.now();
-  const reason = !health.valid
-    ? "expired"
-    : health.ageDays >= 60
-      ? "old"
-      : !health.permissions
-        ? "permissions"
-        : health.remaining <= 0
-          ? "quota"
-          : null;
+  let health: Health | undefined;
+  let reason: string | null = null;
+  try {
+    if (c.mode === "live" && !scopes[a.platform].every((scope) => a.scopes.includes(scope))) {
+      reason = "permissions";
+    } else {
+      health = await adapters[a.platform].health(a);
+      if (!health.valid) reason = "expired";
+      else if (!health.permissions) reason = "permissions";
+      else if (health.remaining <= 0) reason = "quota";
+      else if (health.ageDays >= 60) reason = "old";
+    }
+  } catch (error) {
+    // A local vault failure isn't evidence of provider revocation.
+    const expired = a.platform === "instagram" && a.token_expires_at && a.token_expires_at <= at;
+    if (
+      error instanceof Fault &&
+      error.kind === "auth" &&
+      (error.detail || expired || c.mode === "dry_run")
+    )
+      reason = "expired";
+    else reason = error instanceof Fault && error.kind === "quota" ? "quota" : "transient";
+  }
+  const failedSince =
+    reason === "transient"
+      ? typeof a.health.failedSince === "number"
+        ? a.health.failedSince
+        : +at
+      : undefined;
+  const result = { ...health, reason, failedSince };
   await c.db.transaction(async (tx) => {
     await tx.query(
       `UPDATE accounts
        SET health = $2::jsonb, last_health_check_at = $3
        WHERE id = $1 AND mode = $4`,
-      [id, JSON.stringify({ ...health, reason }), at, c.mode],
+      [id, JSON.stringify({ ...(!health ? a.health : {}), ...result }), at, c.mode],
     );
-    if (reason) await pauseAccount(tx, a, reason, at);
+    if (reason === "expired" || reason === "permissions")
+      await pauseAccount(
+        tx,
+        a,
+        reason === "permissions" && a.platform === "youtube" && c.mode === "live"
+          ? reconnect
+          : reason,
+        at,
+      );
+    if (failedSince !== undefined && +at - failedSince >= DAY)
+      await raiseAlert(tx, {
+        level: "warning",
+        kind: "health_failed",
+        accountId: id,
+        brandId: a.brand_id,
+        message: "Account health checks have failed for a day. Check platform connectivity.",
+        dedupeKey: "health_failed:" + id,
+        at,
+      });
   });
-  return { ...health, reason };
+  return result;
 }

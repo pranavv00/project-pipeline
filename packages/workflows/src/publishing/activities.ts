@@ -125,7 +125,9 @@ export function createPublishingActivities({
           if (
             heldByPublisher &&
             (restored.length ||
-              (await listPublications(db, id)).some((p) => p.status === "published"))
+              (await listPublications(db, id)).some(
+                (p) => p.status === "published" || (p.status === "scheduled" && p.private_id),
+              ))
           )
             await applyVideoEvent(
               db,

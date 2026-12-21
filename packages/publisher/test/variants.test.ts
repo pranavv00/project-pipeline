@@ -23,7 +23,7 @@ it("edits only the title, preserves mutable snippet fields and charges each actu
       clientSecret: "test",
       redirectUri: "https://example.org/return",
     };
-    const scope = new URL(consent("youtube", client, "state", true)).searchParams.get("scope");
+    const scope = new URL(consent("youtube", client, "state")).searchParams.get("scope");
     expect(scope).toContain("youtube.force-ssl");
     const snippet = {
       categoryId: "28",
@@ -50,6 +50,7 @@ it("edits only the title, preserves mutable snippet fields and charges each actu
     const a = await ensureAccount(db, DEMO_BRAND_ID, "youtube", "live");
     await publisher.connect!(a.id, "code", "state", "state");
     await store.put("demo.mp4", Buffer.from("test"));
+    await store.put("cover.jpg", Buffer.from([255, 216, 255, 217]));
     await store.put("a.jpg", Buffer.from([255, 216, 255, 217]));
     const id = await arrival(db, clock, 4);
     const yt = (await publisher.schedule(id)).find((p) => p.platform === "youtube")!;

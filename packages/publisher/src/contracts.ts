@@ -99,6 +99,7 @@ export interface Job {
   data: DeliveryPackage;
   media: RenderedVideo;
   file: string;
+  cover: Buffer;
   guard: () => Promise<void>;
 }
 export interface Health {
@@ -123,6 +124,7 @@ export interface YouTube extends Channel {
     guard: () => Promise<void>,
   ): Promise<void>;
   upload(job: Job): Promise<string>;
+  makePublic(job: Job, id: string): Promise<void>;
   thumbnail(job: Job, id: string): Promise<void>;
 }
 export interface Instagram extends Channel {
@@ -139,6 +141,7 @@ export type Failure =
   | "auth"
   | "quota"
   | "unknown"
+  | "refused"
   | "processing"
   | "paused"
   | "preflight"
@@ -148,7 +151,10 @@ export type Failure =
   | "brand"
   | "state";
 export class Fault extends Error {
-  constructor(readonly kind: Failure) {
+  constructor(
+    readonly kind: Failure,
+    readonly detail?: string,
+  ) {
     super(kind);
   }
 }

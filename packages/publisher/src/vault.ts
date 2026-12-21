@@ -24,6 +24,7 @@ const scopes = {
   youtube: [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
+    titleScope,
   ],
   instagram: ["instagram_business_basic", "instagram_business_content_publish"],
   discovery: ["instagram_basic", "instagram_manage_insights", "pages_read_engagement"],
@@ -56,7 +57,6 @@ export function consent(
   provider: Provider,
   client: Pick<Client, "clientId" | "redirectUri">,
   state: string,
-  titleEdits = false,
 ) {
   if (!state) throw new Error("OAuth state required");
   const params = new URLSearchParams({
@@ -64,10 +64,7 @@ export function consent(
     redirect_uri: client.redirectUri,
     state,
     response_type: "code",
-    scope: (provider === "youtube" && titleEdits
-      ? [...scopes.youtube, titleScope]
-      : scopes[provider]
-    ).join(provider === "youtube" ? " " : ","),
+    scope: scopes[provider].join(provider === "youtube" ? " " : ","),
   });
   if (provider === "youtube") {
     params.set("access_type", "offline");
@@ -256,7 +253,8 @@ export function vault(c: Context, http: Http, clients: Clients, previous: string
           grant,
         );
       }
-      const required = scopes[a.platform];
+      // Record partial legacy grants truthfully. Health and the dispatch gate require the full grant.
+      const required = scopes[a.platform].filter((s) => s !== titleScope);
       if (!required.every((s) => granted.includes(s))) throw new Fault("auth");
       if (a.platform === "youtube")
         await recordSpend(
@@ -272,9 +270,7 @@ export function vault(c: Context, http: Http, clients: Clients, previous: string
         a,
         { access: result.access_token, refresh: result.refresh_token },
         result.expires_in,
-        a.platform === "youtube" && granted.includes(titleScope)
-          ? [...required, titleScope]
-          : required,
+        scopes[a.platform].filter((s) => granted.includes(s)),
         external,
         true,
       );
@@ -341,13 +337,12 @@ export function vault(c: Context, http: Http, clients: Clients, previous: string
           a,
           secrets,
           result.expires_in,
-          (yt ? [...scopes.youtube, titleScope] : scopes[a.platform]).filter((s) =>
-            granted.includes(s),
-          ),
+          scopes[a.platform].filter((s) => granted.includes(s)),
           a.external_id,
         );
-      } catch {
-        throw new Fault("auth");
+      } catch (error) {
+        // A refresh timeout or unreadable grant says nothing about revocation.
+        throw error instanceof Fault ? error : new Fault("unknown");
       }
     }
     return request(http, url, init, secrets.access);

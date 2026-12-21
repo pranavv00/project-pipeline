@@ -7,6 +7,7 @@ import { listPublications, setPublishingPaused } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { arrival, fixture } from "../../../publisher/src/simulation";
+import { releasePublication } from "./operator";
 import { runPublishing } from "./local";
 import { bindPublisher } from "./publisher";
 
@@ -39,6 +40,9 @@ export async function simulatePublishing(days = 14, faults = false) {
           await db.query(
             "UPDATE accounts SET status='active',status_reason=NULL WHERE platform='instagram'",
           );
+          for (const row of await listPublications(db))
+            if (row.status_reason === "absent")
+              await releasePublication(db, row.video_id, row.platform, "dry_run", clock.now());
         }
         if (day === 10 || day === 11) await setPublishingPaused(db, day === 10, clock.now());
       }
@@ -74,7 +78,7 @@ export async function simulatePublishing(days = 14, faults = false) {
     }
     const rows = await listPublications(db);
     function counts(platform: Platform) {
-      const posts = fake[platform].posts;
+      const posts = fake[platform].posts.filter((post) => post.visible);
       let missed = 0,
         doubled = 0,
         held = 0;

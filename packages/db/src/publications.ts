@@ -14,6 +14,10 @@ export interface Publication {
   style_version: string;
   package_id: ArtifactId;
   render_id: ArtifactId;
+  cover_digest: string | null;
+  private_id: string | null;
+  cover_set: boolean;
+  lookup_required: boolean;
   media_digest: string | null;
   preparing: boolean;
   container_id: string | null;

@@ -126,6 +126,8 @@ async function choose(
         priority <= occupant.priority ||
         occupant.mode !== c.mode ||
         occupant.status !== "scheduled" ||
+        occupant.private_id ||
+        occupant.lookup_required ||
         occupant.container_id
       )
         continue;
@@ -156,6 +158,10 @@ async function shift(tx: Db, p: Publication, slot: Slot, reason: string, at: Dat
 export async function schedule(c: Context, id: VideoId) {
   const reviewed = await approved(c.db, id);
   if (!reviewed) throw new Error("Current review required");
+  // Missing covers (including legacy bookings) must fail preflight even if a file appears later.
+  const cover = (await c.store.head(reviewed.data.thumbnailKey))
+    ? await storedDigest(c.store, reviewed.data.thumbnailKey)
+    : null;
   const digests = new Map<string, string>();
   for (const { storageKey } of Object.values(reviewed.media)) {
     if (!digests.has(storageKey)) digests.set(storageKey, await storedDigest(c.store, storageKey));
@@ -205,10 +211,10 @@ export async function schedule(c: Context, id: VideoId) {
       const slot = await choose(c, tx, a, at, video.priority);
       await tx.query(
         `INSERT INTO publications (video_id, account_id, platform, idempotency_key, slot_at, weekday,
-           slot_reason, style_version, mode, package_id, render_id, project, created_at, updated_at,media_digest,slot_rule,slot_sample)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13,$14,$15,$16)
+           slot_reason, style_version, mode, package_id, render_id, project, created_at, updated_at,media_digest,slot_rule,slot_sample,cover_digest)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13,$14,$15,$16,$17)
          ON CONFLICT (video_id, platform) DO UPDATE
-         SET media_digest=excluded.media_digest,status = 'scheduled', slot_at = excluded.slot_at, weekday = excluded.weekday,
+         SET cover_digest=excluded.cover_digest,private_id=NULL,cover_set=false,media_digest=excluded.media_digest,status = 'scheduled', slot_at = excluded.slot_at, weekday = excluded.weekday,
            slot_reason = excluded.slot_reason, slot_rule=excluded.slot_rule,slot_sample=excluded.slot_sample, style_version = excluded.style_version, package_id = excluded.package_id,
            render_id = excluded.render_id, updated_at = excluded.updated_at, status_reason = NULL, check_at = NULL
          WHERE publications.status = 'cancelled'`,
@@ -229,6 +235,7 @@ export async function schedule(c: Context, id: VideoId) {
           digest,
           slot.rule,
           slot.sample ?? null,
+          cover,
         ],
       );
     }
@@ -260,7 +267,9 @@ export function move(c: Context, key: string, exact?: Date, attempt?: number) {
       (attempt === undefined
         ? !(
             p.status === "scheduled" ||
-            (p.status === "held" && !p.platform_post_id && p.status_reason !== "unknown")
+            (p.status === "held" &&
+              !p.platform_post_id &&
+              !["unknown", "lookup_failed"].includes(p.status_reason ?? ""))
           )
         : p.status !== "publishing" || p.attempts !== attempt)
     )
@@ -285,7 +294,12 @@ export function pull(c: Context, id: VideoId) {
         [id],
       )
     ).rows;
-    if (!rows.length || rows.some((p) => p.mode !== c.mode || p.status !== "scheduled"))
+    if (
+      !rows.length ||
+      rows.some(
+        (p) => p.mode !== c.mode || p.status !== "scheduled" || p.lookup_required || p.private_id,
+      )
+    )
       throw new Error("Cannot pull dispatched work");
     const at = c.clock.now();
     await tx.query(
