@@ -45,6 +45,9 @@ function checkAccess() {
 import { createRequire } from "node:module";
 const driver = createRequire(new URL("../../packages/db/package.json", import.meta.url));
 const config = {
+  // https://nextjs.org/docs/app/api-reference/config/next-config-js/output
+  output: "standalone",
+  outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
   devIndicators: false,
   logging: { incomingRequests: false },
   webpack(config, { isServer }) {

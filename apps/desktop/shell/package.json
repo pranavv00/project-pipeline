@@ -1,0 +1,24 @@
+{
+  "name": "studio-desktop",
+  "version": "0.1.0",
+  "description": "Studio creator desktop",
+  "author": "Studio",
+  "private": true,
+  "main": "main.mjs",
+  "type": "module",
+  "scripts": {
+    "studio": "cd ../../.. && node apps/desktop/shell/cli.mjs",
+    "test:temporal": "cd ../../.. && node --import tsx --test --test-concurrency=1 apps/desktop/test/restart.temporal.mjs apps/desktop/test/runtime.temporal.mjs",
+    "package": "node stage.mjs && node assets.mjs && node build.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11",
+    "shell-env": "4.0.3",
+    "@electric-sql/pglite-socket": "0.3.4",
+    "@electric-sql/pglite": "0.6.3"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
