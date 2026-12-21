@@ -1,4 +1,12 @@
-import { base, worker, python, cleanPath } from "../scout/collectors/process";
+import {
+  base,
+  worker,
+  python,
+  cleanPath,
+  cleanupStale,
+  createJobDir,
+  trackJob,
+} from "../scout/collectors/process";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, readFile, readdir, open, access } from "node:fs/promises";
@@ -149,7 +157,11 @@ export async function watchVideo(
   url: string,
   options: WatchOptions = {},
 ) {
-  const dir = await mkdtemp(join(options.publicClip ? base : tmpdir(), "studio-watch-"));
+  if (options.publicClip) await cleanupStale(base);
+  const dir = options.publicClip
+    ? await createJobDir(base, "studio-watch-")
+    : await mkdtemp(join(tmpdir(), "studio-watch-"));
+  const untrack = options.publicClip ? trackJob({ cwd: dir }) : undefined;
   try {
     const file = join(dir, "clip.mp4");
     await (options.download ?? download)(url, file);
@@ -270,6 +282,7 @@ export async function watchVideo(
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
+    untrack?.();
   }
 }
 

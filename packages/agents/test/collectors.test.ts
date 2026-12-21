@@ -1,20 +1,39 @@
-import { mkdtemp, rm, writeFile, chmod, symlink } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import {
+  access,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ManualClock, createLogger, type SourceItem } from "@studio/core";
-import { getBrandBySlug, type Brand, type Db } from "@studio/db";
+import { HOUR, ManualClock, createLogger, type SourceItem, type SourceKind } from "@studio/core";
+import { getBrandBySlug, loadBreaker, saveBreaker, type Brand, type Db } from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { expect, it, vi, beforeAll, afterAll } from "vitest";
 import {
   collectors,
+  COOLDOWN_MS,
   Limited,
+  pollSource,
   publicVideo,
   runScout,
   FakeEmbedder,
   watchPublic,
   Unconfigured,
 } from "../src/scout";
-import { burner, WorkerFailure, workerValue } from "../src/scout/collectors/process";
+import {
+  burner,
+  cleanupStale,
+  worker,
+  WorkerFailure,
+  workerValue,
+} from "../src/scout/collectors/process";
 
 const clock = new ManualClock("2026-12-21T05:00:00Z");
 let db: Db, brand: Brand, dir: string;
@@ -207,3 +226,323 @@ it("preserves error-only responses without exposing arbitrary diagnostics", () =
   expect(() => workerValue({ value: 1, error: "HTTP 403" })).toThrow();
   expect(workerValue({ value: 2 })).toBe(2);
 });
+
+it("keeps collector challenges and failures separate from the official source breaker", async () => {
+  const localClock = new ManualClock("2026-12-25T05:00:00Z");
+  const session = join(dir, "iso-stub");
+  await writeFile(session, "{}", { mode: 0o600 });
+  const isoBrand: Brand = {
+    ...brand,
+    profile: {
+      ...brand.profile,
+      collectors: { ...brand.profile.collectors, x: true, linkedin: true },
+      sources: { ...brand.profile.sources, queries: ["solar"], linkedinCompanies: ["example"] },
+    },
+  };
+  await db.query("DELETE FROM scout_breakers WHERE brand_id=$1", [brand.id]);
+  await db.query("DELETE FROM research_windows WHERE bucket LIKE $1", ["collector:%:" + brand.id]);
+
+  // 1. A collector challenge opens collector:x for 24h while official x stays closed and polled.
+  const challengeDispatch = vi.fn(() => Promise.reject(new WorkerFailure("HTTP 429")));
+  const challengeService = collectors(
+    { db, clock: localClock },
+    { ...env, X_BURNER_SESSION: session },
+    challengeDispatch,
+    dir,
+  );
+  const officialPoll = vi.fn(() =>
+    Promise.resolve([
+      { ...post, sourceItemId: "x:official-1", url: "https://x.com/example/status/200" },
+    ]),
+  );
+  const officialX = challengeService.withOfficial([
+    { kind: "x", isConfigured: () => true, poll: officialPoll },
+  ]);
+  const collectorX = challengeService.sources.find((s) => s.kind === "x")!;
+  const scoutDeps = () => ({
+    db,
+    clock: localClock,
+    log: createLogger(() => {}),
+    embedder: new FakeEmbedder(),
+    sources: [...officialX, collectorX],
+  });
+  const first = await runScout(scoutDeps(), isoBrand);
+  expect(first.sources.map((s) => s.status)).toEqual(["ok", "failed"]);
+  expect(await loadBreaker(db, brand.id, "x" as SourceKind)).toEqual({ failures: 0, retryAt: null });
+  expect((await loadBreaker(db, brand.id, "collector:x" as SourceKind)).retryAt).toEqual(
+    new Date(+localClock.now() + 24 * HOUR),
+  );
+  const second = await runScout(scoutDeps(), isoBrand);
+  expect(second.sources.map((s) => s.status)).toEqual(["ok", "skipped_breaker_open"]);
+  expect(officialPoll).toHaveBeenCalledTimes(2);
+  expect(challengeDispatch).toHaveBeenCalledTimes(1);
+
+  // 2. Three ordinary collector failures open collector:linkedin (not two),
+  // leave official linkedin closed, and a real collector half-open trial recovers cleanly.
+  await db.query("DELETE FROM scout_breakers WHERE brand_id=$1", [brand.id]);
+  await db.query("DELETE FROM research_windows WHERE bucket LIKE $1", ["collector:%:" + brand.id]);
+  const officialLiPoll = vi.fn(() => Promise.resolve([]));
+  const officialLi = challengeService.withOfficial([
+    { kind: "linkedin", isConfigured: () => true, poll: officialLiPoll },
+  ]);
+  const failingCollectorLi = {
+    kind: "linkedin" as const,
+    tier: "collector" as const,
+    isConfigured: () => true,
+    poll: vi.fn(() => Promise.reject(new Error("offline"))),
+  };
+  const liFailDeps = () => ({
+    db,
+    clock: localClock,
+    log: createLogger(() => {}),
+    embedder: new FakeEmbedder(),
+    sources: [...officialLi, failingCollectorLi],
+  });
+  for (let i = 0; i < 2; i++) {
+    const r = await runScout(liFailDeps(), isoBrand);
+    expect(r.sources.map((s) => s.status)).toEqual(["ok", "failed"]);
+    expect(await loadBreaker(db, brand.id, "collector:linkedin" as SourceKind)).toEqual({
+      failures: i + 1,
+      retryAt: null,
+    });
+  }
+  const third = await runScout(liFailDeps(), isoBrand);
+  expect(third.sources.map((s) => s.status)).toEqual(["ok", "failed"]);
+  expect((await loadBreaker(db, brand.id, "collector:linkedin" as SourceKind)).retryAt).toEqual(
+    new Date(+localClock.now() + COOLDOWN_MS),
+  );
+  const fourth = await runScout(liFailDeps(), isoBrand);
+  expect(fourth.sources.map((s) => s.status)).toEqual(["ok", "skipped_breaker_open"]);
+  expect(await loadBreaker(db, brand.id, "linkedin" as SourceKind)).toEqual({
+    failures: 0,
+    retryAt: null,
+  });
+  expect(officialLiPoll).toHaveBeenCalledTimes(4);
+  expect(failingCollectorLi.poll).toHaveBeenCalledTimes(3);
+
+  // Real collector half-open trial succeeds and resets collector:linkedin instead of rejecting its own reservation.
+  localClock.advance(COOLDOWN_MS);
+  const liDispatch = vi.fn(() => Promise.resolve([]));
+  const liService = collectors(
+    { db, clock: localClock },
+    { ...env, LINKEDIN_BURNER_SESSION: session },
+    liDispatch,
+    dir,
+  );
+  const recovered = await runScout(
+    { ...liFailDeps(), sources: [...officialLi, liService.sources.find((s) => s.kind === "linkedin")!] },
+    isoBrand,
+  );
+  expect(recovered.sources.map((s) => s.status)).toEqual(["ok", "ok"]);
+  expect(await loadBreaker(db, brand.id, "collector:linkedin" as SourceKind)).toEqual({
+    failures: 0,
+    retryAt: null,
+  });
+  const liDeps = () => ({
+    db,
+    clock: localClock,
+    log: createLogger(() => {}),
+    embedder: new FakeEmbedder(),
+    sources: [...officialLi, liService.sources.find((s) => s.kind === "linkedin")!],
+  });
+
+  // Real collector single-failure does not double-count before hitting daily limit.
+  localClock.advance(24 * HOUR);
+  await db.query("DELETE FROM scout_breakers WHERE brand_id=$1", [brand.id]);
+  await db.query("DELETE FROM research_windows WHERE bucket LIKE $1", ["collector:%:" + brand.id]);
+  liDispatch.mockClear();
+  liDispatch.mockRejectedValueOnce(new WorkerFailure("ConnectionException"));
+  const liOnce = await runScout(liDeps(), isoBrand);
+  expect(liDispatch).toHaveBeenCalledTimes(1);
+  expect(liOnce.sources.map((s) => s.status)).toEqual(["ok", "failed"]);
+  expect(await loadBreaker(db, brand.id, "collector:linkedin" as SourceKind)).toEqual({
+    failures: 1,
+    retryAt: null,
+  });
+  expect(await loadBreaker(db, brand.id, "linkedin" as SourceKind)).toEqual({
+    failures: 0,
+    retryAt: null,
+  });
+
+  // Second call on the same UTC day hits the 1/day budget and still leaves official linkedin closed.
+  const liCapped = await runScout(liDeps(), isoBrand);
+  expect(liCapped.sources.map((s) => s.status)).toEqual(["ok", "failed"]);
+  expect(liCapped.sources[1]?.errorCategory).toBe("rate_limited");
+  expect(await loadBreaker(db, brand.id, "linkedin" as SourceKind)).toEqual({
+    failures: 0,
+    retryAt: null,
+  });
+
+  // 3. An official failure still opens the official breaker as before.
+  const failingOfficial = await pollSource(liDeps(), isoBrand, {
+    kind: "x",
+    isConfigured: () => true,
+    poll: () => Promise.reject(new Error("boom")),
+  });
+  expect(failingOfficial.report.status).toBe("failed");
+  expect((await loadBreaker(db, brand.id, "x" as SourceKind)).failures).toBe(1);
+
+  // 4. An existing breaker row for an official source is still honoured and does not block collectors.
+  const retryAt = new Date(+localClock.now() + COOLDOWN_MS);
+  await saveBreaker(db, brand.id, "x" as SourceKind, { failures: 3, retryAt });
+  const existingOfficial = await pollSource(liDeps(), isoBrand, {
+    kind: "x",
+    isConfigured: () => true,
+    poll: () => Promise.resolve([]),
+  });
+  expect(existingOfficial.report.status).toBe("skipped_breaker_open");
+  expect(await loadBreaker(db, brand.id, "x" as SourceKind)).toEqual({ failures: 3, retryAt });
+  const collectorStillPolls = await pollSource(
+    liDeps(),
+    isoBrand,
+    challengeService.sources.find((s) => s.kind === "x")!,
+  );
+  expect(collectorStillPolls.report.status).not.toBe("skipped_breaker_open");
+});
+
+it("removes stale job and watch directories on the next run without touching live ones", async () => {
+  const baseDir = await mkdtemp(join(tmpdir(), "collector-stale-"));
+  const sleeper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+    stdio: "ignore",
+  });
+  const shortLived = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  const deadPid = await new Promise<number>((resolve, reject) => {
+    shortLived.on("exit", () => resolve(shortLived.pid!));
+    shortLived.on("error", reject);
+  });
+  try {
+    const staleJob = join(baseDir, "x", "job-dead");
+    const staleWatch = join(baseDir, "studio-watch-dead");
+    const legacyStale = join(baseDir, "video", "job-legacy");
+    const freshNoOwner = join(baseDir, "video", "job-starting");
+    const liveJob = join(baseDir, "x", "job-live");
+    const liveWatch = join(baseDir, "studio-watch-live");
+    const realTarget = join(baseDir, "keep-me");
+    const linkJob = join(baseDir, "x", "job-link");
+    for (const p of [
+      staleJob,
+      staleWatch,
+      legacyStale,
+      freshNoOwner,
+      liveJob,
+      liveWatch,
+      realTarget,
+    ])
+      await mkdir(p, { recursive: true, mode: 0o700 });
+    await writeFile(join(staleJob, "owner.pid"), String(deadPid), { mode: 0o600 });
+    await writeFile(join(staleJob, "research.db"), "burner", { mode: 0o600 });
+    await writeFile(join(staleWatch, "owner.pid"), String(deadPid), { mode: 0o600 });
+    await writeFile(join(staleWatch, "clip.mp4"), "clip", { mode: 0o600 });
+    await writeFile(join(liveJob, "owner.pid"), String(sleeper.pid!), { mode: 0o600 });
+    await writeFile(join(liveWatch, "owner.pid"), String(sleeper.pid!), { mode: 0o600 });
+    const oldTime = new Date(Date.now() - 120_000);
+    await utimes(legacyStale, oldTime, oldTime);
+    await symlink(realTarget, linkJob);
+
+    await cleanupStale(baseDir);
+
+    await expect(access(staleJob)).rejects.toThrow();
+    await expect(access(staleWatch)).rejects.toThrow();
+    await expect(access(legacyStale)).rejects.toThrow();
+    await expect(access(freshNoOwner)).resolves.toBeUndefined();
+    await expect(access(liveJob)).resolves.toBeUndefined();
+    await expect(access(liveWatch)).resolves.toBeUndefined();
+    await expect(access(realTarget)).resolves.toBeUndefined();
+    await expect(access(linkJob)).resolves.toBeUndefined();
+
+    // Verify worker() itself sweeps stale directories before running.
+    await mkdir(staleJob, { recursive: true, mode: 0o700 });
+    await writeFile(join(staleJob, "owner.pid"), String(deadPid), { mode: 0o600 });
+    const result = await worker({ kind: "x", target: "solar" }, undefined, {
+      baseDir,
+      command: process.execPath,
+      args: ["-e", 'process.stdout.write(JSON.stringify({ value: [] }))'],
+    });
+    expect(result).toEqual([]);
+    await expect(access(staleJob)).rejects.toThrow();
+    await expect(access(liveJob)).resolves.toBeUndefined();
+  } finally {
+    sleeper.kill("SIGKILL");
+    await rm(baseDir, { recursive: true, force: true });
+  }
+});
+
+it.each(["SIGTERM", "SIGINT"] as const)(
+  "kills the detached child group and removes the job directory on %s",
+  async (signal) => {
+    const baseDir = await mkdtemp(join(tmpdir(), "collector-sig-"));
+    const infoFile = join(baseDir, "pids.json");
+    const processModule = new URL("../src/scout/collectors/process.ts", import.meta.url).pathname;
+    const childScript = `
+      const { spawn } = require("node:child_process");
+      const { writeFileSync } = require("node:fs");
+      const grand = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+      writeFileSync(${JSON.stringify(infoFile)}, JSON.stringify({
+        childPid: process.pid,
+        grandPid: grand.pid,
+        cwd: process.cwd(),
+      }));
+      process.stdout.write("READY\\n");
+      setTimeout(() => {}, 30000);
+    `;
+    const parentScript = `
+      import { worker } from ${JSON.stringify(processModule)};
+      await worker(
+        { kind: "x", target: "solar" },
+        undefined,
+        {
+          baseDir: ${JSON.stringify(baseDir)},
+          command: process.execPath,
+          args: ["-e", ${JSON.stringify(childScript)}],
+        },
+      );
+    `;
+    const runner = spawn(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", parentScript],
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    let stderr = "";
+    runner.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    try {
+      const deadline = Date.now() + 5000;
+      let info: { childPid: number; grandPid: number; cwd: string } | undefined;
+      while (Date.now() < deadline && !info) {
+        try {
+          info = JSON.parse(await readFile(infoFile, "utf8")) as typeof info;
+        } catch {
+          await new Promise((r) => setTimeout(r, 25));
+        }
+      }
+      expect(info, stderr).toBeDefined();
+      await expect(access(info!.cwd)).resolves.toBeUndefined();
+
+      runner.kill(signal);
+      await new Promise<void>((resolve) => runner.on("close", () => resolve()));
+
+      await expect(access(info!.cwd)).rejects.toThrow();
+      const dead = async (pid: number) => {
+        const until = Date.now() + 2000;
+        while (Date.now() < until) {
+          try {
+            process.kill(pid, 0);
+            await new Promise((r) => setTimeout(r, 20));
+          } catch (e) {
+            if ((e as NodeJS.ErrnoException).code === "ESRCH") return true;
+            throw e;
+          }
+        }
+        return false;
+      };
+      expect(await dead(info!.childPid)).toBe(true);
+      expect(await dead(info!.grandPid)).toBe(true);
+    } finally {
+      runner.kill("SIGKILL");
+      await rm(baseDir, { recursive: true, force: true });
+    }
+  },
+);

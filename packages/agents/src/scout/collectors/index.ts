@@ -3,9 +3,18 @@ import type { SourceKind, SourceItem } from "@studio/core";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { breakerHeld } from "../breaker";
 import { Limited, requestWithin, Unconfigured, type Ledger } from "../quota";
 import type { ResearchSource } from "../types";
-import { base, burner, installed, worker, WorkerFailure, type Kind } from "./process";
+import {
+  base,
+  burner,
+  cleanupStale,
+  installed,
+  worker,
+  WorkerFailure,
+  type Kind,
+} from "./process";
 export { base, cleanPath, installed, model, root, versions, type Kind } from "./process";
 
 const limits = { video: 6, instagram: 0, x: 2, linkedin: 1 };
@@ -123,6 +132,7 @@ export function collectors(ledger: Ledger, env: Env, dispatch = worker, stateDir
   async function run(kind: Kind, b: Brand, target: string, destination?: string) {
     const why = reason(kind, b);
     if (why) throw new Unconfigured(why);
+    await cleanupStale(stateDir);
     if (kind === "video") {
       const canonical = publicVideo(target);
       if (!canonical) throw new WorkerFailure("invalid video URL");
@@ -132,11 +142,14 @@ export function collectors(ledger: Ledger, env: Env, dispatch = worker, stateDir
     // The existing breaker table uses text keys. A smoke call must respect the same
     // failures as research, including for downloads outside scout polling.
     const key = ("collector:" + kind) as SourceKind;
-    const now = ledger.clock.now();
-    await ledger.db.transaction(async (tx) => {
-      const state = await loadBreaker(tx, b.id, key);
-      if (state.retryAt && state.retryAt > now) throw new Limited(state.retryAt);
-    });
+    const held = breakerHeld.getStore() === key;
+    if (!held) {
+      const now = ledger.clock.now();
+      await ledger.db.transaction(async (tx) => {
+        const state = await loadBreaker(tx, b.id, key);
+        if (state.retryAt && state.retryAt > now) throw new Limited(state.retryAt);
+      });
+    }
     let value: SourceItem[] | number | undefined;
     let failure = "";
     try {
@@ -167,22 +180,24 @@ export function collectors(ledger: Ledger, env: Env, dispatch = worker, stateDir
     } catch (e) {
       if (failure) {
         await record(kind, b, failure);
-        await ledger.db.transaction(async (tx) => {
-          const state = await loadBreaker(tx, b.id, key);
-          const failures = state.failures + 1;
-          const retryAt =
-            e instanceof Limited
-              ? e.until
-              : failures >= 3
-                ? new Date(+ledger.clock.now() + 900000)
-                : null;
-          await saveBreaker(tx, b.id, key, { failures, retryAt });
-        });
+        if (!held) {
+          await ledger.db.transaction(async (tx) => {
+            const state = await loadBreaker(tx, b.id, key);
+            const failures = state.failures + 1;
+            const retryAt =
+              e instanceof Limited
+                ? e.until
+                : failures >= 3
+                  ? new Date(+ledger.clock.now() + 900000)
+                  : null;
+            await saveBreaker(tx, b.id, key, { failures, retryAt });
+          });
+        }
       }
       throw e;
     }
     if (value === undefined) throw new Error("Missing collector result");
-    await saveBreaker(ledger.db, b.id, key, { failures: 0, retryAt: null });
+    if (!held) await saveBreaker(ledger.db, b.id, key, { failures: 0, retryAt: null });
     await record(kind, b, typeof value === "number" ? value + " bytes" : value.length + " items");
     return value;
   }

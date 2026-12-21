@@ -1,6 +1,16 @@
 import { spawn } from "node:child_process";
-import { existsSync, lstatSync, realpathSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
+import { existsSync, lstatSync, realpathSync, rmSync } from "node:fs";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { SourceItem } from "@studio/core";
@@ -116,45 +126,176 @@ const posts = z
   )
   .max(5);
 
-/** Run in a private directory with no inherited settings. Never surface stderr or unparsed output. */
-export async function worker(job: Job, destination?: string) {
-  const parent = join(base, job.kind);
+const OWNER_FILE = "owner.pid";
+const STALE_GRACE_MS = 60_000;
+const JOB_KINDS = [...Object.keys(versions), "scenes"] as const;
+const SIGNALS = ["SIGINT", "SIGTERM"] as const;
+
+export interface ActiveJob {
+  pid?: number;
+  cwd: string;
+}
+
+const activeJobs = new Set<ActiveJob>();
+let signalsAttached = false;
+
+function detachSignals() {
+  if (!signalsAttached) return;
+  for (const sig of SIGNALS) process.off(sig, onSignal);
+  signalsAttached = false;
+}
+
+function onSignal(signal: NodeJS.Signals) {
+  const jobs = [...activeJobs];
+  activeJobs.clear();
+  detachSignals();
+  // Terminate every child group before removing directories so exiting workers stop touching files.
+  for (const job of jobs) {
+    if (job.pid) {
+      try {
+        process.kill(-job.pid, "SIGKILL");
+      } catch {
+        /* Already exited. */
+      }
+    }
+  }
+  for (const job of jobs) {
+    try {
+      rmSync(job.cwd, { recursive: true, force: true });
+    } catch {
+      /* Best effort during signal exit. */
+    }
+  }
+  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+}
+
+/** Register an active job directory (and optional child group PID) for SIGINT/SIGTERM cleanup. */
+export function trackJob(job: ActiveJob) {
+  activeJobs.add(job);
+  if (!signalsAttached) {
+    for (const sig of SIGNALS) process.on(sig, onSignal);
+    signalsAttached = true;
+  }
+  return () => {
+    activeJobs.delete(job);
+    if (activeJobs.size === 0) detachSignals();
+  };
+}
+
+function isPidAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+async function sweepPrefix(parent: string, prefix: string) {
+  let entries: string[];
+  try {
+    entries = await readdir(parent);
+  } catch {
+    return;
+  }
+  const now = Date.now();
+  for (const entry of entries) {
+    if (!entry.startsWith(prefix)) continue;
+    const path = join(parent, entry);
+    let info;
+    try {
+      info = await lstat(path);
+    } catch {
+      continue;
+    }
+    if (!info.isDirectory()) continue;
+    let owner: string | undefined;
+    try {
+      const pidFile = join(path, OWNER_FILE);
+      if ((await lstat(pidFile)).isFile()) owner = (await readFile(pidFile, "utf8")).trim();
+    } catch {
+      /* Missing or unreadable owner file; fall back to mtime grace window. */
+    }
+    if (owner && /^\d+$/.test(owner)) {
+      const pid = Number.parseInt(owner, 10);
+      if (Number.isSafeInteger(pid) && pid > 0 && isPidAlive(pid)) continue;
+    } else if (now - info.mtimeMs <= STALE_GRACE_MS) {
+      continue;
+    }
+    await rm(path, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Remove job and watch directories left under dir by dead runs without touching live ones. */
+export async function cleanupStale(dir = base) {
+  await sweepPrefix(dir, "studio-watch-");
+  for (const kind of JOB_KINDS) await sweepPrefix(join(dir, kind), "job-");
+}
+
+/** Create a private temp directory marked with this process's PID for stale-run detection. */
+export async function createJobDir(parent: string, prefix: string) {
   await mkdir(parent, { recursive: true, mode: 0o700 });
-  const cwd = await mkdtemp(join(parent, "job-"));
+  const dir = await mkdtemp(join(parent, prefix));
+  try {
+    await writeFile(join(dir, OWNER_FILE), String(process.pid), { mode: 0o600 });
+    return dir;
+  } catch (e) {
+    await rm(dir, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+export interface WorkerRuntime {
+  baseDir?: string;
+  command?: string;
+  args?: string[];
+}
+
+/** Run in a private directory with no inherited settings. Never surface stderr or unparsed output. */
+export async function worker(job: Job, destination?: string, runtime?: WorkerRuntime) {
+  const baseDir = runtime?.baseDir ?? base;
+  await cleanupStale(baseDir);
+  const cwd = await createJobDir(join(baseDir, job.kind), "job-");
+  const active: ActiveJob = { cwd };
+  const untrack = trackJob(active);
   try {
     const li = job.kind === "linkedin";
     const env = { HOME: cwd, TMPDIR: cwd, PATH: "/usr/bin:/bin" } as unknown as NodeJS.ProcessEnv;
     if (job.kind === "x") Object.assign(env, { TWS_TELEMETRY: "0", TWS_HTTP_BACKEND: "httpx" });
     if (li)
       Object.assign(env, {
-        PLAYWRIGHT_BROWSERS_PATH: join(base, "browsers"),
+        PLAYWRIGHT_BROWSERS_PATH: join(baseDir, "browsers"),
         PYTHONPATH: join(root, "collectors/browser"),
         PYTHONDONTWRITEBYTECODE: "1",
         PYTHON_DOTENV_DISABLED: "1",
       });
-    const args = li
-      ? [
-          "-sP",
-          "-m",
-          "linkedin_scraper",
-          "posts",
-          "https://www.linkedin.com/company/" + job.target + "/",
-          "--session",
-          job.session!,
-          "--limit",
-          "3",
-          "--no-stealth",
-        ]
-      : ["-I", join(root, "collectors/worker.py")];
+    const args =
+      runtime?.args ??
+      (li
+        ? [
+            "-sP",
+            "-m",
+            "linkedin_scraper",
+            "posts",
+            "https://www.linkedin.com/company/" + job.target + "/",
+            "--session",
+            job.session!,
+            "--limit",
+            "3",
+            "--no-stealth",
+          ]
+        : ["-I", join(root, "collectors/worker.py")]);
+    const command = runtime?.command ?? python;
     const signal = pollDeadline.getStore();
     signal?.throwIfAborted();
     const raw = await new Promise<string>((accept, reject) => {
-      const child = spawn(python, args, {
+      const child = spawn(command, args, {
         cwd,
         env,
         detached: true,
         stdio: ["pipe", "pipe", "ignore"],
       });
+      active.pid = child.pid;
       let output = "";
       const kill = () => {
         if (child.pid)
@@ -172,8 +313,12 @@ export async function worker(job: Job, destination?: string) {
         output += chunk.toString("latin1");
         if (output.length > 512000) kill();
       });
-      child.on("error", () => reject(new WorkerFailure("worker unavailable")));
+      child.on("error", () => {
+        active.pid = undefined;
+        reject(new WorkerFailure("worker unavailable"));
+      });
       child.on("close", (code) => {
+        active.pid = undefined;
         clearTimeout(timer);
         signal?.removeEventListener("abort", kill);
         if (li) kill();
@@ -235,5 +380,6 @@ export async function worker(job: Job, destination?: string) {
     return SourceItem.array().max(5).parse(value);
   } finally {
     await rm(cwd, { recursive: true, force: true });
+    untrack();
   }
 }
