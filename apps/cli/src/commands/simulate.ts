@@ -9,10 +9,13 @@ export const simulateCommand: Command = {
     const days = Number(values.days ?? 14);
     if (!Number.isSafeInteger(days) || days < 1) return fail("Use a positive whole number of days");
     const report = await simulatePublishing(days, values.faults === true);
-    for (const [platform, r] of Object.entries(report))
+    const { recovered, ...totals } = report;
+    if (values.faults)
+      out("instagram  recovered " + recovered + " held posts after account restoration");
+    for (const [platform, r] of Object.entries(totals))
       out(
         `${platform}  expected ${r.expected}  posted ${r.posted}  held ${r.held}  missed ${r.missed}  doubled ${r.doubled}`,
       );
-    return Object.values(report).some((r) => r.missed || r.doubled) ? 1 : 0;
+    return Object.values(totals).some((r) => r.missed || r.doubled) ? 1 : 0;
   },
 };

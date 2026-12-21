@@ -1,14 +1,18 @@
 import { collectorsCommand } from "./collectors";
+import { scheduleCommand } from "./schedule";
 import type { Command } from "../command";
 import { accountsCommand } from "./accounts";
+import { alertsCommand } from "./alerts";
 import { approveCommand } from "./approve";
 import { autonomyCommand } from "./autonomy";
+import { brandCommand } from "./brand";
 import { inboxCommand } from "./inbox";
 import { killSwitchCommand } from "./kill-switch";
 import { produceCommand } from "./produce";
 import { rejectCommand } from "./reject";
 import { releaseCommand } from "./release";
 import { reportCommand } from "./report";
+import { resultsCommand } from "./results";
 import { researchCommand } from "./research";
 import { runDayCommand } from "./run-day";
 import { reviewCommand, reviewDemoCommand } from "./review";
@@ -19,6 +23,7 @@ export const COMMANDS: readonly Command[] = [
   collectorsCommand,
   researchCommand,
   runDayCommand,
+  scheduleCommand,
   produceCommand,
   reviewCommand,
   reviewDemoCommand,
@@ -28,7 +33,10 @@ export const COMMANDS: readonly Command[] = [
   releaseCommand,
   killSwitchCommand,
   accountsCommand,
+  alertsCommand,
   autonomyCommand,
+  brandCommand,
   simulateCommand,
   reportCommand,
+  resultsCommand,
 ];

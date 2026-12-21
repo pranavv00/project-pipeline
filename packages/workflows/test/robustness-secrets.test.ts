@@ -70,7 +70,11 @@ it("scans agent requests, logs and every public table from research through meas
       });
       const requests: string[] = [];
       const rt = await createRuntime(
-        { GOOGLE_OAUTH_CLIENT_ID: "fixture", GOOGLE_OAUTH_CLIENT_SECRET: canary },
+        {
+          GOOGLE_OAUTH_CLIENT_ID: "fixture",
+          GOOGLE_OAUTH_CLIENT_SECRET: canary,
+          GOOGLE_OAUTH_REDIRECT_URI: "https://example.invalid/oauth",
+        },
         {
           db,
           clock,

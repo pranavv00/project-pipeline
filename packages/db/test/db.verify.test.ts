@@ -112,7 +112,7 @@ describe("videos_state_guard trigger adversarial checks", () => {
     await applyVideoEvent(
       db,
       videoId,
-      { type: "escalated", reason: "reviewer_unsure" },
+      { type: "escalated", reason: "awaiting_approval" },
       { actor: "reviewer", detail: "old detail" },
     );
     await applyVideoEvent(

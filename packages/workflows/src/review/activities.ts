@@ -365,7 +365,13 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         const video = (await getVideo(tx, videoId))!;
         const brand = (await getBrand(tx, video.brandId))!;
         // Keep the reviewed content stable until the verdict commits.
-        await tx.query("SELECT id FROM artifacts WHERE id=$1 FOR SHARE", [packageId]);
+        // The edit trigger preserves the bytes, so the hash alone cannot detect an attempted edit.
+        const locked = await tx.query<{ invalidated: boolean }>(
+          "SELECT invalidated FROM artifacts WHERE id=$1 FOR SHARE",
+          [packageId],
+        );
+        if (locked.rows[0]?.invalidated)
+          return hold(tx, input, "stage_failed", "Package edited during review.");
         const pkg = await getLatestArtifact(tx, videoId, "package");
         if (
           pkg?.id !== packageId ||

@@ -1,3 +1,4 @@
+import { changeVariant } from "./variants";
 import { loadConfig, type Clock, type VideoId, type AccountId } from "@studio/core";
 import { getAccount, listPublications, publisherHeartbeat, type Db } from "@studio/db";
 import type { ObjectStore } from "@studio/storage";
@@ -59,6 +60,8 @@ export function createPublisher(options: Options) {
     fake,
     connect: real?.connect,
     rotate: real?.rotate,
+    changeVariant: (testId: string, phase: 0 | 1) =>
+      changeVariant(c, adapters.youtube, testId, phase),
     schedule: (id: VideoId) => schedule(c, id),
     pull: (id: VideoId) => pull(c, id),
     move: (key: string, slot?: Date) => move(c, key, slot),
