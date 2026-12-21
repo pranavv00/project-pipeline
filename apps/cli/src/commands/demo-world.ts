@@ -1,4 +1,4 @@
-import { demoWorld } from "@studio/workflows";
+import { checkStorage, failure, demoWorld } from "@studio/workflows";
 import type { Command } from "../command";
 export const demoWorldCommand: Command = {
   name: "demo-world",
@@ -12,6 +12,11 @@ export const demoWorldCommand: Command = {
   },
   async run({ rt, values, out, fail }) {
     if (values.render && values["no-render"]) return fail("Choose either --render or --no-render");
+    try {
+      await checkStorage(rt);
+    } catch (error) {
+      return fail(failure(error).detail);
+    }
     const start = rt.clock.now();
     const lines = await demoWorld(rt, {
       days: Number(values.days ?? 14),

@@ -1,6 +1,16 @@
 import { ManualClock, redact, type HoldReason } from "@studio/core";
-import { getLatestArtifact, getVideo, listPublications } from "@studio/db";
+import { stopDiagnostics, explainFailure } from "./review";
 import {
+  getBrandBySlug,
+  raiseAlert,
+  getLatestArtifact,
+  getVideo,
+  listPublications,
+} from "@studio/db";
+import {
+  brandDay,
+  checkStorage,
+  failure,
   createRuntime,
   decideVideo,
   operatorActions,
@@ -49,6 +59,36 @@ export async function runDay(
   const limit = values.limit === undefined ? undefined : Number(values.limit);
   if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
     return fail("--limit must be a positive integer");
+  const brand = await getBrandBySlug(rt.db, values.brand);
+  if (!brand) return fail("Unknown brand " + values.brand);
+  const date = day ?? brandDay(rt.clock.now(), brand);
+  const alert = async (message: string) => {
+    const incident = {
+      brandId: brand.id,
+      level: "critical" as const,
+      kind: "service_unreachable",
+      message: date + " — " + String(redact(message)),
+      dedupeKey: "service_unreachable:" + brand.id + ":" + date,
+      at: rt.clock.now(),
+    };
+    try {
+      await raiseAlert(rt.db, incident);
+    } catch (error) {
+      // A database outage must not replace the original failure with an alert write error.
+      rt.log.error("Could not persist service alert", {
+        ...incident,
+        error: failure(error).detail,
+      });
+    }
+  };
+  try {
+    await checkStorage(rt);
+  } catch (error) {
+    const problem = failure(error);
+    if (problem.service) await alert(problem.detail);
+    if (values.verbose && problem.stack) out(problem.stack);
+    return fail(problem.detail);
+  }
   const research = await runResearch(rt, { brandSlug: values.brand, day });
   out(
     `DRY RUN  ${values.brand}  ${research.day}  research ${research.alreadyRan ? "already ran" : "complete"}`,
@@ -82,6 +122,7 @@ export async function runDay(
     );
     let stopped: string;
     let threw = false;
+    let stage: string | undefined;
     try {
       for (;;) {
         const result = await runPipeline(local, id, {
@@ -90,7 +131,8 @@ export async function runDay(
             clock.set(new Date(at));
             return Promise.resolve(true);
           },
-          onStage: (stage) => {
+          onStage: (name) => {
+            stage = name;
             changed = true;
             if (stage.startsWith("learning")) {
               if (checkpoints.has(stage)) return;
@@ -115,7 +157,14 @@ export async function runDay(
     } catch (error) {
       errors = true;
       threw = true;
-      stopped = String(redact(error instanceof Error ? error.message : String(error)));
+      const problem = failure(error, stage ? stage + " failed after retries." : "Pipeline failed.");
+      stopped = problem.detail;
+      if (values.verbose && problem.stack) out(problem.stack);
+      if (problem.service) {
+        // Publishing has already alerted before rethrowing.
+        if (stage !== "publishing") await alert(stopped);
+        return fail(id + " — " + stopped);
+      }
     }
     const video = (await getVideo(db, id))!;
     // A video held for the operator to decide is the gate working, not a failure.
@@ -127,6 +176,13 @@ export async function runDay(
         `${id}  ${idea.topic}  ${video.state}${video.holdReason ? " / " + video.holdReason : ""} — ${(stopped || video.stateDetail || "").replace(/\s+/g, " ")}`,
       );
     else if (threw) failures.push(`${id}  ${idea.topic}  error — ${stopped}`);
+    if (video.state === "needs_human" || video.state === "failed") {
+      if (values.verbose) await explainFailure(rt, id, out);
+      if (stage && (await stopDiagnostics(rt, id))?.service) {
+        await alert(stopped);
+        return fail(id + " — " + stopped);
+      }
+    }
     const pkg = (await getLatestArtifact(db, id, "package"))?.content as
       { title?: string } | undefined;
     const posts = await listPublications(db, id);
