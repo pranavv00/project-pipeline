@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs one worker agent on a brief, in its own worktree beside the repo.
 # usage: scripts/worker.sh <name> [astra|helium] [extra note file]
+#   helium runs Gemini Helium at extra-high effort; set STUDIO_AGY_MODEL to another `agy models` name to change it.
 #   <name>  a brief in docs/briefs/<name>.md; the worktree is ../piepline-wt/<name> on branch wt/<name>
 # The worker's last message is saved to .studio/runs/<name>.report.md and its full log beside it.
 # Workers do not commit. Afterwards: run `pnpm check` in the worktree, commit there, then merge.
@@ -33,7 +34,7 @@ case "$kind" in
       -s workspace-write -c sandbox_workspace_write.network_access=true \
       -o "$runs/$name.report.md" - < "$prompt" > "$runs/$name.$stamp.log" 2>&1 ;;
   helium)
-    agy -p "$(cat "$prompt")" --model gemini-helium-high --mode auto --sandbox \
+    agy -p "$(cat "$prompt")" --model "${STUDIO_AGY_MODEL:-gemini-helium-xhigh}" --mode auto --sandbox \
       > "$runs/$name.report.md" 2> "$runs/$name.$stamp.log" ;;
   *) echo "unknown worker kind: $kind" >&2; exit 2 ;;
 esac
