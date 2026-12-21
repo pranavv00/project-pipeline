@@ -10,9 +10,12 @@ export const inboxCommand: Command = {
     const lines: string[] = [];
     for (const video of await listVideos(rt.db, { states: ["needs_human"] })) {
       const { approve, targets } = await operatorActions(rt.db, video.id);
+      const fallback = (await packagedByFallback(rt.db, video.id))
+        ? "  [package built by the offline fallback]"
+        : "";
       if (video.holdReason === "reviewer_unsure" && targets.includes("packaged")) {
         lines.push(
-          `${video.id}  ${video.topic}  The reviewer was unsure. Approval is unavailable.`,
+          `${video.id}  ${video.topic}  The reviewer was unsure. Approval is unavailable.${fallback}`,
           ...(video.stateDetail ? ["  " + video.stateDetail] : []),
           `  Run the review again with pnpm studio release ${video.id} --to packaged && pnpm studio review --video ${video.id}`,
           `  Send back with pnpm studio release ${video.id} --to <stage> (choose ${targets.filter((t) => t !== "packaged").join(", ")})`,
@@ -21,10 +24,7 @@ export const inboxCommand: Command = {
         continue;
       }
       lines.push(
-        `${video.id}  ${video.topic}  ${video.heldFrom} / ${video.holdReason}  ${video.stateDetail ?? ""}` +
-          ((await packagedByFallback(rt.db, video.id))
-            ? "  [package built by the offline fallback]"
-            : ""),
+        `${video.id}  ${video.topic}  ${video.heldFrom} / ${video.holdReason}  ${video.stateDetail ?? ""}${fallback}`,
         [
           approve ? "approve " + video.id : null,
           "reject " + video.id + " --reason <text>",

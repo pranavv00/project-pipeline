@@ -6,7 +6,7 @@ import recording from "../../fixtures/agents/reviewer/How_Kestrel_changed_its_ho
 it("permits only viewer material, including inside nested input objects", () => {
   expectTypeOf<keyof ReviewerInput>().toEqualTypeOf<"video" | "package" | "sources">();
   const input: ReviewerInput = {
-    video: { frames: ["frame.png"], captions: ["Kestrel pricing"] },
+    video: { onScreen: [], frames: ["frame.png"], captions: ["Kestrel pricing"] },
     package: {
       title: "Kestrel pricing",
       caption: "Rates",

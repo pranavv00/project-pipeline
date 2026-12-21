@@ -19,7 +19,7 @@ it("stops an unrecorded topic offline with the offline message and renders nothi
       const status = await produceCommand.run({
         args: [],
         rt,
-        values: { brand: "demo", topic: "Foldable phones get cheaper" },
+        values: { brand: "demo", topic: "Foldable phones get cheaper", verbose: true },
         out: (text) => lines.push(text),
         fail: (message) => {
           errors.push(message);
@@ -31,6 +31,8 @@ it("stops an unrecorded topic offline with the offline message and renders nothi
         "needs_human — No script could be written offline for this topic",
       );
       expect(lines.join("\n")).toContain("stopped before any rendering");
+      expect(lines.join("\n")).toContain("no recording at");
+      expect(lines.join("\n")).toContain("Took ");
       expect(lines.join("\n")).not.toMatch(/Script written|Rendering/);
       const { rows } = await db.query(
         "SELECT kind FROM artifacts WHERE kind IN ('script','scene_plan','render')",

@@ -3,7 +3,7 @@ import { checkSceneText } from "@studio/agents";
 import { RENDER_FPS, RenderInput, type AspectRatio, type TimedScene } from "@studio/core";
 import { sampleVoicedLine } from "../../../render/src/samples";
 import { loadTokens } from "../../../render/src/tokens";
-import { sceneTextMetrics } from "./text-metrics";
+import { sceneTextMetrics } from "../../../render/src/text-metrics";
 
 // The two scenes the operator test found in a video the frame check had passed
 // (docs/audits/operator-test.md, defect 3): scene-1.png and scene-10.png.
@@ -32,8 +32,8 @@ function input(aspect: AspectRatio, scenes: Omit<TimedScene, "startMs" | "endMs"
 }
 
 describe("the rule-based frame check", () => {
-  it("fails a headline cut off mid-phrase and a caption that breaks a word across lines", () => {
-    const metrics = sceneTextMetrics(
+  it("fails a headline cut off mid-phrase and a caption that breaks a word across lines", async () => {
+    const metrics = await sceneTextMetrics(
       input("9:16", [
         {
           id: "S1",
@@ -57,8 +57,8 @@ describe("the rule-based frame check", () => {
     expect(captions!.map((i) => i.detail).join(" ")).toContain('("CONNECTIO / N")');
   });
 
-  it("passes the same line once the planner gives it a component that fits", () => {
-    const metrics = sceneTextMetrics(
+  it("passes the same line once the planner gives it a component that fits", async () => {
+    const metrics = await sceneTextMetrics(
       input("9:16", [
         {
           id: "S1",

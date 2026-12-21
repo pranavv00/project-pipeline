@@ -1,0 +1,32 @@
+{
+  "scores": {
+    "facts": {
+      "score": 4,
+      "reason": "The lab log traces line 41 to line 3 with tmpl-ts 0.4 and the nightly API."
+    },
+    "originality": {
+      "score": 4,
+      "reason": "Following one misspelt property through the editor explains the mapping without quoting the log."
+    },
+    "policy": {
+      "score": 4,
+      "reason": "The experimental flag and plugin requirement are explicit."
+    },
+    "brand_fit": {
+      "score": 4,
+      "reason": "The practical editor demo fits the tech bulletin and returns to the fix after the news briefs."
+    },
+    "quality": {
+      "score": 4,
+      "reason": "The opening shows user.nmae on the highlighted row. The closing card shows user.name."
+    },
+    "sameness": {
+      "score": 4,
+      "reason": "The two editor views bracket the line number and the recap compares both files."
+    }
+  },
+  "summary": "The template example makes the mapping and its plugin dependency clear.",
+  "confident": true,
+  "originalityIn": "script",
+  "thumbnail": 1
+}

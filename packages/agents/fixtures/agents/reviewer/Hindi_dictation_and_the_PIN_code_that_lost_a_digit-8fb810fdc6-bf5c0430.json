@@ -1,0 +1,32 @@
+{
+  "scores": {
+    "facts": {
+      "score": 4,
+      "reason": "Both charts match the test log, including 90% versus 70% exact matches. The example loses one zero from 560034."
+    },
+    "originality": {
+      "score": 4,
+      "reason": "The dispatch decision gives the benchmark a practical consequence."
+    },
+    "policy": {
+      "score": 4,
+      "reason": "The narration identifies the test set and consent and uses fictional addresses."
+    },
+    "brand_fit": {
+      "score": 4,
+      "reason": "The comparison of Hindi and mixed addresses is useful to Indian delivery teams."
+    },
+    "quality": {
+      "score": 4,
+      "reason": "The paired bars and the highlighted transcript make the different measures easy to distinguish."
+    },
+    "sameness": {
+      "score": 4,
+      "reason": "The paired recording setup leads to two charts, a single error and a read-back decision."
+    }
+  },
+  "summary": "The missing zero shows why exact PIN accuracy matters.",
+  "confident": true,
+  "originalityIn": "script",
+  "thumbnail": 1
+}

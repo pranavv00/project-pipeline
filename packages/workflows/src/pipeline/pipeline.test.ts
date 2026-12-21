@@ -3,6 +3,7 @@ import { allowRehearsalScripts } from "@studio/agents";
 import type { ReviewCheck } from "@studio/core";
 import { listPublications, listReviews, setPublishingPaused, getVideo } from "@studio/db";
 import { temporary } from "../../../media/src/ffmpeg/run";
+import { offlineSources } from "../review/checks";
 import { setup } from "./fixture";
 import { runPipeline } from "./local";
 
@@ -59,9 +60,19 @@ it("joins duplicate research-to-measured runs and captures three ages per platfo
 it("repairs the writer's rejected script and renders a new version", () =>
   scenario(
     async ({ rt, id, options, driver }) => {
-      // The rewrite after the planted send-back has no recording of its own; rehearse one.
+      // Only the test rewrite cites the research lead directly.
       allowRehearsalScripts(rt.agents);
-      expect(await runPipeline(rt, id, options)).toMatchObject({ state: "measured" });
+      const result = await runPipeline(rt, id, {
+        ...options,
+        review: {
+          ...options.review,
+          readSource: (url) =>
+            url === "https://www.reddit.com/r/technology/comments/demo0/"
+              ? Promise.resolve("Recorded source for the app store decision in India.")
+              : offlineSources(url),
+        },
+      });
+      expect(result, result.reason).toMatchObject({ state: "measured" });
       expect(driver).toHaveBeenCalledTimes(2);
       expect(await listReviews(rt.db, id)).toMatchObject([
         { sendBackTo: "writer" },
@@ -115,8 +126,6 @@ it("resumes past a crash, honors the switch at delivery and resumes on release",
 it.each(["quality", "sameness"] as const)("repairs %s without rewriting the script", (check) =>
   scenario(
     async ({ rt, id, options, driver }) => {
-      // The rewrite after the planted send-back has no recording of its own; rehearse one.
-      allowRehearsalScripts(rt.agents);
       expect(await runPipeline(rt, id, options)).toMatchObject({ state: "measured" });
       expect(driver).toHaveBeenCalledTimes(2);
       const { rows } = await rt.db.query<{ kind: string }>(

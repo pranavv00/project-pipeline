@@ -7,7 +7,7 @@
       "props": {
         "device": "browser",
         "title": "card.tmpl",
-        "lines": ["<div class=\"card\">", "  <h2>Profile</h2>", "  {{ user.nmae }}"],
+        "lines": ["3   {{ user.nmae }}", "Reported in generated code", "Line 41"],
         "badge": "Typo here"
       },
       "lineIds": ["L1"],
@@ -59,7 +59,7 @@
       "id": "S6",
       "component": "stat_callout",
       "props": {
-        "value": "₹33,000",
+        "value": "\u20b933,000",
         "label": "Satellite kit at PIN 341001, waitlist only"
       },
       "lineIds": ["L6"],

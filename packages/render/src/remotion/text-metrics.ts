@@ -1,10 +1,10 @@
-import type { SceneTextMetrics, TextBlockMetrics } from "@studio/agents";
+import type { SceneTextMetrics, TextBlockMetrics } from "../text-metrics";
 import { COMPONENT_PROPS, type ComponentId, type RenderInput } from "@studio/core";
-import { captionLayout } from "../../../render/src/remotion/caption-layer";
-import type { ComponentDef } from "../../../render/src/remotion/component-types";
-import { COMPONENTS } from "../../../render/src/remotion/components/index";
-import { sceneContext } from "../../../render/src/remotion/scene";
-import type { PlacedText } from "../../../render/src/layout/text";
+import { captionLayout } from "./caption-layer";
+import type { ComponentDef } from "./component-types";
+import { COMPONENTS } from "./components/index";
+import { drawsOwnCaptions, sceneContext } from "./scene";
+import type { PlacedText } from "../layout/text";
 
 // Ten samples a second catches every caption page and every kinetic page.
 const STEP_MS = 100;
@@ -33,7 +33,7 @@ export function sceneTextMetrics(input: RenderInput): SceneTextMetrics[] {
       const frame = Math.floor(((ms - scene.startMs) * input.fps) / 1000);
       for (const [key, placed] of Object.entries(def.layout(props, ctx, frame).texts))
         add(key, placed);
-      const caption = captionLayout(input, ms);
+      const caption = !drawsOwnCaptions(scene.component) && captionLayout(input, ms);
       if (caption) add("caption", caption.block);
     }
     return { sceneId: scene.id, props: scene.props, blocks: [...blocks.values()] };

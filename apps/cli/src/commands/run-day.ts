@@ -1,4 +1,4 @@
-import { ManualClock, redact } from "@studio/core";
+import { ManualClock, redact, type HoldReason } from "@studio/core";
 import { getLatestArtifact, getVideo, listPublications } from "@studio/db";
 import {
   createRuntime,
@@ -9,6 +9,14 @@ import {
 } from "@studio/workflows";
 import type { PipelineOptions } from "@studio/workflows";
 import type { Command, CommandContext } from "../command";
+
+/** Holds that mean a step broke. Every other hold is a decision waiting for the operator. */
+const BROKEN: ReadonlySet<HoldReason> = new Set([
+  "stage_failed",
+  "reviewer_unavailable",
+  "budget_exceeded",
+  "publish_unconfirmed",
+]);
 
 export const runDayCommand: Command = {
   name: "run-day",
@@ -110,10 +118,10 @@ export async function runDay(
       stopped = String(redact(error instanceof Error ? error.message : String(error)));
     }
     const video = (await getVideo(db, id))!;
-    // A topic waiting for the operator is the gate working, not a failure.
+    // A video held for the operator to decide is the gate working, not a failure.
     if (
       video.state === "failed" ||
-      (video.state === "needs_human" && video.holdReason !== "awaiting_approval")
+      (video.state === "needs_human" && BROKEN.has(video.holdReason ?? "stage_failed"))
     )
       failures.push(
         `${id}  ${idea.topic}  ${video.state}${video.holdReason ? " / " + video.holdReason : ""} — ${(stopped || video.stateDetail || "").replace(/\s+/g, " ")}`,

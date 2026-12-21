@@ -1,0 +1,32 @@
+{
+  "scores": {
+    "facts": {
+      "score": 4,
+      "reason": "The notice makes submission decisive. The timeline correctly separates 31 December from 1 January."
+    },
+    "originality": {
+      "score": 4,
+      "reason": "The Friday build scenario turns the notice into a practical release decision."
+    },
+    "policy": {
+      "score": 4,
+      "reason": "The draft on sideloading is separated from the rule in force."
+    },
+    "brand_fit": {
+      "score": 4,
+      "reason": "The lead addresses developers in India and the short follow-ups fit the daily format."
+    },
+    "quality": {
+      "score": 4,
+      "reason": "The highlighted field matches the caption. The two prompts underneath explain recipient and purpose."
+    },
+    "sameness": {
+      "score": 4,
+      "reason": "The close-up now explains one field while the later checklist covers the whole release."
+    }
+  },
+  "summary": "The form now highlights the declaration and explains what to enter.",
+  "confident": true,
+  "originalityIn": "script",
+  "thumbnail": 2
+}

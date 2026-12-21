@@ -43,7 +43,7 @@ import { temporary } from "../../../media/src/ffmpeg/run";
 import { renderProduction, type Delivery } from "../../../render/src/driver/index";
 import { loadTokens } from "../../../render/src/tokens";
 import type { Runtime } from "../runtime";
-import { sceneTextMetrics } from "./text-metrics";
+import { sceneTextMetrics } from "../../../render/src/text-metrics";
 import type { ProductionActivities, Outcome, Problem } from "./types";
 
 export interface ProductionOptions {
@@ -405,7 +405,7 @@ export function createProductionActivities(
               return checkFrames(producer(await feedback(videoId)), {
                 frames,
                 aspect,
-                text: sceneTextMetrics(renderInput(planned, voice, script, aspect)),
+                text: await sceneTextMetrics(renderInput(planned, voice, script, aspect)),
                 scope,
                 notes: await notesForRole("vision_check", brand.slug),
               });

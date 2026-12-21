@@ -41,7 +41,7 @@
       "score": 60
     }
   ],
-  "summary": "We tested Mynah Speech 1.2 on 120 Hindi and 120 mixed Hindi-English delivery addresses from 12 speakers. Word error rate was 8% and 15%, but the PIN code tells the real story: exact in 90% of Hindi clips and 70% of mixed ones, mostly from a double zero written as one. Reading the PIN back before dispatch would have caught every error.",
+  "summary": "We tested Mynah Speech 1.2 on 120 Hindi and 120 mixed Hindi-English delivery addresses from 12 speakers. Word error rates were 8% and 15%. The model got the PIN exactly right in 90% of Hindi clips and 70% of mixed clips. In one recording it dropped a zero. A read-back and a tap to confirm could flag each wrong PIN in our sample.",
   "tags": [
     "hindi speech recognition",
     "speech to text",
