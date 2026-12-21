@@ -8,6 +8,7 @@ import {
 } from "@studio/core";
 import { CollageReel } from "./collage";
 import { DataReel } from "./data";
+import { ExplainerReel } from "./explainer";
 import { EditorialReel } from "./editorial";
 import { MinimalReel } from "./minimal";
 
@@ -18,7 +19,7 @@ export const REEL_COMPOSITION_ID = "Reel";
 export const IMPLEMENTED_REEL_LOOKS = [
   "minimal",
   "editorial",
-  "collage", "data"] as const satisfies readonly LookId[];
+  "collage", "data", "explainer"] as const satisfies readonly LookId[];
 
 export interface ReelProps extends Record<string, unknown> {
   plan: EditPlan;
@@ -93,6 +94,8 @@ export function ReelComposition(props: ReelProps) {
       return <EditorialReel {...viewProps} />;
     case "data":
       return <DataReel {...viewProps} />;
+    case "explainer":
+      return <ExplainerReel {...viewProps} />;
     default:
       throw new Error(
         `reel look "${plan.look.id}" is not implemented yet; available: ${IMPLEMENTED_REEL_LOOKS.join(", ")}`,

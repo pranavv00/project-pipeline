@@ -63,3 +63,4 @@ export {
 export { EditorialReel, EDITORIAL_LAYOUTS, buildEditorialWindows } from "./editorial";
 export { CollageReel } from "./collage";
 export { DataReel } from "./data";
+export { ExplainerReel } from "./explainer";
