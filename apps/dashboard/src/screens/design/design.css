@@ -1,0 +1,194 @@
+/* /design: the system on one page. Only layout for the specimens lives here. */
+@layer screens {
+  .design {
+    max-width: 1180px;
+  }
+  .rules {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 0 var(--space-7);
+  }
+  .rules li {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    gap: 2px var(--space-2);
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line-subtle);
+    font-size: var(--text-sm);
+  }
+  .rules b {
+    color: var(--text-strong);
+    font-weight: var(--weight-medium);
+  }
+  .rules li > span:last-child {
+    grid-column: 2;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+  .tones td,
+  .tones th {
+    vertical-align: middle;
+  }
+  .tint {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--t-bg);
+    color: var(--t-text);
+    font-size: var(--text-xs);
+  }
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: var(--space-4) var(--space-3);
+  }
+  .swatch {
+    display: grid;
+    gap: 3px;
+    font-size: var(--text-xs);
+  }
+  .swatch-chip {
+    height: 48px;
+    border-radius: var(--radius-md);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .swatch-name {
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+  }
+  .swatch-value {
+    color: var(--text-faint);
+    font-size: var(--text-2xs);
+    overflow-wrap: anywhere;
+  }
+  .type-scale {
+    display: grid;
+  }
+  .type-row {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: var(--space-4);
+    align-items: baseline;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line-subtle);
+    color: var(--text-strong);
+    line-height: 1.25;
+  }
+  .type-row > span:first-child {
+    font-size: var(--text-2xs);
+  }
+  .token-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-8);
+  }
+  .space-row {
+    display: grid;
+    grid-template-columns: 90px auto 1fr;
+    gap: var(--space-3);
+    align-items: center;
+    font-size: var(--text-2xs);
+  }
+  .space-bar {
+    height: 8px;
+    border-radius: 1px;
+    background: var(--text-faint);
+  }
+  .radius-box {
+    display: block;
+    width: 56px;
+    height: 40px;
+    background: var(--surface-3);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .radius-box.raised {
+    background: var(--surface-4);
+  }
+  .labelled {
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+    align-content: start;
+  }
+  .labelled > span:last-child {
+    color: var(--text-faint);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+  }
+  .motion {
+    display: grid;
+    align-content: start;
+  }
+  .motion > div {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--line-subtle);
+    font-size: var(--text-xs);
+  }
+  .states {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: var(--space-4);
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line-subtle);
+  }
+  .states-label {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
+  .states-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .card-states {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--space-5);
+  }
+  .card-states .labelled > .card {
+    width: 100%;
+  }
+  .lane-states {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--space-5);
+  }
+  .lane-states .labelled > .lane {
+    width: 100%;
+    margin: 0;
+  }
+  .meters {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--space-5);
+    margin-top: var(--space-3);
+  }
+  .overlay-statics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-7);
+    align-items: flex-start;
+    margin-bottom: var(--space-4);
+  }
+  .static {
+    position: static;
+    transform: none;
+    animation: none;
+  }
+  .toast.static {
+    width: 440px;
+    max-width: 100%;
+  }
+  @media (max-width: 760px) {
+    .token-grid,
+    .states,
+    .type-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

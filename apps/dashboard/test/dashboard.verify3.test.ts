@@ -11,6 +11,8 @@ import {
   applyVideoEvent,
   createVideo,
   getVideoPosition,
+  listReviews,
+  listPublications,
   readBoard,
   saveArtifact,
   saveReview,
@@ -20,6 +22,12 @@ import {
 import { createTestDb, PASSING_SCORES } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import type * as Runtime from "../src/runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { Actions } from "../src/screens/today/card";
+import { inboxCommand } from "../../cli/src/commands/inbox";
+import { approveCommand } from "../../cli/src/commands/approve";
+import { releaseCommand } from "../../cli/src/commands/release";
 import { decide } from "../src/actions";
 import { prepareDelivery, approved } from "../../../packages/publisher/src/contracts";
 import { createPublisher } from "../../../packages/publisher/src/index";
@@ -27,6 +35,7 @@ import { arrival, fixture } from "../../../packages/publisher/src/simulation";
 import {
   createRuntime,
   decideVideo,
+  operatorActions,
   runPublishing,
   type Runtime as StudioRuntime,
 } from "../../../packages/workflows/src/index";
@@ -139,19 +148,61 @@ it("dashboard refuses to approve past an unavailable reviewer", async () => {
   expect((await getVideoPosition(db, id)).state).toBe("needs_human");
 });
 
-it("CLI approval of an unsure review leaves a publishable sign-off", async () => {
+async function expectUnsureHold(id: VideoId) {
+  expect(await getVideoPosition(db, id)).toMatchObject({
+    state: "needs_human",
+    holdReason: "reviewer_unsure",
+  });
+  expect(await listReviews(db, id)).toMatchObject([{ reviewer: "claude", verdict: "needs_human" }]);
+  expect(await approved(db, id)).toBeUndefined();
+  const publisher = createPublisher({ db, clock, store: new DiskStore(dir), dryRun: true });
+  await expect(publisher.schedule(id)).rejects.toThrow("Current review required");
+  expect(await listPublications(db, id)).toEqual([]);
+}
+
+it("CLI refuses unsure approval and offers another review, rework or rejection", async () => {
   const id = await heldAfterReview("needs_human", "reviewer_unsure");
-  await decideVideo(db, id, { type: "approve" }, clock.now());
-  expect(await approved(db, id)).toBeDefined();
+  const out = vi.fn();
+  const ctx = { rt: await studio(), args: [id], values: {}, out, fail: () => 1 };
+  await inboxCommand.run({ ...ctx, args: [] });
+  const inbox = out.mock.calls[0]![0] as string;
+  expect(inbox).toContain("Run the review again");
+  expect(inbox).toContain("release " + id + " --to packaged");
+  expect(inbox).toContain("review --video " + id);
+  expect(inbox).toContain("rendered");
+  expect(inbox).toContain("reject " + id);
+  expect(inbox).not.toContain("approve " + id);
+  await expect(approveCommand.run(ctx)).rejects.toThrow(/Approval refused.*reviewer was unsure/);
+  await expectUnsureHold(id);
+  expect(await releaseCommand.run({ ...ctx, values: { to: "packaged" } })).toBe(0);
+  expect((await getVideoPosition(db, id)).state).toBe("packaged");
 });
 
-// BUG: dashboard approval writes no operator sign-off, so an approved unsure/exhausted review is refused by the scheduler and bounces back to needs_human.
-it("dashboard approval of an unsure review can be scheduled", async () => {
+it("dashboard refuses unsure approval and offers another review, rework or rejection", async () => {
   const id = await heldAfterReview("needs_human", "reviewer_unsure");
-  expect(await decide(await displayed(id, "reviewed"))).toEqual({ ok: true });
-  expect((await getVideoPosition(db, id)).state).toBe("reviewed");
-  const publisher = createPublisher({ db, clock, store: new DiskStore(dir), dryRun: true });
-  await expect(publisher.schedule(id)).resolves.toHaveLength(2);
+  const card = (await readBoard(db, "dry_run", clock.now())).find((c) => c.id === id)!;
+  const actions = await operatorActions(db, id);
+  // The decision's buttons on Today, from the same helper the CLI uses.
+  const html = renderToStaticMarkup(
+    createElement(Actions, {
+      card: { ...card, ...actions, name: "Demo", slug: "demo", zone: "Asia/Kolkata" },
+      onAct: () => {},
+      onReject: () => {},
+      rejecting: false,
+    }),
+  );
+  expect(html).toContain("Run the review again");
+  expect(html).toContain("Package again");
+  expect(html).toContain("Reject");
+  expect(html).not.toContain("Approve video");
+  for (const target of ["approve", "reviewed"]) {
+    const result = await decide(await displayed(id, target));
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.message).toMatch(/Approval refused.*reviewer was unsure/);
+  }
+  await expectUnsureHold(id);
+  expect(await decide(await displayed(id, "packaged"))).toEqual({ ok: true });
+  expect((await getVideoPosition(db, id)).state).toBe("packaged");
 });
 
 async function studio(): Promise<StudioRuntime> {
@@ -163,21 +214,18 @@ const wake = (at: number) => {
 };
 
 // BUG: dashboard release to scheduled does not reopen held publications, so a visibility hold is re-escalated instead of re-checked.
-it(
-  "dashboard release of a visibility hold re-checks and settles without resending",
-  async () => {
-    const rt = await studio();
-    const id = await arrival(db, clock, size);
-    const fake = rt.publisher.fake!;
-    fake.youtube.script.push("private");
-    fake.instagram.script.push("private");
-    expect((await runPublishing(rt, id, wake)).state).toBe("needs_human");
-    fake.youtube.posts[0]!.visible = true;
-    expect(await decide(await displayed(id, "scheduled"))).toEqual({ ok: true });
-    expect((await runPublishing(rt, id, wake)).state).toBe("published");
-    expect(fake.youtube.posts).toHaveLength(1);
-  },
-);
+it("dashboard release of a visibility hold re-checks and settles without resending", async () => {
+  const rt = await studio();
+  const id = await arrival(db, clock, size);
+  const fake = rt.publisher.fake!;
+  fake.youtube.script.push("private");
+  fake.instagram.script.push("private");
+  expect((await runPublishing(rt, id, wake)).state).toBe("needs_human");
+  fake.youtube.posts[0]!.visible = true;
+  expect(await decide(await displayed(id, "scheduled"))).toEqual({ ok: true });
+  expect((await runPublishing(rt, id, wake)).state).toBe("published");
+  expect(fake.youtube.posts).toHaveLength(1);
+});
 
 it("dashboard release after a replaced render still uploads nothing", async () => {
   const rt = await studio();
@@ -209,9 +257,13 @@ it("refuses a decision from a stale screen", async () => {
 
 // BUG: the Accounts page renders the OAuth authorization code into the page HTML as a hidden input.
 it("never renders an OAuth code into a dashboard page", async () => {
-  const page = await readFile(
-    resolve(import.meta.dirname, "../src/app/[[...screen]]/page.tsx"),
-    "utf8",
-  );
-  expect(page).not.toMatch(/name="code"/);
+  // Every file that renders the Accounts screen, including the shared channels table.
+  for (const file of [
+    "../src/app/(console)/accounts/page.tsx",
+    "../src/screens/accounts/accounts.tsx",
+    "../src/screens/channels/channels.tsx",
+  ]) {
+    const page = await readFile(resolve(import.meta.dirname, file), "utf8");
+    expect(page).not.toMatch(/name="code"/);
+  }
 });

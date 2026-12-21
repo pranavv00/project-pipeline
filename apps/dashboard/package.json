@@ -10,16 +10,18 @@
     "smoke": "node --import tsx test/smoke.ts"
   },
   "dependencies": {
+    "@remotion/player": "4.0.550",
+    "@studio/agents": "workspace:*",
     "@studio/core": "workspace:*",
     "@studio/db": "workspace:*",
-    "@studio/agents": "workspace:*",
     "@studio/publisher": "workspace:*",
     "@studio/render": "workspace:*",
     "@studio/storage": "workspace:*",
+    "kbar": "1.1.0",
+    "lucide-react": "1.94.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@remotion/player": "4.0.550",
     "remotion": "4.0.550"
   },
   "devDependencies": {

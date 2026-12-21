@@ -1,4 +1,5 @@
 // https://vitest.dev/api/vi.html#vi-mock
+import { DAY, type VideoId } from "@studio/core";
 import type * as Runtime from "../src/runtime";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import {
@@ -31,7 +32,7 @@ import {
 import { createTestDb, createVideoAt, recordTestReview } from "@studio/db/testing";
 import { autonomy, decide, pause, switchPublishing, connectFake } from "../src/actions";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Learning } from "../src/learning";
+import { Learning } from "../src/screens/brain/learning";
 import { operatorActions } from "../../../packages/workflows/src/publishing/operator";
 
 let db: Db;
@@ -271,36 +272,61 @@ it("never shows dry-run results as live performance", async () => {
   const brand = (await getBrand(db, brandId))!;
   const account = await ensureAccount(db, brandId, "youtube", "dry_run");
   for (const mode of ["dry_run", "live"] as const) {
-    // Separate slots: one account holds one booking per slot whatever the mode.
-    const published = new Date(mode === "live" ? "2026-12-10T13:00:00Z" : "2026-12-11T13:00:00Z");
-    const id = await createVideoAt(db, "scheduled", { topic: "Measured " + mode });
-    await updateVideoEditorial(db, id, { styleId: NEWS_STYLE_ID });
-    await db.query(
-      `INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,status,confirmed_at,published_at,platform_post_id,mode,style_version)
- VALUES ($1,$2,'youtube',$3,$4,'confirmed',$4,$4,$3,$5,'v1')`,
-      [id, account.id, "learn-" + mode, published, mode],
-    );
-    await db.query(
-      `INSERT INTO metrics(publication_id,checkpoint,captured_at,stats)
- SELECT id,'24h',$2::timestamptz,$3::jsonb FROM publications WHERE idempotency_key=$1`,
-      [
-        "learn-" + mode,
-        new Date(+published + 24 * 3600_000),
-        JSON.stringify({ views: mode === "live" ? 111 : 99999 }),
-      ],
-    );
+    const videoIds: VideoId[] = [];
+    const views = mode === "live" ? 111 : 99999;
+    for (let i = 0; i < 10; i++) {
+      const published = new Date(+now - (8 + i) * DAY - (mode === "live" ? 3600_000 : 0));
+      const measured = new Date(+published + 7 * DAY);
+      const id = await createVideoAt(db, "scheduled", { topic: "Measured " + mode });
+      videoIds.push(id);
+      await updateVideoEditorial(db, id, { styleId: NEWS_STYLE_ID });
+      await db.query(
+        `WITH post AS (
+           INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,status,confirmed_at,published_at,platform_post_id,mode,style_version)
+           VALUES ($1,$2,'youtube',$3,$4,'confirmed',$4,$4,$3,$5,'v1') RETURNING id
+         )
+         INSERT INTO metrics(publication_id,checkpoint,captured_at,stats)
+         SELECT id,'24h',$6::timestamptz,$8::jsonb FROM post
+         UNION ALL SELECT id,'7d',$7::timestamptz,$8::jsonb FROM post`,
+        [
+          id,
+          account.id,
+          "learn-" + id,
+          published,
+          mode,
+          new Date(+published + DAY),
+          measured,
+          JSON.stringify({ views }),
+        ],
+      );
+      await applyVideoEvent(
+        db,
+        id,
+        { type: "publish_confirmed" },
+        { actor: "test", at: published },
+      );
+      await applyVideoEvent(db, id, { type: "metrics_collected" }, { actor: "test", at: measured });
+    }
     await db.query(
       `INSERT INTO lessons(brand_id,mode,evidence_key,statement,evidence,evidence_count,status,created_at)
- VALUES ($1,$2,$2,$3,'{}',10,$4,$5)`,
-      [brandId, mode, "Lesson from " + mode, mode === "live" ? "active" : "retired", published],
+       VALUES ($1,$2,$2,$3,$4::jsonb,$5,$6,$7)`,
+      [
+        brandId,
+        mode,
+        "Lesson from " + mode,
+        JSON.stringify({ platform: "youtube", videoIds }),
+        videoIds.length,
+        mode === "live" ? "active" : "retired",
+        now,
+      ],
     );
   }
   const live = await readLearning(db, brandId, "live", now);
-  expect(live.posts.map((p) => p.topic)).toEqual(["Measured live"]);
+  expect(live.posts.map((p) => p.topic)).toEqual(Array(10).fill("Measured live"));
   expect(live.posts[0]!.readings["24h"]?.stats.views).toBe(111);
   expect(live.lessons.map((l) => l.statement)).toEqual(["Lesson from live"]);
   const dry = await readLearning(db, brandId, "dry_run", now);
-  expect(dry.posts.map((p) => p.topic)).toEqual(["Measured dry_run"]);
+  expect(dry.posts.map((p) => p.topic)).toEqual(Array(10).fill("Measured dry_run"));
   expect(dry.lessons.map((l) => l.statement)).toEqual(["Lesson from dry_run"]);
   expect(JSON.stringify(await readPerformance(db, now))).not.toContain("99999");
 
@@ -310,10 +336,12 @@ it("never shows dry-run results as live performance", async () => {
   expect(liveHtml).toContain("Measured live");
   expect(liveHtml).not.toContain("Measured dry_run");
   expect(liveHtml).not.toContain("99999");
-  expect(liveHtml).not.toContain("Simulated");
+  expect(liveHtml).not.toMatch(/simulated|dry run/i);
   const dryHtml = await html("dry_run");
-  expect(dryHtml).toContain("not live performance");
-  expect(dryHtml).toContain("Simulated · dry run");
+  // Dry-run figures are labelled as simulated before any of them is shown.
+  const label = dryHtml.indexOf("Dry run: every figure here comes from simulated platforms");
+  expect(label).toBeGreaterThanOrEqual(0);
+  expect(label).toBeLessThan(dryHtml.indexOf("Measured dry_run"));
   expect(dryHtml).not.toContain("Measured live");
   expect(dryHtml).toContain("10 videos of evidence");
   // Posting-time advice always carries its sample size.

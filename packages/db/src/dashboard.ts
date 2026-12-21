@@ -4,6 +4,7 @@ import {
   type ActiveState,
   type AutonomyMode,
   type BrandId,
+  type HoldReason,
   type Platform,
   type PublishMode,
   type ReviewScores,
@@ -22,12 +23,14 @@ interface BoardRow {
   topic: string;
   state: VideoState;
   held_from: ActiveState | null;
-  hold_reason: string | null;
+  hold_reason: HoldReason | null;
   state_detail: string | null;
   updated_at: Date;
   freshness_deadline: Date | null;
   source: string | null;
   verdict_reason: string | null;
+  candidate_url: string | null;
+  score: number | null;
   velocity: number | null;
   outlier_score: number | null;
   activity: string | null;
@@ -38,6 +41,7 @@ interface BoardRow {
   reviewed: boolean;
   thumbnail: string | null;
   render: string | null;
+  sensitive: boolean;
 }
 interface Attempt {
   video_id: VideoId;
@@ -49,8 +53,20 @@ interface Attempt {
 }
 type Outcome = Pick<
   Publication,
-  "video_id" | "platform" | "status" | "status_reason" | "slot_at" | "confirmed_at" | "slot_reason"
-> & { platform_url: string | null; today: boolean };
+  | "id"
+  | "video_id"
+  | "platform"
+  | "status"
+  | "status_reason"
+  | "slot_at"
+  | "confirmed_at"
+  | "slot_reason"
+> & {
+  platform_url: string | null;
+  today: boolean;
+  /** The newest metrics reading, if one was captured: the post's first numbers. */
+  first: { checkpoint: string; stats: Record<string, number> } | null;
+};
 
 /** Active work and today's confirmations, including split outcomes on a single video. */
 export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
@@ -58,13 +74,15 @@ export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
     await db.query<Outcome>(
       `
  WITH posts AS (
- SELECT p.video_id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,p.platform_url,
+ SELECT p.id,p.video_id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,p.platform_url,
  p.status='confirmed' AND p.confirmed_at <= $2 AND
  (p.confirmed_at AT TIME ZONE (b.profile->>'timezone'))::date =
  ($2::timestamptz AT TIME ZONE (b.profile->>'timezone'))::date AS today
  FROM publications p JOIN accounts a ON a.id=p.account_id JOIN brands b ON b.id=a.brand_id
  WHERE p.mode=$1)
- SELECT * FROM posts WHERE video_id IN (
+ SELECT posts.*,(SELECT jsonb_build_object('checkpoint',m.checkpoint,'stats',m.stats) FROM metrics m
+ WHERE m.publication_id=posts.id AND m.captured_at<=$2 ORDER BY m.captured_at DESC LIMIT 1) AS first
+ FROM posts WHERE video_id IN (
  SELECT video_id FROM posts WHERE today OR status NOT IN ('confirmed','cancelled'))
  ORDER BY slot_at`,
       [mode, now],
@@ -73,8 +91,8 @@ export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
   const rows = (
     await db.query<BoardRow>(
       `
- SELECT v.id,v.brand_id,v.topic,v.state,v.held_from,v.hold_reason,v.state_detail,v.updated_at,v.freshness_deadline,
- c.source,c.verdict_reason,c.velocity,c.outlier_score,g.activity,g.detail,g.updated_at AS progress_at,
+ SELECT v.id,v.brand_id,v.topic,v.state,v.held_from,v.hold_reason,coalesce(v.state_detail,(SELECT detail FROM delivery_holds WHERE video_id=v.id)) AS state_detail,v.updated_at,v.freshness_deadline,
+ v.sensitive,c.source,c.verdict_reason,c.url AS candidate_url,c.score,c.velocity,c.outlier_score,g.activity,g.detail,g.updated_at AS progress_at,
  (SELECT max(id) FROM video_events WHERE video_id=v.id) AS revision,
  pkg.id AS package_id,v.review_on_file AND EXISTS(SELECT FROM reviews r WHERE r.video_id=v.id AND r.package_artifact_id=pkg.id) AS reviewed,
  (SELECT id FROM artifacts WHERE video_id=v.id AND kind='thumbnail' AND storage_key IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS thumbnail,
@@ -96,7 +114,11 @@ export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
     posts: outcomes.filter((p) => p.video_id === row.id),
     reviews: reviews.filter((r) => r.video_id === row.id),
     targets: row.held_from
-      ? releaseTargets({ heldFrom: row.held_from, reviewOnFile: row.reviewed })
+      ? releaseTargets({
+          heldFrom: row.held_from,
+          holdReason: row.hold_reason,
+          reviewOnFile: row.reviewed,
+        })
       : [],
   }));
 }
@@ -185,16 +207,17 @@ export async function readResearch(db: Queryable, brand: Brand, now: Date) {
 /** Resolve configured wall times, booked slots and channel receipts in the publisher's mode. */
 export async function readChannels(db: Queryable, brand: Brand, mode: PublishMode, now: Date) {
   const zone = brand.profile.timezone;
-  const slots = (
-    await db.query<{
-      platform: Platform;
-      time: string;
-      at: Date;
-      today: boolean;
-      status: string | null;
-      video_id: VideoId | null;
-    }>(
-      `
+  const [slots, accounts] = await Promise.all([
+    db
+      .query<{
+        platform: Platform;
+        time: string;
+        at: Date;
+        today: boolean;
+        status: string | null;
+        video_id: VideoId | null;
+      }>(
+        `
  WITH days AS (SELECT ($1::timestamptz AT TIME ZONE $2)::date+n AS day,n FROM generate_series(0,7) n),
  times AS (SELECT s->>'platform' AS platform,s->>'time' AS time,day+(s->>'time')::time AS wall,n=0 AS today FROM days
  CROSS JOIN jsonb_array_elements($3::jsonb) s WHERE s->'days' @> to_jsonb(extract(dow FROM day)::int))
@@ -202,33 +225,34 @@ export async function readChannels(db: Queryable, brand: Brand, mode: PublishMod
  LEFT JOIN accounts a ON a.brand_id=$4 AND a.platform=t.platform
  LEFT JOIN publications p ON p.account_id=a.id AND p.mode=$5 AND p.slot_at=t.wall AT TIME ZONE $2 AND p.status NOT IN ('failed','cancelled')
  WHERE (t.wall AT TIME ZONE $2) AT TIME ZONE $2=t.wall ORDER BY at`,
-      [now, zone, JSON.stringify(brand.profile.postingSlots), brand.id, mode],
-    )
-  ).rows;
-  const accounts = (
-    await db.query<
-      Pick<
-        Account,
-        | "id"
-        | "platform"
-        | "status"
-        | "status_reason"
-        | "last_health_check_at"
-        | "token_obtained_at"
-        | "token_expires_at"
-        | "external_id"
-        | "mode"
-      > & { last: Date | null; total: number; cap: number | null }
-    >(
-      `
+        [now, zone, JSON.stringify(brand.profile.postingSlots), brand.id, mode],
+      )
+      .then((r) => r.rows),
+    db
+      .query<
+        Pick<
+          Account,
+          | "id"
+          | "platform"
+          | "status"
+          | "status_reason"
+          | "last_health_check_at"
+          | "token_obtained_at"
+          | "token_expires_at"
+          | "external_id"
+          | "mode"
+        > & { last: Date | null; total: number; cap: number | null }
+      >(
+        `
  SELECT a.id,a.platform,a.mode,a.status,a.status_reason,a.last_health_check_at,a.token_obtained_at,a.token_expires_at,a.external_id,
  (a.health->>'limit')::int AS cap,max(p.confirmed_at) AS last,
  count(p.id) FILTER(WHERE (p.confirmed_at AT TIME ZONE $3)::date=($4::timestamptz AT TIME ZONE $3)::date) AS total
  FROM accounts a LEFT JOIN publications p ON p.account_id=a.id AND p.mode=$2 AND p.status='confirmed' AND p.confirmed_at<=$4
  WHERE a.brand_id=$1 GROUP BY a.id`,
-      [brand.id, mode, zone, now],
-    )
-  ).rows;
+        [brand.id, mode, zone, now],
+      )
+      .then((r) => r.rows),
+  ]);
   return Promise.all(
     (["youtube", "instagram"] as const).map(async (platform) => {
       const existing = accounts.find((a) => a.platform === platform);
@@ -402,4 +426,218 @@ export async function readLearning(db: Queryable, brandId: BrandId, mode: Publis
     )
   ).rows;
   return { mode, posts, lessons, experiments };
+}
+
+/**
+ * A cheap fingerprint of everything the console shows live. The browser polls it and refreshes
+ * the page only when it changes, so a quiet board costs one small query every few seconds.
+ */
+export async function readLiveStamp(db: Queryable, mode: PublishMode) {
+  const row = (
+    await db.query<{ stamp: string; heartbeat: Date | null }>(
+      `SELECT concat_ws(':',
+ (SELECT max(id) FROM video_events),
+ (SELECT max(updated_at) FROM videos),
+ (SELECT max(updated_at) FROM video_progress),
+ (SELECT max(updated_at) FROM publications WHERE mode=$1),
+ (SELECT max(captured_at) FROM metrics),
+ (SELECT max(updated_at) FROM accounts),
+ (SELECT max(updated_at) FROM brands),
+ (SELECT count(*) FROM alerts WHERE acknowledged_at IS NULL),
+ (SELECT max(updated_at) FROM system_flags WHERE key='publishing_paused'),
+ (SELECT max(finished_at) FROM scout_polls)) AS stamp,
+ (SELECT updated_at FROM system_flags WHERE key='publisher_heartbeat:'||$1) AS heartbeat`,
+      [mode],
+    )
+  ).rows[0]!;
+  return { stamp: row.stamp, heartbeat: row.heartbeat };
+}
+
+export interface VideoEventRow {
+  id: string;
+  at: Date;
+  type: string;
+  from_state: string | null;
+  to_state: string;
+  actor: string;
+  detail: string | null;
+}
+
+/**
+ * Everything the detail panel shows for one video: the newest script, scene plan, renders,
+ * package, every review attempt, its publications with their latest reading, and the event
+ * history. Publications are read in one publish mode only.
+ */
+export async function readVideoDetail(db: Queryable, id: string, mode: PublishMode) {
+  const video = (
+    await db.query<{
+      id: VideoId;
+      brand_id: BrandId;
+      topic: string;
+      angle: string | null;
+      state: VideoState;
+      held_from: ActiveState | null;
+      hold_reason: string | null;
+      state_detail: string | null;
+      sensitive: boolean;
+      freshness_deadline: Date | null;
+      created_at: Date;
+      updated_at: Date;
+      style: string | null;
+      source: string | null;
+      candidate_url: string | null;
+      candidate_title: string | null;
+      verdict_reason: string | null;
+      score: number | null;
+      outlier_score: number | null;
+      velocity: number | null;
+      activity: string | null;
+      progress_detail: string | null;
+      progress_at: Date | null;
+    }>(
+      `SELECT v.id,v.brand_id,v.topic,v.angle,v.state,v.held_from,v.hold_reason,v.state_detail,v.sensitive,
+ v.freshness_deadline,v.created_at,v.updated_at,s.name AS style,c.source,c.url AS candidate_url,c.title AS candidate_title,
+ c.verdict_reason,c.score,c.outlier_score,c.velocity,g.activity,g.detail AS progress_detail,g.updated_at AS progress_at
+ FROM videos v LEFT JOIN styles s ON s.id=v.style_id LEFT JOIN candidates c ON c.id=v.candidate_id
+ LEFT JOIN video_progress g ON g.video_id=v.id WHERE v.id=$1`,
+      [id],
+    )
+  ).rows[0];
+  if (!video) return undefined;
+  const artifacts = (
+    await db.query<{
+      id: string;
+      kind: string;
+      variant: string;
+      version: number;
+      content: unknown;
+      has_media: boolean;
+      created_at: Date;
+    }>(
+      `SELECT DISTINCT ON (kind,variant) id,kind,variant,version,content,storage_key IS NOT NULL AS has_media,created_at
+ FROM artifacts WHERE video_id=$1 AND kind IN ('brief','script','scene_plan','render','package','thumbnail')
+ ORDER BY kind,variant,version DESC,created_at DESC`,
+      [id],
+    )
+  ).rows;
+  const reviews = (
+    await db.query<{
+      attempt: number;
+      reviewer: string;
+      verdict: string;
+      summary: string;
+      scores: ReviewScores;
+      package_artifact_id: string;
+      created_at: Date;
+    }>(
+      `SELECT attempt,reviewer,verdict,summary,scores,package_artifact_id,created_at FROM reviews
+ WHERE video_id=$1 ORDER BY attempt DESC`,
+      [id],
+    )
+  ).rows;
+  const publications = (
+    await db.query<{
+      id: string;
+      platform: Platform;
+      status: string;
+      status_reason: string | null;
+      slot_at: Date;
+      slot_reason: string | null;
+      confirmed_at: Date | null;
+      platform_url: string | null;
+      first: { checkpoint: string; stats: Record<string, number> } | null;
+    }>(
+      `SELECT p.id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,p.platform_url,
+ (SELECT jsonb_build_object('checkpoint',m.checkpoint,'stats',m.stats) FROM metrics m WHERE m.publication_id=p.id
+ ORDER BY m.captured_at DESC LIMIT 1) AS first
+ FROM publications p WHERE p.video_id=$1 AND p.mode=$2 ORDER BY p.platform`,
+      [id, mode],
+    )
+  ).rows;
+  const events = (
+    await db.query<VideoEventRow>(
+      `SELECT id::text,at,event->>'type' AS type,from_state,to_state,actor,detail FROM video_events
+ WHERE video_id=$1 ORDER BY video_events.id DESC LIMIT 60`,
+      [id],
+    )
+  ).rows;
+  const pick = (kind: string) => artifacts.find((a) => a.kind === kind);
+  return {
+    video,
+    brief: pick("brief")?.content ?? null,
+    script: pick("script")?.content ?? null,
+    scenes: pick("scene_plan")?.content ?? null,
+    pkg: pick("package") ?? null,
+    renders: artifacts
+      .filter((a) => a.kind === "render" && a.has_media)
+      .map((a) => ({ id: a.id, variant: a.variant, version: a.version })),
+    thumbnail: artifacts.find((a) => a.kind === "thumbnail" && a.has_media)?.id ?? null,
+    reviews,
+    publications,
+    events,
+  };
+}
+export type VideoDetail = NonNullable<Awaited<ReturnType<typeof readVideoDetail>>>;
+
+/**
+ * What the console shell shows on every screen, in one round trip: the live fingerprint, the
+ * publisher heartbeat, and how many videos need the operator (held videos, plus videos with a
+ * held or failed post in this mode).
+ */
+export async function readShell(db: Queryable, mode: PublishMode) {
+  const [live, waiting] = await Promise.all([
+    readLiveStamp(db, mode),
+    db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM videos v WHERE v.state='needs_human' OR EXISTS(
+ SELECT FROM publications p WHERE p.video_id=v.id AND p.mode=$1 AND p.status IN ('held','failed'))`,
+      [mode],
+    ),
+  ]);
+  return { ...live, waiting: waiting.rows[0]?.n ?? 0 };
+}
+
+/** Every video still on the board, newest first, for the command palette's search. */
+export async function readPaletteVideos(db: Queryable) {
+  return (
+    await db.query<{ id: VideoId; topic: string; brand: string; state: VideoState }>(
+      `SELECT v.id,v.topic,b.name AS brand,v.state FROM videos v JOIN brands b ON b.id=v.brand_id
+ WHERE v.state NOT IN ('failed','measured') ORDER BY v.updated_at DESC LIMIT 300`,
+    )
+  ).rows;
+}
+
+/**
+ * Today's posting slots for several brands in one query, with each slot's booked post and the
+ * account's status. The slot strip needs only this, so it skips readChannels' quota and history.
+ */
+export async function readTodaySlots(db: Queryable, brands: Brand[], mode: PublishMode, now: Date) {
+  if (brands.length === 0) return [];
+  const input = brands.map((b) => ({
+    id: b.id,
+    zone: b.profile.timezone,
+    slots: b.profile.postingSlots,
+  }));
+  return (
+    await db.query<{
+      brand_id: Brand["id"];
+      platform: Platform;
+      time: string;
+      at: Date;
+      status: string | null;
+      video_id: VideoId | null;
+      account: Account["status"] | null;
+    }>(
+      `
+ WITH b AS (SELECT x->>'id' AS id,x->>'zone' AS zone,x->'slots' AS slots FROM jsonb_array_elements($1::jsonb) x),
+ t AS (SELECT b.id,b.zone,s->>'platform' AS platform,s->>'time' AS time,($2::timestamptz AT TIME ZONE b.zone)::date+(s->>'time')::time AS wall
+ FROM b CROSS JOIN jsonb_array_elements(b.slots) s
+ WHERE s->'days' @> to_jsonb(extract(dow FROM ($2::timestamptz AT TIME ZONE b.zone)::date)::int))
+ SELECT t.id AS brand_id,t.platform,t.time,t.wall AT TIME ZONE t.zone AS at,p.status,p.video_id,
+ CASE WHEN a.mode=$3 THEN a.status END AS account FROM t
+ LEFT JOIN accounts a ON a.brand_id::text=t.id AND a.platform=t.platform
+ LEFT JOIN publications p ON p.account_id=a.id AND p.mode=$3 AND p.slot_at=t.wall AT TIME ZONE t.zone AND p.status NOT IN ('failed','cancelled')
+ WHERE (t.wall AT TIME ZONE t.zone) AT TIME ZONE t.zone=t.wall ORDER BY at`,
+      [JSON.stringify(input), now, mode],
+    )
+  ).rows;
 }

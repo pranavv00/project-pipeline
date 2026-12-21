@@ -109,7 +109,7 @@ async function smoke(dir: string) {
         "not live performance",
       ],
       "/styles": ["News in 24 hours", "Explainer with charts", "bar chart"],
-      "/controller": ["Check the benchmark source", "sameness", "Fake connected"],
+      "/controller": ["Check the benchmark source", "Sameness", "Fake connected"],
       "/accounts": ["Connect fake", "Fake connected", "Project uploads", "PUBLISH_MODE=live"],
       "/accounts?result=expired": ["already used, is older than ten minutes"],
     };
