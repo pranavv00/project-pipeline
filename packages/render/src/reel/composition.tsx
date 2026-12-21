@@ -6,6 +6,7 @@ import {
   type AspectRatio,
   type LookId,
 } from "@studio/core";
+import { CollageReel } from "./collage";
 import { EditorialReel } from "./editorial";
 import { MinimalReel } from "./minimal";
 
@@ -13,7 +14,11 @@ import { MinimalReel } from "./minimal";
 export const REEL_COMPOSITION_ID = "Reel";
 
 /** Looks implemented by the reel kit so far. */
-export const IMPLEMENTED_REEL_LOOKS = ["minimal", "editorial"] as const satisfies readonly LookId[];
+export const IMPLEMENTED_REEL_LOOKS = [
+  "minimal",
+  "editorial",
+  "collage",
+] as const satisfies readonly LookId[];
 
 export interface ReelProps extends Record<string, unknown> {
   plan: EditPlan;
@@ -82,6 +87,8 @@ export function ReelComposition(props: ReelProps) {
   switch (plan.look.id) {
     case "minimal":
       return <MinimalReel {...viewProps} />;
+    case "collage":
+      return <CollageReel {...viewProps} />;
     case "editorial":
       return <EditorialReel {...viewProps} />;
     default:
