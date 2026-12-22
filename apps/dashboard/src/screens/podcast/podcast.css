@@ -167,40 +167,37 @@
     border-radius: var(--radius-lg);
     background: var(--media-bg);
   }
+  .edit {
+    --seat-wide: var(--surface-4);
+    --seat-0: var(--text-strong);
+    --seat-1: var(--neutral);
+  }
   .cuts {
+    position: relative;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .cuts span {
+    position: absolute;
+    inset-block: -4px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--text-strong);
+    box-shadow: 0 0 0 2px var(--canvas);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .cut-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1px;
-    height: 36px;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
   }
-  .cuts button {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 20px;
-    padding: 0;
-    border: 0;
-    border-radius: 1px;
-    background: var(--shot);
-    transition: height var(--duration-fast) var(--ease-out);
-  }
-  .cuts button:hover {
-    height: 28px;
-  }
-  .cuts button[data-now] {
-    height: 100%;
-  }
-  .cuts button:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--canvas);
-  }
-  .edit [data-view] {
-    --shot: var(--surface-4);
-  }
-  .edit [data-view="0"] {
-    --shot: var(--text-strong);
-  }
-  .edit [data-view="1"] {
-    --shot: var(--text-inverse-muted);
-    --edge: var(--neutral);
+  .cut-row > span {
+    margin-left: var(--space-2);
   }
   .talk {
     display: flex;
@@ -216,11 +213,13 @@
     height: 10px;
     margin-right: var(--space-2);
     border-radius: var(--radius-xs);
-    background: var(--shot);
+    background: var(--seat-wide);
   }
-  .cuts button[data-view="1"],
-  .talk li[data-view="1"]::before {
-    box-shadow: inset 0 0 0 1px var(--edge);
+  .talk [data-view="0"]::before {
+    background: var(--seat-0);
+  }
+  .talk [data-view="1"]::before {
+    background: var(--seat-1);
   }
 
   @media (max-width: 760px) {

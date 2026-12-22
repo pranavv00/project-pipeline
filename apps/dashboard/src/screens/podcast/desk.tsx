@@ -6,7 +6,7 @@ import type { Podcast } from "../../podcasts";
 import { Dialog, DialogClose } from "../../ui/overlays";
 import { Button, Status, cx } from "../../ui/parts";
 import { useLive } from "../../ui/shell-client";
-import { clock, seatName, shares, STEPS } from "./model";
+import { clock, seatName, shares, STEPS, strip } from "./model";
 
 /** Under Next's 10 MB limit for one request, and small enough to lose little when one fails. */
 const PIECE = 8 * 1024 * 1024;
@@ -27,6 +27,7 @@ export function PodcastDesk({ podcasts }: { podcasts: Podcast[] }) {
   const [over, setOver] = useState(false);
   const [sending, setSending] = useState<Sending | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const stop = useRef<AbortController | null>(null);
   const working = podcasts.some((p) => p.state === "working");
 
@@ -52,7 +53,11 @@ export function PodcastDesk({ podcasts }: { podcasts: Podcast[] }) {
     try {
       // The same file again carries on from where its upload stopped.
       const begun = podcasts.find(
-        (p) => p.state === "uploading" && p.name === file.name && p.size === file.size,
+        (p) =>
+          p.state === "uploading" &&
+          p.name === file.name.trim().slice(0, 200).toWellFormed() &&
+          p.size === file.size &&
+          p.modified === file.lastModified,
       );
       let from = begun?.state === "uploading" ? begun.received : 0;
       setSending({ name: file.name, share: from / file.size });
@@ -63,7 +68,12 @@ export function PodcastDesk({ podcasts }: { podcasts: Podcast[] }) {
             await call("/api/podcast", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name: file.name, size: file.size, own }),
+              body: JSON.stringify({
+                name: file.name,
+                size: file.size,
+                modified: file.lastModified,
+                own,
+              }),
               signal,
             })
           ).json()) as { id: string }
@@ -90,11 +100,13 @@ export function PodcastDesk({ podcasts }: { podcasts: Podcast[] }) {
   const act = useCallback(
     async (p: Podcast, method: "POST" | "DELETE") => {
       setProblem(null);
+      setBusy(p.id);
       try {
         await call("/api/podcast/" + p.id, { method });
       } catch (e) {
         setProblem((e as Error).message);
       }
+      setBusy(null);
       router.refresh();
     },
     [router],
@@ -109,7 +121,11 @@ export function PodcastDesk({ podcasts }: { podcasts: Podcast[] }) {
   return (
     <>
       {sending ? (
-        <div className="drop sending" role="status">
+        <div className="drop sending">
+          {/* Said at each quarter, not for every piece. */}
+          <span className="sr-only" role="status">
+            {Math.floor(sending.share * 4) * 25}% copied
+          </span>
           <b>Copying {sending.name}</b>
           <Bar share={sending.share} label="Copied so far" />
           <p>
@@ -179,7 +195,12 @@ export function PodcastDesk({ podcasts }: { podcasts: Podcast[] }) {
                 </div>
                 <div className="podcast-actions">
                   {p.state === "failed" && (
-                    <Button icon={RotateCcw} onClick={() => void act(p, "POST")}>
+                    <Button
+                      icon={RotateCcw}
+                      busy={busy === p.id}
+                      disabled={busy === p.id}
+                      onClick={() => void act(p, "POST")}
+                    >
                       Try again
                     </Button>
                   )}
@@ -261,7 +282,7 @@ function Steps({ podcast: p }: { podcast: Extract<Podcast, { state: "working" }>
   );
 }
 
-/** The finished edit: the film, then one strip of its cuts. Pressing a shot plays from there. */
+/** The finished edit: the film, then one strip of its cuts. Pressing it plays from that shot. */
 function Edit({
   podcast: p,
   open,
@@ -278,7 +299,17 @@ function Edit({
         Watch it
       </Button>
     );
-  const current = p.shots.findLast((s) => s.startMs <= at);
+  const now = Math.max(
+    0,
+    p.shots.findLastIndex((s) => s.startMs <= at),
+  );
+  const go = (index: number) => {
+    const shot = p.shots[Math.min(Math.max(index, 0), p.shots.length - 1)];
+    if (!video.current || !shot) return;
+    video.current.currentTime = shot.startMs / 1000;
+    setAt(shot.startMs);
+    void video.current.play().catch(() => {});
+  };
   return (
     <div className="edit">
       <video
@@ -290,22 +321,31 @@ function Edit({
         aria-label={"The edit of " + p.name}
         onTimeUpdate={(e) => setAt(e.currentTarget.currentTime * 1000)}
       />
-      <div className="cuts" role="group" aria-label="Who is on screen">
-        {p.shots.map((s) => (
-          <button
-            key={s.startMs}
-            data-view={s.view}
-            data-now={s === current || undefined}
-            style={{ flexGrow: s.endMs - s.startMs }}
-            title={`${seatName(s.view)}, from ${clock(s.startMs)}`}
-            aria-label={`Play from ${clock(s.startMs)}, ${seatName(s.view)}`}
-            onClick={() => {
-              if (!video.current) return;
-              video.current.currentTime = s.startMs / 1000;
-              void video.current.play().catch(() => {});
-            }}
-          />
-        ))}
+      {/* Drawn as one picture: a three hour talk has over a thousand cuts. */}
+      <div
+        className="cuts"
+        style={{ backgroundImage: strip(p.shots, p.durationMs) }}
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          const ms = ((e.clientX - box.left) / box.width) * p.durationMs;
+          go(p.shots.findLastIndex((s) => s.startMs <= ms));
+        }}
+        aria-hidden="true"
+      >
+        <span style={{ left: (at / p.durationMs) * 100 + "%" }} />
+      </div>
+      <div className="cut-row">
+        <Button size="sm" aria-disabled={now === 0} onClick={() => go(now - 1)}>
+          Previous cut
+        </Button>
+        <Button size="sm" aria-disabled={now === p.shots.length - 1} onClick={() => go(now + 1)}>
+          Next cut
+        </Button>
+        <span>
+          Cut <span className="figure">{now + 1}</span> of{" "}
+          <span className="figure">{p.shots.length}</span>, showing{" "}
+          {seatName(p.shots[now]?.view ?? "wide").toLowerCase()}
+        </span>
       </div>
       <ul className="talk" role="list" aria-label="Share of the talking">
         {shares(p.talkMs).map((share, seat) => (

@@ -1,26 +1,53 @@
+import { execFileSync } from "node:child_process";
+import type * as ChildProcess from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST as create } from "../src/app/api/podcast/route";
 import { DELETE, GET, POST as again, PUT } from "../src/app/api/podcast/[id]/route";
-import { listPodcasts, rangeOf } from "../src/podcasts";
-import { clock, shares } from "../src/screens/podcast/model";
+import { listPodcasts, rangeOf, removePodcast } from "../src/podcasts";
+import { clock, shares, strip } from "../src/screens/podcast/model";
 
-// The edit itself is tested in @studio/media; here a run only has to be started, once.
+// The edit itself is tested in @studio/media. Here a small stand-in takes its place, as a real
+// process with the real command line, group and environment, so stopping it is tested for real.
 const spawned = vi.hoisted(() => vi.fn());
-vi.mock("node:child_process", async (load) => ({
-  ...(await load<object>()),
-  spawn: (...args: unknown[]) => {
-    spawned(...args);
-    return { once: () => {}, pid: undefined, exitCode: null, signalCode: null };
-  },
-}));
+vi.mock("node:child_process", async (load) => {
+  const real = await load<typeof ChildProcess>();
+  return {
+    ...real,
+    spawn: (node: string, args: string[], options: object) => {
+      spawned(node, args, options);
+      return real.spawn(node, ["-e", STAND_IN, ...args.slice(2)], options);
+    },
+  };
+});
+const STAND_IN = `
+  const [job, folder] = process.argv.slice(1);
+  const fs = require("node:fs");
+  const say = (s) => { fs.writeFileSync(folder + "/n", JSON.stringify(s)); fs.renameSync(folder + "/n", folder + "/status.json"); };
+  say({ state: "working", step: 1, pid: process.pid, startedAt: new Date() });
+  require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", folder], { stdio: "ignore" });
+  if (fs.readFileSync(folder + "/source").includes("FAIL")) { say({ state: "failed", message: "No faces" }); process.kill(-process.pid, "SIGKILL"); }
+  else setInterval(() => {}, 1000);
+`;
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+const statusOf = async (id: string) =>
+  JSON.parse(await readFile(join(home, id, "status.json"), "utf8")) as { pid: number };
 
 const host = "localhost:3210";
 let home: string;
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), "podcasts-"));
+  // A letter outside English, as in many home folders, and no locale to print it with.
+  home = await mkdtemp(join(tmpdir(), "podcásts-"));
+  vi.stubEnv("LANG", "");
+  vi.stubEnv("LC_ALL", "");
   vi.stubEnv("STUDIO_PODCAST_DIR", home);
   vi.stubEnv("PORT", "3210");
   vi.stubEnv("DASHBOARD_PASSPHRASE", "");
@@ -29,6 +56,7 @@ beforeEach(async () => {
   spawned.mockClear();
 });
 afterEach(async () => {
+  for (const p of await listPodcasts()) await removePodcast(p.id);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   await rm(home, { recursive: true, force: true });
@@ -42,6 +70,8 @@ const ask = (method: string, path: string, body?: BodyInit, headers: object = {}
   });
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 const video = Buffer.concat([Buffer.from("\0\0\0\x18ftypisom"), Buffer.alloc(88, 7)]);
+
+const broken = Buffer.concat([video, Buffer.from("FAIL")]);
 
 async function begin(size = video.length) {
   const answer = await create(
@@ -65,7 +95,7 @@ it("joins the pieces, ignores one sent twice, and starts one edit", async () => 
   expect(spawned).not.toHaveBeenCalled();
   expect(await put(id, 60, video.subarray(60))).toEqual({ status: 200, received: video.length });
   expect(await readFile(join(home, id, "source"))).toEqual(video);
-  expect((await listPodcasts())[0]).toMatchObject({ name: "talk.mov", state: "working", step: 0 });
+  expect((await listPodcasts())[0]).toMatchObject({ name: "talk.mov", state: "working", step: 1 });
   expect((await put(id, 0, video)).status).toBe(409);
   expect(spawned).toHaveBeenCalledOnce();
 });
@@ -85,8 +115,13 @@ it("takes only videos that are the operator's own and fit what was announced", a
   expect(unowned.status).toBe(400);
   expect(await readdir(home)).toEqual([]);
   const id = await begin(200);
-  expect((await put(id, 0, Buffer.from("#EXTM3U\nfile:///etc/passwd"))).status).toBe(415);
   expect((await put(id, 0, Buffer.concat([video, video, video]))).status).toBe(400);
+  for (const text of ["#EXTM3U\nfile:///etc/passwd", "<!--skip--><MPD>"]) {
+    const other = await begin(200);
+    expect((await put(other, 0, Buffer.from(text))).status).toBe(415);
+  }
+  // A refused file leaves nothing behind to carry on with.
+  expect((await listPodcasts()).map((p) => p.id)).toEqual([id]);
 });
 
 it("refuses another site, a path outside its folder, and the hosted Studio", async () => {
@@ -101,17 +136,77 @@ it("refuses another site, a path outside its folder, and the hosted Studio", asy
   expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(503);
 });
 
-it("says an edit stopped when its process is gone, and starts it again", async () => {
+it("starts one edit however many times Try again is pressed", async () => {
+  const id = await begin(broken.length);
+  await put(id, 0, broken);
+  await vi.waitFor(async () => expect((await listPodcasts())[0]!.state).toBe("failed"));
+  await writeFile(join(home, id, "source"), Buffer.concat([video, Buffer.from("fine")]));
+  const answers = await Promise.all([1, 2, 3].map(() => again(ask("POST", "/x"), at(id))));
+  expect(answers.map((a) => a.status).sort()).toEqual([204, 409, 409]);
+  expect(spawned).toHaveBeenCalledTimes(2);
+});
+
+it("stops a running edit when it is removed, even one an earlier server started", async () => {
   const id = await begin();
   await put(id, 0, video);
+  const { pid } = await statusOf(id);
+  expect(alive(pid)).toBe(true);
+  // Nothing in this server's memory names the process; only the folder does.
+  expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(204);
+  await vi.waitFor(() => expect(alive(pid)).toBe(false));
+  expect(await readdir(home)).toEqual([]);
+});
+
+it("also ends what an edit started when the edit itself has died", async () => {
+  const id = await begin();
+  await put(id, 0, video);
+  const { pid } = await statusOf(id);
+  const left = () =>
+    execFileSync("ps", ["-ax", "-o", "pgid="], { encoding: "utf8" })
+      .split("\n")
+      .filter((line) => Number(line) === pid).length;
+  await vi.waitFor(() => expect(left()).toBe(2));
+  process.kill(pid, "SIGKILL");
+  await vi.waitFor(() => expect(left()).toBe(1));
+  expect((await listPodcasts())[0]).toMatchObject({ state: "failed" });
+  expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(204);
+  expect(left()).toBe(0);
+});
+
+it("never stops another program that now has the edit's number", async () => {
+  const id = await begin();
+  await put(id, 0, video);
+  const { pid } = await statusOf(id);
+  process.kill(-pid, "SIGKILL");
+  await vi.waitFor(() => expect(alive(pid)).toBe(false));
+  // This test's own process stands for that other program.
   await writeFile(
     join(home, id, "status.json"),
-    JSON.stringify({ state: "working", step: 2, pid: 2 ** 30, startedAt: new Date() }),
+    JSON.stringify({ state: "working", step: 2, pid: process.pid, startedAt: new Date() }),
   );
   expect((await listPodcasts())[0]).toMatchObject({ state: "failed" });
+  expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(204);
+});
+
+it("offers another try when the copy finished but no edit started", async () => {
+  const id = await begin();
+  await writeFile(join(home, id, "source"), video);
+  expect((await listPodcasts())[0]).toMatchObject({ state: "failed" });
   expect((await again(ask("POST", "/x"), at(id))).status).toBe(204);
-  expect((await listPodcasts())[0]).toMatchObject({ state: "working", step: 0 });
-  expect(spawned).toHaveBeenCalledTimes(2);
+  expect((await listPodcasts())[0]).toMatchObject({ state: "working" });
+});
+
+it("still shows a podcast whose records are damaged, and removes it", async () => {
+  const id = await begin();
+  await put(id, 0, video);
+  const { pid } = await statusOf(id);
+  process.kill(-pid, "SIGKILL");
+  for (const name of ["status.json", "podcast.json"]) {
+    await writeFile(join(home, id, name), "");
+    expect(await listPodcasts()).toMatchObject([{ id, state: "failed" }]);
+  }
+  expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(204);
+  expect(await readdir(home)).toEqual([]);
 });
 
 it("plays any part of a finished edit, downloads it, and removes it", async () => {
@@ -141,8 +236,16 @@ it("reads ranges, clocks and shares", () => {
   expect(rangeOf("bytes=-3", 10)).toEqual({ start: 7, end: 9 });
   expect(rangeOf("bytes=0-99", 10)).toEqual({ start: 0, end: 9 });
   expect(rangeOf("bytes=10-", 10)).toBeNull();
-  expect(rangeOf("nonsense", 10)).toBeNull();
+  for (const other of ["", "nonsense", "bytes=0-1,4-5", "items=0-1"])
+    expect(rangeOf(other, 10)).toBe("all");
   expect([clock(247_000), clock(3_727_000)]).toEqual(["4:07", "1:02:07"]);
   expect(shares([1, 2])).toEqual([33, 67]);
   expect(shares([0, 0])).toEqual([0, 0]);
+  const shots = [
+    { startMs: 0, endMs: 500, view: "wide" as const },
+    { startMs: 500, endMs: 2000, view: 1 },
+  ];
+  expect(strip(shots, 2000)).toBe(
+    "linear-gradient(to right, var(--seat-wide) 0.000% 25.000%, var(--seat-1) 25.000% 100.000%)",
+  );
 });

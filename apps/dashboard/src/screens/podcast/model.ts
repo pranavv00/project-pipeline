@@ -28,3 +28,12 @@ export function shares(talkMs: number[]) {
   const first = talkMs.slice(0, -1).map((ms) => Math.round((ms / all) * 100));
   return [...first, 100 - first.reduce((a, b) => a + b, 0)];
 }
+
+/** The cuts as one background: each shot a block in the colour of whoever it shows. */
+export function strip(shots: Shot[], durationMs: number) {
+  const at = (ms: number) => ((ms / durationMs) * 100).toFixed(3) + "%";
+  const blocks = shots.map(
+    ({ view, startMs, endMs }) => `var(--seat-${view}) ${at(startMs)} ${at(endMs)}`,
+  );
+  return `linear-gradient(to right, ${blocks.join(", ")})`;
+}

@@ -16,8 +16,8 @@ type Context = { params: Promise<{ id: string }> };
 export async function GET(request: Request, { params }: Context) {
   return answer(request, async () => {
     const { file, size, name } = await editedFile((await params).id);
-    const asked = request.headers.get("range");
-    const range = asked ? rangeOf(asked, size) : { start: 0, end: size - 1 };
+    const asked = rangeOf(request.headers.get("range") ?? "", size);
+    const range = asked === "all" ? { start: 0, end: size - 1 } : asked;
     if (!range)
       return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
     const headers = new Headers({
@@ -26,7 +26,7 @@ export async function GET(request: Request, { params }: Context) {
       "Accept-Ranges": "bytes",
       "Cache-Control": "private, no-store",
     });
-    if (asked) headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
+    if (asked !== "all") headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
     if (new URL(request.url).searchParams.has("download")) {
       const title = name.replace(/\.[^.]*$/, "") + "-edit.mp4";
       headers.set(
@@ -35,7 +35,7 @@ export async function GET(request: Request, { params }: Context) {
       );
     }
     return new Response(Readable.toWeb(createReadStream(file, range)) as ReadableStream, {
-      status: asked ? 206 : 200,
+      status: asked === "all" ? 200 : 206,
       headers,
     });
   });

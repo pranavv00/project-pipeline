@@ -15,6 +15,15 @@ async function report(status: object) {
   await rename(next, join(folder, "status.json"));
 }
 
+/** The editor's own refusals are written for people. A failed program's error is its command line. */
+async function explain(error: unknown) {
+  const { message, stack } = error instanceof Error ? error : new Error(String(error));
+  await writeFile(join(folder, "error.log"), stack ?? message).catch(() => {});
+  if (error instanceof Error && "cmd" in error)
+    return "Studio could not read this recording to the end. The file may be damaged or cut short.";
+  return message.split("\n")[0]!.slice(0, 300);
+}
+
 let step = 0;
 let reports = Promise.resolve();
 const working = () => {
@@ -35,7 +44,12 @@ try {
   await report({ state: "done", ...edit });
 } catch (error) {
   await reports;
-  const [message = ""] = (error instanceof Error ? error.message : String(error)).split("\n");
-  await report({ state: "failed", message: message.slice(0, 300) });
-  process.exitCode = 1;
+  await report({ state: "failed", message: await explain(error) });
+  // Listening and watching run side by side, so one can still be busy when the other fails.
+  // The dashboard starts this as the leader of its own group; end all of it.
+  try {
+    process.kill(-process.pid, "SIGKILL");
+  } catch {
+    process.exit(1);
+  }
 }
