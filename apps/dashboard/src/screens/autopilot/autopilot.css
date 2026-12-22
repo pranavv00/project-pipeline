@@ -1,5 +1,31 @@
 /* Autopilot: today's ideas as a list to read, then the sources behind them. */
 @layer screens {
+  .reading {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--space-3);
+  }
+  .reading li {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-2);
+  }
+  .reading li[data-down] {
+    border-color: var(--danger-line);
+  }
+  .reading b {
+    color: var(--text-strong);
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+  }
+  .reading :is(span, small) {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
   .down {
     display: grid;
     gap: var(--space-2);

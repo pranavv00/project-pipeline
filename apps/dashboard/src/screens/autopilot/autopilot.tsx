@@ -14,8 +14,8 @@ type Query = Record<string, string | undefined>;
 const VERDICT: Record<string, [Tone, string]> = {
   approved: ["done", "Approved"],
   shortlisted: ["pending", "Shortlisted"],
-  pending: ["neutral", "With the editor"],
-  rejected: ["neutral", "Passed on"],
+  pending: ["working", "With the editor"],
+  rejected: ["danger", "Passed on"],
 };
 const SOURCE_TONE: Record<string, Tone> = {
   "New items": "done",
@@ -54,6 +54,18 @@ export async function AutopilotScreen({ query }: { query: Query }) {
   const sources = data.flatMap((d) => d.sources);
   const read = sources.reduce((n, s) => n + s.read, 0);
   const fresh = sources.reduce((n, s) => n + s.fresh, 0);
+  const kinds = [...new Set(sources.map((s) => s.source))]
+    .map((source) => {
+      const same = sources.filter((s) => s.source === source);
+      return {
+        source,
+        read: same.reduce((n, s) => n + s.read, 0),
+        fresh: same.reduce((n, s) => n + s.fresh, 0),
+        used: same.some((s) => s.status !== "Not configured"),
+        down: same.some((s) => s.status === "Unavailable"),
+      };
+    })
+    .filter((k) => k.used);
   const ran = data.filter((d) => d.run).length;
   const waiting = brands.length - ran;
   const down = data.flatMap((d) =>
@@ -102,6 +114,18 @@ export async function AutopilotScreen({ query }: { query: Query }) {
             : `${waiting} of ${brands.length} brands still to come; research runs once a day by itself. `)}
         {rt.sources === "fixture" && "Reading recorded samples, not the live web."}
       </ScreenHeader>
+
+      {kinds.length > 0 && (
+        <ul className="reading" role="list" aria-label="Read today, by source">
+          {kinds.map((k) => (
+            <li key={k.source} data-down={k.down || undefined}>
+              <span>{sourceWords(k.source)}</span>
+              <b className="figure">{count(k.read)}</b>
+              <small>{k.fresh ? `read, ${count(k.fresh)} new` : "read today"}</small>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {down.length > 0 && (
         <ul className="down" role="list" aria-label="Sources that did not answer">
