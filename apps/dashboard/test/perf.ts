@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launch, type Cdp } from "./screens";
 
-const SCREENS = ["today", "autopilot", "brain", "styles", "controller", "accounts"];
+const SCREENS = ["today", "autopilot", "podcast", "brain", "styles", "controller", "accounts"];
 const TITLES: Record<string, RegExp> = {
   today: /need you|Nothing needs you/,
   autopilot: /Autopilot/,

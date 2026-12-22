@@ -40,7 +40,7 @@ window.__type = async (s, text) => { const el = document.querySelector(s); el.fo
 window.__key = async (key, opts = {}) => { (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...opts })); await window.__wait(300); };
 `;
 
-const SCREENS = ["autopilot", "brain", "styles", "controller", "accounts"];
+const SCREENS = ["autopilot", "podcast", "brain", "styles", "controller", "accounts"];
 // Every decision waits five seconds for Undo before it is sent, and a closing page sends it. The
 // shots that decide something press Undo after the capture, so taking screenshots never changes
 // the world they show.

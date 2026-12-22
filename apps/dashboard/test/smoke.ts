@@ -113,6 +113,7 @@ async function smoke(dir: string) {
         "What we learned",
         "simulated platforms",
       ],
+      "/podcast": ["Show whoever is talking", "Choose a recording"],
       "/styles": ["News in 24 hours", "Explainer with charts", "Looks for your own footage"],
       "/controller": [
         "How much runs without you",
@@ -140,7 +141,9 @@ async function smoke(dir: string) {
         .replace(/<!--.*?-->/g, "")
         .replace(/<[^>]*>/g, " ")
         .replace(/\s+/g, " ");
-      for (const check of ["DRY RUN", "Pause all publishing", "Tech in 24", ...checks]) {
+      // A podcast belongs to no brand, so its screen names none.
+      const brand = path === "/podcast" ? [] : ["Tech in 24"];
+      for (const check of ["DRY RUN", "Pause all publishing", ...brand, ...checks]) {
         if (!visible.includes(check))
           throw new Error(path + " missing " + check + " in " + visible.slice(0, 1000));
       }

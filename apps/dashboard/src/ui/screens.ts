@@ -2,6 +2,7 @@ import {
   Brain,
   CalendarDays,
   ChartNoAxesColumn,
+  Mic,
   Palette,
   PlugZap,
   Radar,
@@ -30,6 +31,13 @@ export const SCREENS = [
     icon: ChartNoAxesColumn,
     jump: "r",
     about: "Views, views per hour and posting times by brand",
+  },
+  {
+    key: "podcast",
+    title: "Podcast",
+    icon: Mic,
+    jump: "p",
+    about: "Turn one wide recording into an edit that shows whoever is talking",
   },
   {
     key: "brain",

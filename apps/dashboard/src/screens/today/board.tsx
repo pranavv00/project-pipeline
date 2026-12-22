@@ -60,7 +60,7 @@ const SHORTCUTS: [string[], string][] = [
   [["Esc"], "Close it, or cancel"],
   [["R"], "Refresh now"],
   [["⌘", "K"], "Search, jump anywhere, or run any action"],
-  [["G", "T"], "Go to Today (A Autopilot, R Results, B Brain, S Styles, C Controller, O Accounts)"],
+  [["G", "T"], "Go to Today (A Autopilot, R Results, P Podcast, B Brain, S Styles, C Controller, O Accounts)"],
   [["?"], "Show these shortcuts"],
 ];
 

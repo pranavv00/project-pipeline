@@ -2,6 +2,16 @@
 
 Studio can take one wide recording of two people talking and cut it so the picture shows whoever is speaking.
 
+## In the app
+
+Open **Podcast**, choose the recording, tick that it is yours and press **Edit it**. Studio copies the file into `.studio/podcasts`, so keep the page open until the copy reaches 100%. If the copy is interrupted, choose the same file and it carries on. After that you can leave: the edit runs by itself.
+
+The finished edit plays on the page. The strip under it shows who is on screen when, and pressing a shot plays from there. **Download** saves the film. Removing a podcast deletes Studio's copy and the edit, never your own file.
+
+Set `STUDIO_PODCAST_DIR` to keep the copies somewhere else. The screen works when Studio runs from its source folder. The packaged desktop app and the hosted Studio do not have the editor yet, and say so.
+
+## From the command line
+
 ```bash
 pnpm studio podcast --clip talk.mp4 --own
 ```

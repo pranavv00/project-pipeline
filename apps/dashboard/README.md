@@ -39,7 +39,8 @@ Each screen opens with its answer as the heading and puts the one thing to do fi
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `/today` (also `/`) | The next decision, with its video, then the rest grouped by reason. The day's posting times, work in progress and posts open below. |
 | `/autopilot`        | Today's ideas, best first, with the editor's verdict. A source that did not answer is named; the counts per source open below.      |
-| `/results`          | How many posts beat their channel's usual, the best ones as covers, then the newest posts twelve at a time.                         |
+| `/results`          | How many posts beat their channel's usual, the best ones first, then every post as a wall of covers with views and its multiple.    |
+| `/podcast`          | Upload one wide recording of two people, watch the edit being made, play it and jump to any cut.                                    |
 | `/brain`            | The newest lesson per brand and platform, with the evidence behind it on demand, then the notes the agents read.                    |
 | `/styles`           | A gallery of every format. Press one to play its sample and read how it is built. The looks for your own footage follow.            |
 | `/controller`       | Whether publishing runs. A channel that stopped comes first, then each brand's next posts and how much runs without you.            |

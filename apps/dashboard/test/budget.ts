@@ -12,6 +12,7 @@ export const BUDGET_KB: Record<string, number> = {
   today: 170,
   autopilot: 158,
   results: 158,
+  podcast: 158,
   brain: 158,
   styles: 158,
   controller: 158,

@@ -1,0 +1,237 @@
+/* Podcast: one place to put a recording, then each edit with its cuts drawn under the film. */
+@layer screens {
+  .podcast {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 1040px;
+  }
+  .drop {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-6);
+    border: 1px dashed var(--line-bold);
+    border-radius: var(--radius-xl);
+    background: var(--surface-1);
+  }
+  .drop.over {
+    border-color: var(--text-strong);
+    background: var(--surface-3);
+  }
+  .drop.sending {
+    border-style: solid;
+    justify-items: start;
+  }
+  .drop p,
+  .pick span {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .drop b {
+    color: var(--text-strong);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+  .pick {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding: var(--space-5) 0;
+    border-radius: var(--radius-lg);
+    text-align: center;
+    cursor: pointer;
+  }
+  .pick input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .pick:focus-within {
+    box-shadow: var(--focus-ring);
+  }
+  .pick svg {
+    width: 26px;
+    height: 26px;
+    stroke-width: 1.5;
+  }
+  .agree {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line-subtle);
+  }
+  .agree label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 40px;
+  }
+  .agree input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--fill-primary);
+  }
+  .bar {
+    width: 100%;
+    height: 6px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: var(--surface-4);
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--text-strong);
+    transition: width var(--duration-slow) var(--ease-out);
+  }
+  .problem .status,
+  .podcast-head .status {
+    white-space: normal;
+  }
+
+  .podcasts {
+    display: grid;
+    gap: var(--space-7);
+  }
+  .podcasts > li {
+    display: grid;
+    gap: var(--space-4);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .podcast-head {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .podcast-head h2 {
+    margin-bottom: var(--space-1);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+  .podcast-actions {
+    display: flex;
+    flex: none;
+    gap: var(--space-2);
+  }
+  .podcasts .watch {
+    justify-self: start;
+  }
+
+  .steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .steps ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+  }
+  .steps li {
+    padding-top: var(--space-2);
+    border-top: 2px solid var(--surface-4);
+    color: var(--text-faint);
+    font-size: var(--text-sm);
+  }
+  .steps li[data-state="done"] {
+    border-color: var(--done);
+    color: var(--text-muted);
+  }
+  .steps li[data-state="now"] {
+    border-color: var(--working);
+    color: var(--text-strong);
+    animation: podcast-now 1.6s var(--ease-in-out) infinite alternate;
+  }
+  @keyframes podcast-now {
+    to {
+      border-color: var(--working-line);
+    }
+  }
+
+  .edit {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .edit video {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-lg);
+    background: var(--media-bg);
+  }
+  .cuts {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    height: 36px;
+  }
+  .cuts button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 1px;
+    background: var(--shot);
+    transition: height var(--duration-fast) var(--ease-out);
+  }
+  .cuts button:hover {
+    height: 28px;
+  }
+  .cuts button[data-now] {
+    height: 100%;
+  }
+  .cuts button:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--canvas);
+  }
+  .edit [data-view] {
+    --shot: var(--surface-4);
+  }
+  .edit [data-view="0"] {
+    --shot: var(--text-strong);
+  }
+  .edit [data-view="1"] {
+    --shot: var(--text-inverse-muted);
+    --edge: var(--neutral);
+  }
+  .talk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .talk li::before {
+    content: "";
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: var(--space-2);
+    border-radius: var(--radius-xs);
+    background: var(--shot);
+  }
+  .cuts button[data-view="1"],
+  .talk li[data-view="1"]::before {
+    box-shadow: inset 0 0 0 1px var(--edge);
+  }
+
+  @media (max-width: 760px) {
+    .drop {
+      padding: var(--space-4);
+    }
+    .podcast-head {
+      display: grid;
+    }
+    .agree .btn {
+      width: 100%;
+    }
+  }
+}
