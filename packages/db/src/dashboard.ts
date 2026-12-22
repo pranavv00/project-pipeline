@@ -42,6 +42,8 @@ interface BoardRow {
   thumbnail: string | null;
   render: string | null;
   sensitive: boolean;
+  /** A clip the operator filmed, rather than a video made from an idea. */
+  filmed: boolean;
 }
 interface Attempt {
   video_id: VideoId;
@@ -92,7 +94,7 @@ export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
     await db.query<BoardRow>(
       `
  SELECT v.id,v.brand_id,v.topic,v.state,v.held_from,v.hold_reason,coalesce(v.state_detail,(SELECT detail FROM delivery_holds WHERE video_id=v.id)) AS state_detail,v.updated_at,v.freshness_deadline,
- v.sensitive,c.source,c.verdict_reason,c.url AS candidate_url,c.score,c.velocity,c.outlier_score,g.activity,g.detail,g.updated_at AS progress_at,
+ v.sensitive,v.origin='footage' AS filmed,c.source,c.verdict_reason,c.url AS candidate_url,c.score,c.velocity,c.outlier_score,g.activity,g.detail,g.updated_at AS progress_at,
  (SELECT max(id) FROM video_events WHERE video_id=v.id) AS revision,
  pkg.id AS package_id,v.review_on_file AND EXISTS(SELECT FROM reviews r WHERE r.video_id=v.id AND r.package_artifact_id=pkg.id) AS reviewed,
  (SELECT id FROM artifacts WHERE video_id=v.id AND kind='thumbnail' AND storage_key IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS thumbnail,

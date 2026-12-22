@@ -3,6 +3,8 @@ import type { ActiveState } from "@studio/core";
 import {
   lowChecks,
   actionLabel,
+  changeTargets,
+  consequence,
   group,
   heldWhy,
   holdDetail,
@@ -206,5 +208,24 @@ it("says a brand's posting day in one phrase, trouble first", () => {
   );
   expect(day(slot("18:30", "scheduled"), slot("21:00", null, null))).toBe(
     "21:00 No account connected",
+  );
+});
+
+it("offers a change only where something is already made", () => {
+  const targets: ActiveState[] = ["candidate", "approved", "scripted", "planned"];
+  expect(changeTargets(card({ held_from: "packaged", targets }))).toEqual(["scripted", "approved"]);
+  expect(
+    changeTargets(card({ held_from: "approved", targets: ["candidate", "approved"] })),
+  ).toEqual(["approved"]);
+  expect(changeTargets(card({ held_from: "candidate", targets }))).toEqual([]);
+  expect(changeTargets(card({ held_from: "packaged", targets, filmed: true }))).toEqual([]);
+  expect(changeTargets(card({ state: "scheduled", held_from: null, targets: [] }))).toEqual([]);
+});
+
+it("points to a change, not another review, once the review has failed for good", () => {
+  const held = card({ held_from: "packaged", approve: null, targets: ["scripted", "packaged"] });
+  expect(consequence({ ...held, hold_reason: "review_exhausted" })).toContain("Say what to change");
+  expect(consequence({ ...held, hold_reason: "reviewer_unavailable" })).toContain(
+    "looks at it again",
   );
 });

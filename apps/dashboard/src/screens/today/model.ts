@@ -174,9 +174,13 @@ export function actionLabel(c: Pick<Card, "approve" | "held_from">, target: Acti
   return RELEASE[target];
 }
 
+/** The review said no three times. Judging the same video again rarely helps, so a change leads. */
+export const needsChange = (c: Parameters<typeof changeTargets>[0] & Pick<Card, "hold_reason">) =>
+  c.hold_reason === "review_exhausted" && changeTargets(c).length > 0;
+
 /** What happens after the operator says yes, in one line, so the choice is never a guess. */
 export function consequence(
-  c: Pick<Card, "state" | "held_from" | "approve" | "targets" | "hold_reason">,
+  c: Pick<Card, "state" | "held_from" | "approve" | "targets" | "hold_reason" | "filmed">,
 ) {
   if (c.state !== "needs_human")
     return "Check the account, then the post is tried again at its next slot.";
@@ -184,6 +188,8 @@ export function consequence(
     return c.held_from === "candidate"
       ? "Approve it and the writer starts. You see the finished video before anything posts."
       : "Approve it and it takes the next free slot on each platform.";
+  if (needsChange(c))
+    return "Say what to change and it is made again. Another review judges the video as it is.";
   if (c.targets.includes("packaged"))
     return "The reviewer looks at it again. It comes back to you only if it is still unsure.";
   return "Send it back to a stage, or reject it with a reason.";
@@ -192,6 +198,13 @@ export function consequence(
 /** The release that runs the review again, if this hold permits it. */
 export const retryTarget = (c: Pick<Card, "targets">) =>
   c.targets.includes("packaged") ? ("packaged" as const) : undefined;
+
+/** Where "ask for a change" can send a held video: new scenes over the same words, or new words too. */
+export function changeTargets(c: Pick<Card, "state" | "held_from" | "targets" | "filmed">) {
+  // An idea has nothing made yet to change, and no agent reads a note about a filmed clip.
+  if (c.state !== "needs_human" || c.held_from === "candidate" || c.filmed) return [];
+  return (["scripted", "approved"] as const).filter((t) => c.targets.includes(t));
+}
 
 /** What the board's six stages look like for a video being made. */
 export const STAGES: { state: ActiveState; label: string }[] = [

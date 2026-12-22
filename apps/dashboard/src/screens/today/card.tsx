@@ -5,10 +5,11 @@ import {
   ChevronRight,
   Ellipsis,
   ExternalLink,
+  PenLine,
   RotateCcw,
   X,
 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { ActiveState } from "@studio/core";
 import { Platform, platformName } from "../../ui/icons";
 import { Menu, Tooltip, type MenuEntry } from "../../ui/overlays";
@@ -17,8 +18,10 @@ import { publicationTone, publicationWords, scoreTone, tone as toneClass } from 
 import {
   STAGES,
   actionLabel,
+  changeTargets,
   compact,
   lowChecks,
+  needsChange,
   retryTarget,
   slotLabel,
   stageIndex,
@@ -29,13 +32,16 @@ export type Act =
   | { kind: "decide"; target: ActiveState | "approve" | "reject"; reason?: string }
   | { kind: "move"; platform: string; direction: "earlier" | "later" };
 
+/** The small form open under a decision: why to reject it, or what to change. */
+export type Asking = "reject" | "change";
+
 /** What the decision parts share: the card, and how to act on it. */
 export interface CardProps {
   card: CardData;
-  rejecting: boolean;
+  asking: Asking | null;
   reason: string;
   onAct: (card: CardData, act: Act) => void;
-  onReject: (card: CardData, open: boolean) => void;
+  onAsk: (card: CardData, form: Asking | null) => void;
   onReason: (card: CardData, text: string) => void;
 }
 
@@ -173,11 +179,11 @@ export function Posts({
 export function Actions({
   card: c,
   onAct,
-  onReject,
-  rejecting,
+  onAsk,
+  asking,
   size = "sm",
   quiet = false,
-}: Pick<CardProps, "card" | "onAct" | "onReject" | "rejecting"> & {
+}: Pick<CardProps, "card" | "onAct" | "onAsk" | "asking"> & {
   size?: "sm" | "md" | "lg";
   /** In a row: only the decision at the top of the screen gets the bright button. */
   quiet?: boolean;
@@ -209,11 +215,27 @@ export function Actions({
       shortcut: "X",
       danger: true,
       separated: true,
-      onSelect: () => onReject(c, true),
+      onSelect: () => onAsk(c, "reject"),
     },
   ];
+  const fix = !primary && needsChange(c);
+  const change = changeTargets(c).length > 0 && (
+    <Tooltip content="Say what to change and have it made again" shortcut="C">
+      <Button
+        variant={fix && !quiet ? "primary" : "default"}
+        size={size}
+        icon={PenLine}
+        data-action="change"
+        aria-expanded={asking === "change"}
+        onClick={() => onAsk(c, asking === "change" ? null : "change")}
+      >
+        Ask for a change
+      </Button>
+    </Tooltip>
+  );
   return (
     <div className="card-actions">
+      {fix && change}
       {primary ? (
         <Tooltip content={actionLabel(c, primary)} shortcut="A">
           <Button
@@ -229,7 +251,7 @@ export function Actions({
       ) : retry ? (
         <Tooltip content="Run the review again" shortcut="V">
           <Button
-            variant={quiet ? "default" : "primary"}
+            variant={quiet || fix ? "default" : "primary"}
             size={size}
             icon={RotateCcw}
             data-action="retry"
@@ -239,13 +261,14 @@ export function Actions({
           </Button>
         </Tooltip>
       ) : null}
+      {!fix && change}
       <Tooltip content="Reject with a reason" shortcut="X">
         <Button
           variant="quiet-danger"
           size={size}
           data-action="reject"
-          aria-expanded={rejecting}
-          onClick={() => onReject(c, !rejecting)}
+          aria-expanded={asking === "reject"}
+          onClick={() => onAsk(c, asking === "reject" ? null : "reject")}
         >
           Reject
         </Button>
@@ -267,13 +290,9 @@ export function Actions({
   );
 }
 
-export function RejectForm({
-  card: c,
-  reason,
-  onAct,
-  onReject,
-  onReason,
-}: Pick<CardProps, "card" | "reason" | "onAct" | "onReject" | "onReason">) {
+type FormProps = Pick<CardProps, "card" | "reason" | "onAct" | "onAsk" | "onReason">;
+
+export function RejectForm({ card: c, reason, onAct, onAsk, onReason }: FormProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <form
@@ -285,7 +304,7 @@ export function RejectForm({
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === "Escape") onReject(c, false);
+        if (e.key === "Escape") onAsk(c, null);
       }}
     >
       <label className="sr-only" htmlFor={"reason-" + c.id}>
@@ -308,6 +327,71 @@ export function RejectForm({
         </span>
         <Button size="sm" variant="danger" type="submit" disabled={!reason.trim()}>
           Reject
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const CHANGE = {
+  scripted: { label: "The pictures", hint: "Same words, new scenes." },
+  approved: { label: "The words too", hint: "A new script, then new scenes." },
+};
+
+/** Send a video back with a note. The agents that remake it read the note as an instruction. */
+export function ChangeForm({ card: c, reason, onAct, onAsk, onReason }: FormProps) {
+  const targets = changeTargets(c);
+  const [to, setTo] = useState(targets[0]);
+  if (!to) return null;
+  const send = () => {
+    if (reason.trim()) onAct(c, { kind: "decide", target: to, reason: reason.trim() });
+  };
+  return (
+    <form
+      className="reject"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") onAsk(c, null);
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
+      }}
+    >
+      <label htmlFor={"change-" + c.id}>What should change?</label>
+      <textarea
+        id={"change-" + c.id}
+        name="change"
+        className="input"
+        rows={3}
+        maxLength={2000}
+        autoFocus
+        placeholder="Move the last caption up so the source credit can be read"
+        value={reason}
+        onChange={(e) => onReason(c, e.target.value)}
+      />
+      <div className="reject-row">
+        <fieldset className="change-what">
+          <legend className="sr-only">What to make again</legend>
+          {targets.map((t) => (
+            <label key={t} title={CHANGE[t].hint}>
+              <input
+                type="radio"
+                name={"to-" + c.id}
+                checked={to === t}
+                onChange={() => setTo(t)}
+              />
+              {CHANGE[t].label}
+            </label>
+          ))}
+          <span className="faint">{CHANGE[to].hint}</span>
+        </fieldset>
+        <Button size="sm" onClick={() => onAsk(c, null)}>
+          Cancel
+        </Button>
+        <Button size="sm" variant="primary" type="submit" disabled={!reason.trim()}>
+          Send back
         </Button>
       </div>
     </form>

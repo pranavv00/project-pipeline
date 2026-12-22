@@ -1,5 +1,5 @@
 "use client";
-import { Check, ChevronDown, Keyboard, PanelRight, RotateCcw, X } from "lucide-react";
+import { Check, ChevronDown, Keyboard, PanelRight, PenLine, RotateCcw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   Fragment,
@@ -19,12 +19,22 @@ import { Kbd, cx } from "../../ui/parts";
 import { ScreenHeader } from "../../ui/screen-header";
 import { tone as toneClass } from "../../ui/tone";
 import { useCommands, useLive, type Command } from "../../ui/shell-client";
-import { Actions, Posts, RejectForm, ReviewLine, Stages, type Act } from "./card";
+import {
+  Actions,
+  ChangeForm,
+  Posts,
+  RejectForm,
+  ReviewLine,
+  Stages,
+  type Act,
+  type Asking,
+} from "./card";
 import { Cover } from "./cover";
 import { DetailPanel } from "./detail";
 import {
   STAGES,
   actionLabel,
+  changeTargets,
   consequence,
   group,
   heldWhy,
@@ -52,6 +62,7 @@ export interface TodayProps {
 
 const SHORTCUTS: [string[], string][] = [
   [["A"], "Approve"],
+  [["C"], "Ask for a change, with a note"],
   [["X"], "Reject, with a reason"],
   [["V"], "Run the review again"],
   [["Z"], "Undo, while the note at the bottom shows"],
@@ -60,19 +71,23 @@ const SHORTCUTS: [string[], string][] = [
   [["Esc"], "Close it, or cancel"],
   [["R"], "Refresh now"],
   [["⌘", "K"], "Search, jump anywhere, or run any action"],
-  [["G", "T"], "Go to Today (A Autopilot, R Results, P Podcast, B Brain, S Styles, C Controller, O Accounts)"],
+  [
+    ["G", "T"],
+    "Go to Today (A Autopilot, R Results, P Podcast, B Brain, S Styles, C Controller, O Accounts)",
+  ],
   [["?"], "Show these shortcuts"],
 ];
 
 type Shared = {
-  reasons: Record<string, string>;
-  rejecting: string | null;
+  /** What was typed so far, by video and form. */
+  drafts: Record<string, string>;
+  asking: { id: string; form: Asking } | null;
   onAct: (c: Card, act: Act) => void;
   onOpen: (c: Card) => void;
   onKey: (e: KeyboardEvent<HTMLElement>, c: Card) => void;
   onFocus: (c: Card) => void;
-  onReject: (c: Card, on: boolean) => void;
-  onReason: (c: Card, text: string) => void;
+  onAsk: (c: Card, form: Asking | null) => void;
+  onDraft: (key: string, text: string) => void;
 };
 
 /**
@@ -85,15 +100,17 @@ export function TodayBoard(props: TodayProps) {
   const router = useRouter();
   const live = useLive();
   const refusedRef = useRef<(c: Card) => void>(() => {});
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const { cards, run: decideCard } = useDecisions(props.initial, {
     onRefused: (c) => refusedRef.current(c),
+    // Only now: Undo or a refusal must find the words where they were typed.
+    onSaved: (c) => setDrafts(({ [c.id + ":reject"]: _, [c.id + ":change"]: __, ...rest }) => rest),
   });
   const lanes = useMemo(() => group(cards), [cards]);
   const sum = useMemo(() => totals(cards), [cards]);
   const queue = lanes.needs;
   const [focusId, setFocusId] = useState<string | undefined>();
-  const [rejecting, setRejecting] = useState<string | null>(null);
-  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [asking, setAsking] = useState<Shared["asking"]>(null);
   const [openId, setOpenId] = useState<string | undefined>(props.openId);
   const [help, setHelp] = useState(false);
   const [dayOpen, setDayOpen] = useState(false);
@@ -216,10 +233,7 @@ export function TodayBoard(props: TodayProps) {
         const i = queue.findIndex((x) => x.id === c.id);
         const next = queue[i + 1] ?? queue[i - 1];
         if (next && next.id !== c.id) focusDecision(next.id);
-        if (act.target === "reject") {
-          setRejecting(null);
-          setReasons(({ [c.id]: _, ...rest }) => rest);
-        }
+        if (act.reason) setAsking(null);
         fly(c, act.target !== "reject");
       }
       decideCard(c, act);
@@ -242,7 +256,9 @@ export function TodayBoard(props: TodayProps) {
       if (c.syncing || c.state !== "needs_human") return;
       if (e.key === "a" && c.approve && c.targets.includes(c.approve))
         return (handled(), run(c, { kind: "decide", target: "approve" }));
-      if (e.key === "x") return (handled(), setRejecting(c.id));
+      if (e.key === "x") return (handled(), setAsking({ id: c.id, form: "reject" }));
+      if (e.key === "c" && changeTargets(c).length)
+        return (handled(), setAsking({ id: c.id, form: "change" }));
       const retry = retryTarget(c);
       if (e.key === "v" && retry) return (handled(), run(c, { kind: "decide", target: retry }));
     },
@@ -300,10 +316,23 @@ export function TodayBoard(props: TodayProps) {
         icon: <X aria-hidden="true" />,
         shortcut: ["X"],
         perform: () => {
-          setRejecting(c.id);
-          focusDecision(c.id);
+          setFocusId(c.id);
+          setAsking({ id: c.id, form: "reject" });
         },
       });
+      if (changeTargets(c).length)
+        list.push({
+          id: "change-" + c.id,
+          name: "Ask for a change: " + c.topic,
+          subtitle: c.name,
+          section: "Needs you",
+          icon: <PenLine aria-hidden="true" />,
+          shortcut: ["C"],
+          perform: () => {
+            setFocusId(c.id);
+            setAsking({ id: c.id, form: "change" });
+          },
+        });
     }
     for (const c of cards)
       list.push({
@@ -324,24 +353,24 @@ export function TodayBoard(props: TodayProps) {
       perform: () => setHelp(true),
     });
     return list;
-  }, [queue, cards, run, focusDecision, openCard]);
+  }, [queue, cards, run, openCard]);
   useCommands("today", commands);
 
   const open = openId ? cards.find((c) => c.id === openId) : undefined;
   const brandName = props.brands.find((b) => b.slug === props.selected)?.name;
   const slots = useMemo(() => slotSummary(props.groups, now), [props.groups, now]);
   const shared: Shared = {
-    reasons,
-    rejecting,
+    drafts,
+    asking,
     onAct: run,
     onOpen: openCard,
     onKey,
     onFocus: (c) => setFocusId(c.id),
-    onReject: (c, on) => {
-      setRejecting(on ? c.id : null);
-      if (!on) focusDecision(c.id);
+    onAsk: (c, form) => {
+      setAsking(form && { id: c.id, form });
+      if (!form) focusDecision(c.id);
     },
-    onReason: (c, text) => setReasons((r) => ({ ...r, [c.id]: text })),
+    onDraft: (key, text) => setDrafts((all) => ({ ...all, [key]: text })),
   };
   const current = focusId && queue.some((c) => c.id === focusId) ? focusId : queue[0]?.id;
 
@@ -421,9 +450,13 @@ export function TodayBoard(props: TodayProps) {
           now={now}
           onClose={closeCard}
           onAct={run}
-          onReject={(c) => {
-            setRejecting(c.id);
-            focusDecision(c.id);
+          onAsk={(c, form) => {
+            // The form takes the focus itself. On a narrow screen this panel would cover it.
+            setAsking(form && { id: c.id, form });
+            if (matchMedia("(max-width: 1279px)").matches) {
+              setOpenId(undefined);
+              router.replace(url(), { scroll: false });
+            }
           }}
         />
       )}
@@ -459,18 +492,20 @@ function Decision({
   now,
   tabbable,
   flash,
-  reasons,
-  rejecting,
+  drafts,
+  asking,
   onAct,
   onOpen,
   onKey,
   onFocus,
-  onReject,
-  onReason,
+  onAsk,
+  onDraft,
 }: Shared & { card: Card; hero: boolean; now: Date; tabbable: boolean; flash: boolean }) {
   const review = c.reviews.find((r) => r.package_artifact_id === c.package_id) ?? c.reviews[0];
   const held = c.state === "needs_human";
   const why = heldWhy(c);
+  const form = asking?.id === c.id ? asking.form : null;
+  const Form = form === "change" ? ChangeForm : RejectForm;
   const detail = held ? holdDetail(c.state_detail) : "";
   const platforms = [...new Set(c.posts.map((p) => p.platform))];
   return (
@@ -515,8 +550,8 @@ function Decision({
                 <Actions
                   card={c}
                   onAct={onAct}
-                  onReject={onReject}
-                  rejecting={rejecting === c.id}
+                  onAsk={onAsk}
+                  asking={form}
                   size={hero ? "lg" : "sm"}
                   quiet={!hero}
                 />
@@ -535,13 +570,13 @@ function Decision({
               )}
             </div>
             {hero && <p className="decision-then">{consequence(c)}</p>}
-            {rejecting === c.id && (
-              <RejectForm
+            {form && (
+              <Form
                 card={c}
-                reason={reasons[c.id] ?? ""}
+                reason={drafts[c.id + ":" + form] ?? ""}
                 onAct={onAct}
-                onReject={onReject}
-                onReason={onReason}
+                onAsk={onAsk}
+                onReason={(_, text) => onDraft(c.id + ":" + form, text)}
               />
             )}
           </>

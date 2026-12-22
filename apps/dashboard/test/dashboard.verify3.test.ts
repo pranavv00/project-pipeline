@@ -187,8 +187,8 @@ it("dashboard refuses unsure approval and offers another review, rework or rejec
     createElement(Actions, {
       card: { ...card, ...actions, name: "Demo", slug: "demo", zone: "Asia/Kolkata" },
       onAct: () => {},
-      onReject: () => {},
-      rejecting: false,
+      onAsk: () => {},
+      asking: null,
     }),
   );
   expect(html).toContain("Run the review again");

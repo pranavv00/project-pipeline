@@ -95,6 +95,19 @@ it("binds the displayed approval to its revision and current package", async () 
   expect(await getVideo(db, card.id)).toMatchObject({ stateDetail: "Replaced package" });
   expect((await getVideoPosition(db, card.id)).state).toBe("failed");
 });
+it("sends a held video back with the operator's note", async () => {
+  const { input } = await hold(true);
+  const note = "Move the last caption up";
+  expect(await decide({ ...input, target: "scripted", reason: " " + note + " " })).toEqual({
+    ok: true,
+  });
+  expect(await getVideo(db, input.id)).toMatchObject({ state: "scripted" });
+  const { rows } = await db.query<{ detail: string }>(
+    "SELECT detail FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
+    [input.id],
+  );
+  expect(rows[0]!.detail).toBe(note);
+});
 it("applies an allowed approval once even with two tabs", async () => {
   const { input } = await hold(true);
   expect(await decide({ ...input, target: "approve" })).toEqual({ ok: true });

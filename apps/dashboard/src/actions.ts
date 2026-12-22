@@ -28,6 +28,7 @@ export interface Decision {
   packageId: string | null;
   /** "approve", "reject" or the active state to release the video to. */
   target: string;
+  /** Why it is rejected, or what to change when it is sent back. */
   reason?: string;
 }
 export type DecisionResult = { ok: true } | { ok: false; message: string };
@@ -56,7 +57,11 @@ export async function decide(input: Decision): Promise<DecisionResult> {
         ? { type: "reject" as const, reason: input.reason?.trim() ?? "" }
         : input.target === "approve"
           ? { type: "approve" as const }
-          : { type: "release" as const, to: ActiveState.parse(input.target) };
+          : {
+              type: "release" as const,
+              to: ActiveState.parse(input.target),
+              note: input.reason?.trim().slice(0, 2000),
+            };
     // queueTransaction hands decideVideo a handle whose transactions join this one, so the
     // stale check and the decision commit together.
     await queueTransaction(rt.db, async (tx) => {

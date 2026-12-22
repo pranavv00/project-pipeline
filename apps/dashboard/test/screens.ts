@@ -76,6 +76,18 @@ export const SHOTS: Shot[] = [
     ],
   },
   {
+    name: "today-change",
+    path: "/today",
+    ...desktop,
+    steps: [`await __click('.decision.hero [data-action="change"]')`],
+  },
+  {
+    name: "today-change-phone",
+    path: "/today",
+    ...phone,
+    steps: [`await __click('.decision.hero [data-action="change"]')`],
+  },
+  {
     name: "today-decided",
     path: "/today",
     ...desktop,

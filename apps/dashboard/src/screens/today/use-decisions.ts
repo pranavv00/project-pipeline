@@ -44,7 +44,7 @@ function apply(rows: Card[], { id, act, phase }: Change): Card[] {
             ? soon
               ? "Approved. Booking a slot shortly."
               : "Approved. Booking a slot."
-            : to === "approved"
+            : to === "approved" && act.target === "approve"
               ? soon
                 ? "Approved. Writing starts shortly."
                 : "Approved. Writing starts."
@@ -81,7 +81,10 @@ const DONE_WORDS = (c: Card, act: Extract<Act, { kind: "decide" }>) =>
  *
  * Anything still waiting is sent when the screen unmounts, and closing the tab asks first.
  */
-export function useDecisions(initial: Card[], hooks: { onRefused?: (c: Card) => void } = {}) {
+export function useDecisions(
+  initial: Card[],
+  hooks: { onRefused?: (c: Card) => void; onSaved?: (c: Card) => void } = {},
+) {
   const router = useRouter();
   const toast = useToast();
   const [changes, setChanges] = useState<Change[]>([]);
@@ -90,6 +93,8 @@ export function useDecisions(initial: Card[], hooks: { onRefused?: (c: Card) => 
   const next = useRef(1);
   const refused = useRef(hooks.onRefused);
   refused.current = hooks.onRefused;
+  const saved = useRef(hooks.onSaved);
+  saved.current = hooks.onSaved;
 
   const cards = useMemo(() => changes.reduce(apply, initial), [initial, changes]);
   const drop = useCallback(
@@ -156,6 +161,7 @@ export function useDecisions(initial: Card[], hooks: { onRefused?: (c: Card) => 
           reason: act.reason,
         });
         if (!result.ok) throw new Refusal(result.message);
+        saved.current?.(c);
         startTransition(() => {
           router.refresh();
           drop(key);

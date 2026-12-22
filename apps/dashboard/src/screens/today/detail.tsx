@@ -5,7 +5,7 @@ import type { VideoDetail } from "@studio/db";
 import { Platform, platformName } from "../../ui/icons";
 import { Button, Dot, EmptyState, Skeleton, Status, cx } from "../../ui/parts";
 import { publicationTone, publicationWords, scoreTone, tone as toneClass } from "../../ui/tone";
-import { Actions, type Act } from "./card";
+import { Actions, type Act, type Asking } from "./card";
 import {
   CHECKS,
   lowChecks,
@@ -114,14 +114,14 @@ export function DetailPanel({
   now,
   onClose,
   onAct,
-  onReject,
+  onAsk,
 }: {
   card: Card | undefined;
   detail: VideoDetail | null;
   now: Date;
   onClose: () => void;
   onAct: (c: Card, act: Act) => void;
-  onReject: (c: Card) => void;
+  onAsk: (c: Card, form: Asking | null) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -178,13 +178,7 @@ export function DetailPanel({
               <b>{holdWords(card)}</b>
             </div>
             {card.state_detail && <p>{holdDetail(card.state_detail)}</p>}
-            <Actions
-              card={card}
-              rejecting={false}
-              onAct={onAct}
-              onReject={(c) => onReject(c)}
-              size="md"
-            />
+            <Actions card={card} asking={null} onAct={onAct} onAsk={onAsk} size="md" />
           </div>
         )}
 
