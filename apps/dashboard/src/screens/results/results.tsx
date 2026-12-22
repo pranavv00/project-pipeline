@@ -185,7 +185,12 @@ export async function ResultsScreen({ slug, show = PAGE }: { slug?: string; show
   );
   const rows: Row[] = groups
     .flatMap((g) => g.posts.map((p) => ({ g, p })))
-    .sort((a, b) => b.p.publishedAt.localeCompare(a.p.publishedAt));
+    .sort(
+      (a, b) =>
+        // Posts with a verdict first: a wall of "not counted yet" answers nothing.
+        Number(b.p.multiple !== null) - Number(a.p.multiple !== null) ||
+        b.p.publishedAt.localeCompare(a.p.publishedAt),
+    );
   const compared = rows.filter(({ p }) => p.multiple !== null);
   const above = compared.filter(({ p }) => p.multiple! > 1).length;
   const more = new URLSearchParams({
@@ -220,7 +225,7 @@ export async function ResultsScreen({ slug, show = PAGE }: { slug?: string; show
           <Winners rows={compared} now={now} />
           <section aria-labelledby="posts">
             <h2 id="posts" className="result-title">
-              Newest posts
+              Every post
             </h2>
             <ol className="result-list" role="list">
               {rows.slice(0, show).map((row) => {
@@ -228,7 +233,7 @@ export async function ResultsScreen({ slug, show = PAGE }: { slug?: string; show
                 const zone = g.brand.profile.timezone;
                 return (
                   <li key={p.publicationId} className="result-grid">
-                    <Thumb row={row} size="row" />
+                    <Thumb row={row} size="strip" />
                     <div className="result-post">
                       <h3>{p.title}</h3>
                       <p className="result-info">

@@ -99,7 +99,7 @@ it("shows the selected brand, newest first, with mode, comparison and local tota
   expect(html).toContain("Simulated figures, not real viewers.");
   expect(html).toContain("1 of 2 posts beat the usual");
   expect(rows[0]).toMatch(/Second.*Moved by operator.*0.50×.*Worst/s);
-  expect(rows[1]).toMatch(/chosen\?size=row.*First.*median of 120.*2.00×.*Best/s);
+  expect(rows[1]).toMatch(/chosen\?size=strip.*First.*median of 120.*2.00×.*Best/s);
   expect(html).toMatch(/By day.*13 Dec.*300.*By week.*7 Dec.*300/s);
 });
 

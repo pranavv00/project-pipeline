@@ -1,4 +1,4 @@
-/* Results: the winners as covers, then the newest posts as one quiet list. */
+/* Results: the winners as covers, then every post as a wall: cover, views, and how it did. */
 @layer screens {
   .results {
     grid-template-columns: minmax(0, 1fr);
@@ -48,41 +48,57 @@
     line-height: var(--leading-snug);
   }
 
+  .result-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: var(--space-6) var(--space-5);
+  }
   .result-grid {
     display: grid;
-    grid-template-columns: 96px minmax(0, 1fr) 190px 120px;
-    align-items: center;
-    gap: var(--space-4);
-    padding: var(--space-3) 0;
-    border-top: 1px solid var(--line-subtle);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    gap: var(--space-2) var(--space-3);
+  }
+  .result-grid .thumb {
+    width: 100%;
+    border-radius: var(--radius-lg);
+  }
+  .result-grid .thumb,
+  .result-post {
+    grid-column: 1 / -1;
   }
   .result-post h3 {
     font-size: var(--text-md);
     line-height: var(--leading-snug);
     overflow-wrap: anywhere;
   }
-  .result-views,
+  .result-views .figure {
+    display: block;
+    color: var(--text-strong);
+    font-size: var(--text-lg);
+  }
+  .result-views:empty {
+    display: none;
+  }
   .result-comparison {
     display: grid;
+    align-content: start;
     justify-items: end;
     text-align: right;
   }
-  .result-views .figure {
-    color: var(--text);
-    font-size: var(--text-md);
-  }
   .result-comparison strong {
-    color: var(--text-muted);
+    padding: 1px var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--neutral-bg);
+    color: var(--neutral-text);
     font-family: var(--font-mono);
-    font-size: var(--text-lg);
+    font-size: var(--text-md);
     font-weight: var(--weight-medium);
     cursor: help;
   }
   .result-comparison strong[data-up] {
-    color: var(--text-strong);
-  }
-  .result-reason {
-    text-align: right;
+    background: var(--done-bg);
+    color: var(--done-text);
   }
   .result-more {
     margin-top: var(--space-4);
@@ -153,28 +169,16 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-5) var(--space-4);
     }
+    .result-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-5) var(--space-4);
+    }
     .result-grid {
-      grid-template-columns: 72px minmax(0, 1fr) auto;
-      gap: var(--space-1) var(--space-3);
-      align-items: start;
-    }
-    .result-grid .thumb {
-      width: 72px;
-      grid-row: 1 / span 2;
-    }
-    .result-post {
-      grid-column: 2 / -1;
-    }
-    .result-views {
-      grid-column: 2;
-      display: block;
-      text-align: left;
-    }
-    .result-views .figure {
-      font-size: var(--text-sm);
+      grid-template-columns: minmax(0, 1fr);
     }
     .result-comparison {
-      grid-column: 3;
+      justify-items: start;
+      text-align: left;
     }
     .result-totals {
       grid-template-columns: minmax(0, 1fr);
