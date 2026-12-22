@@ -61,6 +61,8 @@ export function unavailable() {
   // Recordings sit in one folder on this computer, which a server with many customers must not do.
   if (loadConfig(process.env).surface === "hosted")
     return "The podcast editor runs on your own computer, not on the hosted Studio.";
+  // Finding and stopping an edit relies on ps and process groups.
+  if (process.platform === "win32") return "The podcast editor does not run on Windows yet.";
   // A packaged build can carry the job without the editor it runs.
   if (!existsSync(jobFile()) || !existsSync(join(jobFile(), "../render.ts")))
     return "This build does not include the podcast editor. Start Studio from its source folder.";
@@ -219,9 +221,9 @@ export async function createPodcast(input: unknown) {
 /** MP4, MOV, MKV and WebM by their first bytes, so a playlist naming other files never reaches FFmpeg. */
 function isVideo(head: Buffer) {
   if (head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return true;
-  // The first box starts with its length in four bytes, which are never all letters.
+  // The first box starts with its length in four bytes. Four characters of text mean a playlist.
   const box = head.toString("latin1", 4, 8);
-  const text = /^[ -~]{4}/.test(head.toString("latin1", 0, 4));
+  const text = /^[\s -~]{4}/.test(head.toString("latin1", 0, 4));
   return !text && ["ftyp", "moov", "mdat", "wide", "free", "skip"].includes(box);
 }
 

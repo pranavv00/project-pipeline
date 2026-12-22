@@ -31,6 +31,8 @@ const SECTION_ORDER: Record<string, number> = {
   Help: 0,
 };
 
+const EXIT_MS = 100;
+
 interface VideoHit {
   id: string;
   topic: string;
@@ -78,6 +80,7 @@ function Results({ shortcuts }: { shortcuts: Map<string, string[]> }) {
 
 function Bridge({ commands, openSignal }: { commands: Command[]; openSignal: number }) {
   const { query, showing } = useKBar((s) => ({ showing: s.visualState !== VisualState.hidden }));
+  const chosen = useRef(false);
   const router = useRouter();
   const [videos, setVideos] = useState<VideoHit[]>([]);
   const fetched = useRef(0);
@@ -110,7 +113,17 @@ function Bridge({ commands, openSignal }: { commands: Command[]; openSignal: num
       section: { name: c.section, priority: SECTION_ORDER[c.section] ?? 0 },
       icon: c.icon,
       priority: c.priority,
-      perform: c.perform,
+      // Closing hands the focus back to the page, which would take it from a form the command
+      // opens, so it runs after that. It runs on a clock, not when the palette is next closed:
+      // a command left waiting must never run on Escape. A second press while closing is ignored.
+      perform: () => {
+        if (chosen.current) return;
+        chosen.current = true;
+        setTimeout(() => {
+          chosen.current = false;
+          c.perform();
+        }, EXIT_MS);
+      },
     }));
     for (const v of videos)
       if (!own.has("open-" + v.id))
@@ -144,7 +157,7 @@ export default function Palette({
   return (
     <KBarProvider
       options={{
-        animations: { enterMs: 160, exitMs: 100 },
+        animations: { enterMs: 160, exitMs: EXIT_MS },
         toggleShortcut: "$mod+Shift+F19",
         disableScrollbarManagement: true,
       }}

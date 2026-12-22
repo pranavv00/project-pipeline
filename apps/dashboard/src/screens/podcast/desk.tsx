@@ -304,7 +304,7 @@ function Edit({
     p.shots.findLastIndex((s) => s.startMs <= at),
   );
   const go = (index: number) => {
-    const shot = p.shots[Math.min(Math.max(index, 0), p.shots.length - 1)];
+    const shot = p.shots[index];
     if (!video.current || !shot) return;
     video.current.currentTime = shot.startMs / 1000;
     setAt(shot.startMs);

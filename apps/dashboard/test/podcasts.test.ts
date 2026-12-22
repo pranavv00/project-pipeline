@@ -116,7 +116,7 @@ it("takes only videos that are the operator's own and fit what was announced", a
   expect(await readdir(home)).toEqual([]);
   const id = await begin(200);
   expect((await put(id, 0, Buffer.concat([video, video, video]))).status).toBe(400);
-  for (const text of ["#EXTM3U\nfile:///etc/passwd", "<!--skip--><MPD>"]) {
+  for (const text of ["#EXTM3U\nfile:///etc/passwd", "<!--skip--><MPD>", "<?a\nskip?><MPD/>"]) {
     const other = await begin(200);
     expect((await put(other, 0, Buffer.from(text))).status).toBe(415);
   }

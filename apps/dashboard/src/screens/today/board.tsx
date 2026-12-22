@@ -206,6 +206,14 @@ export function TodayBoard(props: TodayProps) {
     },
     [router, url],
   );
+  // Asking again for a form that is already open must still put the focus in it.
+  useEffect(() => {
+    if (asking)
+      document
+        .querySelector<HTMLElement>(`[data-decision="${asking.id}"] :is(textarea, input.input)`)
+        ?.focus();
+  }, [asking]);
+
   const focusDecision = useCallback((id: string | undefined) => {
     if (!id) return;
     setFocusId(id);
@@ -233,7 +241,8 @@ export function TodayBoard(props: TodayProps) {
         const i = queue.findIndex((x) => x.id === c.id);
         const next = queue[i + 1] ?? queue[i - 1];
         if (next && next.id !== c.id) focusDecision(next.id);
-        if (act.reason) setAsking(null);
+        // Any decision closes its form. What was typed stays in the draft.
+        setAsking((open) => (open?.id === c.id ? null : open));
         fly(c, act.target !== "reject");
       }
       decideCard(c, act);
