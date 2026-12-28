@@ -2,6 +2,7 @@ import {
   CRAFT_RULES,
   CraftReport,
   FOOTAGE_SCHEMA_VERSION,
+  NORMALISED_FORMAT,
   type AspectRatio,
   type CraftFinding,
   type CraftRuleId,
@@ -200,7 +201,11 @@ export async function checkRenderFile(
   // Duration vs expected plan length.
   if (options.expectedDurationMs !== undefined && info.videoDurationSec !== null) {
     const actualMs = info.videoDurationSec * 1000;
-    const diffMs = Math.abs(actualMs - options.expectedDurationMs);
+    // A film holds whole frames. Without this, the 21 ms that AAC adds to a file with no edit
+    // list pushed about one good edit in nine past the limit.
+    const { fps } = NORMALISED_FORMAT;
+    const plannedMs = (Math.round((options.expectedDurationMs * fps) / 1000) * 1000) / fps;
+    const diffMs = Math.abs(actualMs - plannedMs);
     const { maxDiffMs } = CRAFT_RULES.render_duration.threshold;
     if (diffMs > maxDiffMs) {
       pushFinding(

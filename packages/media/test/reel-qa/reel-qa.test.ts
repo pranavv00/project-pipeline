@@ -407,6 +407,12 @@ describe("reel-qa render checks", () => {
         });
         expect(durationReport.passed).toBe(false);
         expect(durationReport.findings.map((f) => f.rule)).toEqual(["render_duration"]);
+
+        // 119.6 frames of plan draw as 120, and the sound's start-up adds 21 ms more.
+        const plain = join(dir, "plain.mp4");
+        await generateBaseReel(plain, cutAudio, { editList: false });
+        const uneven = await checkRenderFile(plain, { aspect: "9:16", expectedDurationMs: 3986 });
+        expect(uneven.findings).toEqual([]);
       }),
     60_000,
   );
