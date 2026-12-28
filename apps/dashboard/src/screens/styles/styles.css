@@ -127,23 +127,30 @@
     font-weight: var(--weight-medium);
   }
 
-  .looks {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-5) var(--space-6);
-    margin-top: var(--space-2);
+  .looks-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-5);
+    margin-bottom: var(--space-5);
   }
-  .looks li {
+  .look {
     display: grid;
-    gap: var(--space-1);
     align-content: start;
     color: var(--text-muted);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
   }
-  .looks b {
+  .look video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .look b {
+    margin: var(--space-3) 0 var(--space-1);
     color: var(--text-strong);
-    font-size: var(--text-md);
+    font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
   }
 
@@ -159,9 +166,6 @@
     .style-open .sample {
       width: min(100%, 240px);
       margin: 0 auto;
-    }
-    .looks {
-      grid-template-columns: minmax(0, 1fr);
     }
   }
 }

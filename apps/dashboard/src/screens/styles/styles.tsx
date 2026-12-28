@@ -11,6 +11,7 @@ import { Section } from "../../ui/parts";
 import { ScreenHeader } from "../../ui/screen-header";
 import { Snapshot } from "../../ui/shell-client";
 import { posterScene } from "./frame";
+import { Looks } from "./looks";
 import { StyleTile } from "./sample";
 
 type Query = Record<string, string | undefined>;
@@ -18,7 +19,7 @@ type Query = Record<string, string | undefined>;
 /**
  * Styles: a gallery of every video format, the ones in use first. A tile opens its sample, playing
  * large, with how it is built and what it has done live. The looks for the operator's own footage
- * follow as a short list.
+ * follow, each playing a real edit.
  */
 export async function StylesScreen({ query }: { query: Query }) {
   const rt = await runtime();
@@ -158,18 +159,16 @@ export async function StylesScreen({ query }: { query: Query }) {
         Press one to watch it.
       </ScreenHeader>
       {used.length > 0 && gallery(used)}
-      {unused.length > 0 && <Section title="Ready, not used yet">{gallery(unused)}</Section>}
       <Section title="Looks for your own footage">
-        <p className="note">When you give Studio a clip you filmed, it edits it in one of these.</p>
-        <ul className="looks" role="list">
-          {Object.entries(LOOKS).map(([id, look]) => (
-            <li key={id}>
-              <b>{label(id)}</b>
-              <span>{look.summary}</span>
-            </li>
-          ))}
-        </ul>
+        <Looks
+          looks={Object.entries(LOOKS).map(([id, { summary }]) => ({
+            id,
+            name: label(id),
+            summary,
+          }))}
+        />
       </Section>
+      {unused.length > 0 && <Section title="Ready, not used yet">{gallery(unused)}</Section>}
     </div>
   );
 }
