@@ -27,7 +27,8 @@ function Phrase({ panel, question, icons }: { panel: Panel; question: boolean; i
   const focus = (beat.emphasis ?? beat.words.first) - beat.words.first;
   let first = focus,
     last = focus;
-  const limit = question ? (words.map((w) => w.text).join(" ").length > 40 ? 34 : 40) : 24;
+  // A question makes sense only whole, and three lines hold most of them.
+  const limit = question ? 64 : 24;
   let remaining = limit - words[focus]!.text.length;
   while (remaining > 0) {
     const before = remaining;
@@ -38,7 +39,11 @@ function Phrase({ panel, question, icons }: { panel: Panel; question: boolean; i
     if (remaining === before) break;
   }
   const shown = words.slice(first, last + 1);
-  if (question && !shown.at(-1)!.text.endsWith("?")) shown.at(-1)!.text += "?";
+  if (question) {
+    if (last < words.length - 1) shown.at(-1)!.text += "…";
+    if (!shown.at(-1)!.text.endsWith("?")) shown.at(-1)!.text += "?";
+    if (first > 0) shown[0]!.text = "…" + shown[0]!.text;
+  }
   const widths = shown.map((w) =>
     w.key
       ? measureReelText(w.text, "serifItalic", 400, 118, -0.01)
@@ -46,15 +51,22 @@ function Phrase({ panel, question, icons }: { panel: Panel; question: boolean; i
   );
   const lineWidth = (parts: number[]) =>
     parts.reduce((sum, w) => sum + w, 0) + Math.max(0, parts.length - 1) * 26;
-  let split = shown.length,
+  // The breaks that leave the narrowest longest line.
+  const length = shown.map((w) => w.text).join(" ").length;
+  let breaks = [0, shown.length],
     longest = lineWidth(widths);
-  if (shown.map((w) => w.text).join(" ").length > 14)
+  const consider = (...at: number[]) => {
+    const edges = [0, ...at, shown.length];
+    const size = Math.max(
+      ...at.map((_, i) => lineWidth(widths.slice(edges[i], edges[i + 1]))),
+      lineWidth(widths.slice(at.at(-1))),
+    );
+    if (size < longest) [longest, breaks] = [size, edges];
+  };
+  if (length > 14)
     for (let i = 1; i < shown.length; i++) {
-      const size = Math.max(lineWidth(widths.slice(0, i)), lineWidth(widths.slice(i)));
-      if (size < longest) {
-        longest = size;
-        split = i;
-      }
+      consider(i);
+      if (length > 40) for (let j = i + 1; j < shown.length; j++) consider(i, j);
     }
   const fontSize = Math.min(question || icons ? 84 : 128, Math.floor((width * 100) / longest));
   return (
@@ -71,24 +83,27 @@ function Phrase({ panel, question, icons }: { panel: Panel; question: boolean; i
         textAlign: !question && !icons && panel.accent ? "center" : "left",
       }}
     >
-      {[shown.slice(0, split), shown.slice(split)].map((line, i) => (
-        <div key={i}>
-          {line.map((w, j) => (
-            <span key={j}>
-              {j ? " " : ""}
-              <span
-                style={
-                  w.key
-                    ? { ...italic, color: lime, fontSize: "1.18em", letterSpacing: "-.01em" }
-                    : undefined
-                }
-              >
-                {w.text}
+      {breaks
+        .slice(1)
+        .map((end, i) => shown.slice(breaks[i], end))
+        .map((line, i) => (
+          <div key={i}>
+            {line.map((w, j) => (
+              <span key={j}>
+                {j ? " " : ""}
+                <span
+                  style={
+                    w.key
+                      ? { ...italic, color: lime, fontSize: "1.18em", letterSpacing: "-.01em" }
+                      : undefined
+                  }
+                >
+                  {w.text}
+                </span>
               </span>
-            </span>
-          ))}
-        </div>
-      ))}
+            ))}
+          </div>
+        ))}
     </div>
   );
 }

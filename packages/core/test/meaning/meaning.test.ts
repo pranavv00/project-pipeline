@@ -288,7 +288,7 @@ it("refuses a plan for an operator look whose needs the speech does not meet", (
   const look = chooseLook(input.analysis, "data", ["data", "editorial"]);
   expect(buildEditPlan({ ...input, look })).toEqual({
     ok: false,
-    reason: "data requires a number beat",
+    reason: "The data look needs a number in what you say, and there is none. Choose another look.",
   });
 });
 

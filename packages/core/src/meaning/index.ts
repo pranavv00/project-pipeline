@@ -18,7 +18,11 @@ export const buildEditPlan: BuildEditPlan = (input) => {
   const { clip, cut, analysis, look, transcript, framing, captions: supplied } = input;
   const { beats, hookCandidates } = analysis;
   const missing = missingRequirement(analysis, look.id);
-  if (missing) return { ok: false, reason: look.id + " requires a " + missing + " beat" };
+  if (missing)
+    return {
+      ok: false,
+      reason: `The ${look.id} look needs a ${missing.replace("_", " ")} in what you say, and there is none. Choose another look.`,
+    };
   const framed = framing.map((f) => f.aspect);
   const aspects = framed.filter((a) => LOOKS[look.id].aspects.includes(a));
   if (!aspects.length)

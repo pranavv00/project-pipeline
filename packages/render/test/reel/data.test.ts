@@ -34,6 +34,27 @@ it("opens with a question, a framed speaker and dim upcoming words", () => {
   expect(html).not.toContain("height:48px");
 });
 
+it("shows a question whole, and marks where a very long one is cut", () => {
+  const plan = dataPlan();
+  const { first, last } = plan.beats[0]!.words;
+  const said = (text: string) => {
+    const words = text.split(" ");
+    const shown = plan.transcript.words.map((w, i) => ({
+      ...w,
+      roman: i >= first && i <= last ? (words[i - first] ?? w.roman) : w.roman,
+    }));
+    const html = draw(20, { ...plan, transcript: { ...plan.transcript, words: shown } });
+    return html
+      .slice(html.indexOf(">?</div>"), html.indexOf("width:640px"))
+      .replace(/<[^>]*>/g, "");
+  };
+  const count = last - first + 1;
+  const short = Array.from({ length: count }, (_, i) => "word" + i).join(" ");
+  for (const word of short.split(" ")) expect(said(short)).toContain(word);
+  const long = Array.from({ length: count }, (_, i) => "extraordinarily" + i).join(" ");
+  expect(said(long)).toContain("…");
+});
+
 it("pairs list labels with their shared icons", () => {
   const html = draw(111);
   expect(html).toContain('data-cutaway="list"');
