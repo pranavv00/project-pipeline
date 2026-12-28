@@ -23,7 +23,8 @@
     "stills": "node --import tsx scripts/stills.ts",
     "fonts:sync": "node --import tsx scripts/sync-fonts.ts",
     "style-proof": "node --import tsx scripts/style-proof.ts",
-    "look-samples": "node --import tsx scripts/look-samples.ts"
+    "look-samples": "node --import tsx scripts/look-samples.ts",
+    "demo-media": "node --import tsx scripts/demo-media.ts"
   },
   "dependencies": {
     "@studio/media": "workspace:*",

@@ -325,12 +325,3 @@ export async function editedFile(id: string) {
   const file = join(folderOf(id), "edit.mp4");
   return { file, size: (await stat(file)).size, name: podcast.name };
 }
-
-/** The bytes one Range header asks for: "all" when it is not one we read, null when it is past the end. */
-export function rangeOf(header: string, size: number) {
-  const [, from = "", to = ""] = /^bytes=(\d*)-(\d*)$/.exec(header.trim()) ?? [];
-  if (!from && !to) return "all";
-  const start = from ? Number(from) : Math.max(0, size - Number(to));
-  const end = from && to ? Math.min(Number(to), size - 1) : size - 1;
-  return start <= end ? { start, end } : null;
-}

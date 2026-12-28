@@ -7,8 +7,7 @@ import type { PipelineOptions } from "../pipeline/activities";
 import type { Runtime } from "../runtime";
 import { art } from "./brands";
 
-// Original studio slates encoded once with the bundled typefaces, H.264 and AAC.
-// https://imagemagick.org/command-line-options/ and https://ffmpeg.org/ffmpeg.html
+// The bundled clips and covers come from packages/render/scripts/demo-media.ts.
 /** Bind per-style recordings or a full render, retaining real publisher preflight. */
 export function media(
   rt: Runtime,
@@ -46,16 +45,16 @@ export function media(
           stills: input.scenes.map((s) => ({ sceneId: s.id, storageKey: still })),
           video: RenderedVideo.parse({
             aspect: input.aspect,
-            width: tall ? 270 : 480,
-            height: tall ? 480 : 270,
+            width: tall ? 432 : 768,
+            height: tall ? 768 : 432,
             storageKey,
             fps: 30,
-            durationMs: 4000,
+            durationMs: 5000,
             videoCodec: "h264",
             audioCodec: "aac",
             sizeBytes: (await stat(path(file))).size,
             loudnessLufs: -14.9,
-            scenes: [{ sceneId: "S1", startMs: 0, endMs: 4000 }],
+            scenes: [{ sceneId: "S1", startMs: 0, endMs: 5000 }],
           }),
         };
       }),

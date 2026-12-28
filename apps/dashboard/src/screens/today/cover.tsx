@@ -1,13 +1,16 @@
 "use client";
 import { Clapperboard, Lightbulb, Play } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cx } from "../../ui/parts";
 import { compact, sourceWords, type Card } from "./model";
 
+/** The hero rests on this moment of the video, past the opening animation. */
+const STILL_S = 1.5;
+
 /**
  * A video at its true 9:16 shape: the cover frame, and the render playing on hover or on a tap
- * or key press of its play button. Nothing of the video loads until then (preload="none"). A topic that has no
- * video yet gets a cover set in type: where it came from and why it was picked.
+ * or key press of its play button. The hero rests on a frame of the video itself; the small ones load nothing
+ * of it until they play. A topic that has no video yet gets a cover set in type: where it came from and why it was picked.
  */
 export function Cover({
   card: c,
@@ -24,23 +27,24 @@ export function Cover({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [framed, setFramed] = useState(false);
   const poster = c.thumbnail ? "/media/" + c.thumbnail + "?size=" + size : undefined;
   const canPlay = play && !!c.render;
   const start = () => {
     const v = video.current;
     if (!v) return;
-    void v.play().then(
-      () => setPlaying(true),
-      () => setPlaying(false),
-    );
+    void v.play().catch(() => {});
   };
   const stop = () => {
     const v = video.current;
     if (!v) return;
     v.pause();
-    v.currentTime = 0;
-    setPlaying(false);
+    v.currentTime = size === "hero" ? STILL_S : 0;
   };
+  // The frame can arrive before React does, and then no event is left to hear.
+  useEffect(() => {
+    if (size === "hero") setFramed((video.current?.readyState ?? 0) >= 2);
+  }, [size, c.render]);
 
   if (!c.thumbnail && !c.render && size !== "hero")
     return (
@@ -69,9 +73,10 @@ export function Cover({
 
   return (
     <div
-      className={cx("cover", "cover-" + size, playing && "playing")}
-      onPointerEnter={canPlay ? start : undefined}
-      onPointerLeave={canPlay ? stop : undefined}
+      className={cx("cover", "cover-" + size, playing && "playing", framed && "framed")}
+      // A finger also enters and leaves, around the press that the button answers.
+      onPointerEnter={canPlay ? (e) => e.pointerType !== "touch" && start() : undefined}
+      onPointerLeave={canPlay ? (e) => e.pointerType !== "touch" && stop() : undefined}
     >
       {poster && size === "hero" && (
         <img className="cover-backdrop" src={poster} alt="" decoding="async" />
@@ -83,11 +88,14 @@ export function Cover({
         <>
           <video
             ref={video}
-            src={"/media/" + c.render}
+            src={"/media/" + c.render + (size === "hero" ? "#t=" + STILL_S : "")}
             muted
             loop
             playsInline
-            preload="none"
+            preload={size === "hero" ? "metadata" : "none"}
+            onLoadedData={size === "hero" ? () => setFramed(true) : undefined}
+            onPlaying={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
             aria-label={"Preview of " + c.topic}
           />
           <button

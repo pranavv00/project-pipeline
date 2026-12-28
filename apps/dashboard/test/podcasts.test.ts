@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST as create } from "../src/app/api/podcast/route";
 import { DELETE, GET, POST as again, PUT } from "../src/app/api/podcast/[id]/route";
-import { listPodcasts, rangeOf, removePodcast } from "../src/podcasts";
+import { listPodcasts, removePodcast } from "../src/podcasts";
+import { rangeOf } from "../src/range";
 import { clock, shares, strip } from "../src/screens/podcast/model";
 
 // The edit itself is tested in @studio/media. Here a small stand-in takes its place, as a real

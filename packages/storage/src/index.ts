@@ -30,7 +30,8 @@ export interface ObjectStore {
   put(key: string, body: Uint8Array, options?: PutOptions): Promise<void>;
   /** Streams a file up, so a large render never sits in memory. */
   putFile(key: string, filePath: string, options?: PutOptions): Promise<void>;
-  get(key: string): Promise<Buffer>;
+  /** The whole object, or only the bytes from `start` to `end`, both included. */
+  get(key: string, range?: { start: number; end: number }): Promise<Buffer>;
   getToFile(key: string, filePath: string): Promise<void>;
   /** Undefined when there is no such object. */
   head(key: string): Promise<{ sizeBytes: number; contentType?: string } | undefined>;
@@ -128,10 +129,14 @@ export class DiskStore implements ObjectStore {
     }
   }
 
-  async get(key: string): Promise<Buffer> {
+  async get(key: string, range?: { start: number; end: number }): Promise<Buffer> {
     const file = await this.openObject(key);
     try {
-      return await file.readFile();
+      if (!range) return await file.readFile();
+      const parts: Buffer[] = [];
+      for await (const part of file.createReadStream({ ...range, autoClose: false }))
+        parts.push(part as Buffer);
+      return Buffer.concat(parts);
     } finally {
       await file.close();
     }
@@ -255,10 +260,13 @@ export class S3Store implements ObjectStore {
     return this.upload(key, filePath, options);
   }
 
-  async get(key: string): Promise<Buffer> {
+  async get(key: string, range?: { start: number; end: number }): Promise<Buffer> {
     assertSafeKey(key);
     await this.ensureBucket();
-    const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    const Range = range && `bytes=${range.start}-${range.end}`;
+    const result = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key, Range }),
+    );
     if (!result.Body) throw new Error(`object ${key} has no body`);
     return Buffer.from(await result.Body.transformToByteArray());
   }

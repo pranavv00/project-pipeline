@@ -24,6 +24,7 @@ function storeContract(name: string, makeStore: () => ObjectStore) {
       const key = `${prefix}/voice/line-1.wav`;
       await store.put(key, Buffer.from("not really audio"), { contentType: "audio/wav" });
       expect((await store.get(key)).toString()).toBe("not really audio");
+      expect((await store.get(key, { start: 4, end: 9 })).toString()).toBe("really");
       expect(await store.head(key)).toMatchObject({ sizeBytes: 16 });
     });
 

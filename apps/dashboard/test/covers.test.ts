@@ -4,12 +4,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { GET } from "../src/app/media/[id]/route";
 import { cover } from "../src/covers";
 
-const get = vi.fn<() => Promise<Uint8Array>>();
+const get = vi.fn<(key: string, range?: { start: number; end: number }) => Promise<Uint8Array>>();
+let kind = "thumbnail";
 vi.mock("../src/runtime", () => ({
   runtime: () => ({
-    db: { query: () => ({ rows: [{ kind: "thumbnail", storage_key: "demo" }] }) },
+    db: { query: () => ({ rows: [{ kind, storage_key: "demo" }] }) },
   }),
-  mediaStore: () => ({ get }),
+  mediaStore: () => ({ get, head: () => Promise.resolve({ sizeBytes: 10 }) }),
 }));
 
 afterEach(() => {
@@ -48,4 +49,30 @@ it("admits two distinct covers at once and releases slots on storage failure", a
     "rejected",
   ]);
   expect(load).toHaveBeenCalledTimes(3);
+});
+
+it("gives a player the part of a video it asks for", async () => {
+  kind = "render";
+  const video = Buffer.from("0123456789");
+  get.mockImplementation((_, range) =>
+    Promise.resolve(range ? video.subarray(range.start, range.end + 1) : video),
+  );
+  const ask = (range?: string) =>
+    GET(new Request("http://localhost/media/x", range ? { headers: { range } } : {}), {
+      params: Promise.resolve({ id: "c93c3408-ae26-4822-94f2-373195cb3013" }),
+    });
+  const whole = await ask();
+  expect([whole.status, whole.headers.get("accept-ranges"), await whole.text()]).toEqual([
+    200,
+    "bytes",
+    "0123456789",
+  ]);
+  const part = await ask("bytes=2-4");
+  expect([part.status, part.headers.get("content-range"), await part.text()]).toEqual([
+    206,
+    "bytes 2-4/10",
+    "234",
+  ]);
+  expect((await ask("bytes=50-")).status).toBe(416);
+  kind = "thumbnail";
 });

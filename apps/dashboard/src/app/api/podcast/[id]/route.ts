@@ -1,13 +1,7 @@
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
-import {
-  addPiece,
-  answer,
-  editedFile,
-  rangeOf,
-  removePodcast,
-  retryPodcast,
-} from "../../../../podcasts";
+import { addPiece, answer, editedFile, removePodcast, retryPodcast } from "../../../../podcasts";
+import { videoAnswer } from "../../../../range";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
@@ -16,17 +10,9 @@ type Context = { params: Promise<{ id: string }> };
 export async function GET(request: Request, { params }: Context) {
   return answer(request, async () => {
     const { file, size, name } = await editedFile((await params).id);
-    const asked = rangeOf(request.headers.get("range") ?? "", size);
-    const range = asked === "all" ? { start: 0, end: size - 1 } : asked;
-    if (!range)
-      return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
-    const headers = new Headers({
-      "Content-Type": "video/mp4",
-      "Content-Length": String(range.end - range.start + 1),
-      "Accept-Ranges": "bytes",
-      "Cache-Control": "private, no-store",
-    });
-    if (asked !== "all") headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
+    const part = videoAnswer(request, size);
+    if (part instanceof Response) return part;
+    const { headers } = part;
     if (new URL(request.url).searchParams.has("download")) {
       const title = name.replace(/\.[^.]*$/, "") + "-edit.mp4";
       headers.set(
@@ -34,10 +20,15 @@ export async function GET(request: Request, { params }: Context) {
         "attachment; filename*=UTF-8''" + encodeURIComponent(title).replace(/['()*]/g, escape),
       );
     }
-    return new Response(Readable.toWeb(createReadStream(file, range)) as ReadableStream, {
-      status: asked === "all" ? 200 : 206,
-      headers,
-    });
+    return new Response(
+      Readable.toWeb(
+        createReadStream(file, { start: part.start, end: part.end }),
+      ) as ReadableStream,
+      {
+        status: part.status,
+        headers,
+      },
+    );
   });
 }
 

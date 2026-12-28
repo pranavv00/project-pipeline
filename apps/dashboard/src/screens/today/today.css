@@ -216,7 +216,8 @@
     opacity: 0;
     transition: opacity var(--duration-base) var(--ease-out);
   }
-  .cover.playing video {
+  .cover.playing video,
+  .cover.framed video {
     opacity: 1;
   }
   .cover::after {
