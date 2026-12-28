@@ -315,6 +315,7 @@ export function studioDirectories(env: Record<string, string | undefined>, root:
     embeddedDir: resolve(root, env.STUDIO_EMBEDDED_DIR || ".studio/pglite"),
     objectDir: resolve(root, env.STUDIO_OBJECT_DIR || ".studio/objects"),
     podcastDir: resolve(root, env.STUDIO_PODCAST_DIR || ".studio/podcasts"),
+    clipDir: resolve(root, env.STUDIO_CLIP_DIR || ".studio/clips"),
   };
 }
 

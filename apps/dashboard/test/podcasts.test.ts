@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST as create } from "../src/app/api/podcast/route";
 import { DELETE, GET, POST as again, PUT } from "../src/app/api/podcast/[id]/route";
-import { listPodcasts, removePodcast } from "../src/podcasts";
+import { podcasts } from "../src/podcasts";
 import { rangeOf } from "../src/range";
 import { clock, shares, strip } from "../src/screens/podcast/model";
 
@@ -57,7 +57,7 @@ beforeEach(async () => {
   spawned.mockClear();
 });
 afterEach(async () => {
-  for (const p of await listPodcasts()) await removePodcast(p.id);
+  for (const p of await podcasts.list()) await podcasts.remove(p.id);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   await rm(home, { recursive: true, force: true });
@@ -92,11 +92,11 @@ it("joins the pieces, ignores one sent twice, and starts one edit", async () => 
   const id = await begin();
   expect(await put(id, 0, video.subarray(0, 60))).toEqual({ status: 200, received: 60 });
   expect(await put(id, 0, video.subarray(0, 60))).toEqual({ status: 200, received: 60 });
-  expect((await listPodcasts())[0]).toMatchObject({ state: "uploading", received: 60 });
+  expect((await podcasts.list())[0]).toMatchObject({ state: "uploading", received: 60 });
   expect(spawned).not.toHaveBeenCalled();
   expect(await put(id, 60, video.subarray(60))).toEqual({ status: 200, received: video.length });
   expect(await readFile(join(home, id, "source"))).toEqual(video);
-  expect((await listPodcasts())[0]).toMatchObject({ name: "talk.mov", state: "working", step: 1 });
+  expect((await podcasts.list())[0]).toMatchObject({ name: "talk.mov", state: "working", step: 1 });
   expect((await put(id, 0, video)).status).toBe(409);
   expect(spawned).toHaveBeenCalledOnce();
 });
@@ -122,7 +122,7 @@ it("takes only videos that are the operator's own and fit what was announced", a
     expect((await put(other, 0, Buffer.from(text))).status).toBe(415);
   }
   // A refused file leaves nothing behind to carry on with.
-  expect((await listPodcasts()).map((p) => p.id)).toEqual([id]);
+  expect((await podcasts.list()).map((p) => p.id)).toEqual([id]);
 });
 
 it("refuses another site, a path outside its folder, and the hosted Studio", async () => {
@@ -131,7 +131,7 @@ it("refuses another site, a path outside its folder, and the hosted Studio", asy
     origin: "https://evil.example",
   });
   expect((await DELETE(foreign, at(id))).status).toBe(403);
-  expect(await listPodcasts()).toHaveLength(1);
+  expect(await podcasts.list()).toHaveLength(1);
   expect((await DELETE(ask("DELETE", "/x"), at("../../etc"))).status).toBe(404);
   vi.stubEnv("STUDIO_SURFACE", "hosted");
   expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(503);
@@ -140,7 +140,7 @@ it("refuses another site, a path outside its folder, and the hosted Studio", asy
 it("starts one edit however many times Try again is pressed", async () => {
   const id = await begin(broken.length);
   await put(id, 0, broken);
-  await vi.waitFor(async () => expect((await listPodcasts())[0]!.state).toBe("failed"));
+  await vi.waitFor(async () => expect((await podcasts.list())[0]!.state).toBe("failed"));
   await writeFile(join(home, id, "source"), Buffer.concat([video, Buffer.from("fine")]));
   const answers = await Promise.all([1, 2, 3].map(() => again(ask("POST", "/x"), at(id))));
   expect(answers.map((a) => a.status).sort()).toEqual([204, 409, 409]);
@@ -169,7 +169,7 @@ it("also ends what an edit started when the edit itself has died", async () => {
   await vi.waitFor(() => expect(left()).toBe(2));
   process.kill(pid, "SIGKILL");
   await vi.waitFor(() => expect(left()).toBe(1));
-  expect((await listPodcasts())[0]).toMatchObject({ state: "failed" });
+  expect((await podcasts.list())[0]).toMatchObject({ state: "failed" });
   expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(204);
   expect(left()).toBe(0);
 });
@@ -185,16 +185,16 @@ it("never stops another program that now has the edit's number", async () => {
     join(home, id, "status.json"),
     JSON.stringify({ state: "working", step: 2, pid: process.pid, startedAt: new Date() }),
   );
-  expect((await listPodcasts())[0]).toMatchObject({ state: "failed" });
+  expect((await podcasts.list())[0]).toMatchObject({ state: "failed" });
   expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(204);
 });
 
 it("offers another try when the copy finished but no edit started", async () => {
   const id = await begin();
   await writeFile(join(home, id, "source"), video);
-  expect((await listPodcasts())[0]).toMatchObject({ state: "failed" });
+  expect((await podcasts.list())[0]).toMatchObject({ state: "failed" });
   expect((await again(ask("POST", "/x"), at(id))).status).toBe(204);
-  expect((await listPodcasts())[0]).toMatchObject({ state: "working" });
+  expect((await podcasts.list())[0]).toMatchObject({ state: "working" });
 });
 
 it("still shows a podcast whose records are damaged, and removes it", async () => {
@@ -204,7 +204,7 @@ it("still shows a podcast whose records are damaged, and removes it", async () =
   process.kill(-pid, "SIGKILL");
   for (const name of ["status.json", "podcast.json"]) {
     await writeFile(join(home, id, name), "");
-    expect(await listPodcasts()).toMatchObject([{ id, state: "failed" }]);
+    expect(await podcasts.list()).toMatchObject([{ id, state: "failed" }]);
   }
   expect((await DELETE(ask("DELETE", "/x"), at(id))).status).toBe(204);
   expect(await readdir(home)).toEqual([]);

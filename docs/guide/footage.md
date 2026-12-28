@@ -2,7 +2,7 @@
 
 Footage mode edits a clip you filmed of yourself into a finished reel. It cuts the silences, writes Hinglish captions in Roman letters, finds the hook, picks a look, adds small sounds, and checks the result against the craft rules of your kinoedits project. The finished reel then goes through the same review, schedule and publishing as a video Studio writes itself.
 
-This page is for you and for anyone building it. Most of it is not built yet: the contracts are in `packages/core/src/footage.ts`, and six units of work are briefed in `docs/briefs/k1-*.md` to `k6-*.md`. The section "What is not built" at the end says what you cannot do yet.
+This page is for you and for anyone building on it. The contracts are in `packages/core/src/footage.ts`. The section "What is not built yet" at the end says what you cannot do.
 
 ## The decisions behind it
 
@@ -15,7 +15,17 @@ This page is for you and for anyone building it. Most of it is not built yet: th
 - **Hinglish is first class.** Captions are in Roman letters with the kinoedits spelling rules ("nahi", "hai", "hoon"), and its 2,134 test cases run as tests.
 - **Craft rules are code.** Hook, pacing, captions, sound and quality rules fail a video with a reason. They are not notes for an agent to remember.
 
-## How you will use it
+## In the app
+
+Open **Your clip** and choose a clip of you talking to the camera, filmed upright, between 3 seconds and 10 minutes long. Say which language you speak, pick a look or let Studio pick from what you say, tick that the clip is yours and press **Edit it**. Once the copy reaches 100% you can leave the page.
+
+The finished reel plays on the page. **Download** saves it. **Try another look** edits the same clip again and replaces the reel, so download the first one if you want both.
+
+A reel made here belongs to no brand and Studio never posts it. It is cut, drawn and checked like any filmed video, but the independent reviewer does not see it, because you do. When you mention a sensitive subject, the page says so. To send a clip through review and publishing for a brand, use the command below.
+
+Studio keeps its copy in `.studio/clips`. Set `STUDIO_CLIP_DIR` to keep it somewhere else. The screen needs the speech model `ggml-large-v3-turbo.bin` in `.studio/models`, in `~/.cache/whisper.cpp` or at `WHISPER_MODEL`, and says so when it is missing. Like the podcast editor, it works when Studio runs from its source folder.
+
+## From the command line, for a brand
 
 ```bash
 pnpm studio edit --brand <slug> --clip ~/Movies/IMG_0412.MOV --own
@@ -71,11 +81,11 @@ A send-back works as usual, with one difference. When the reviewer blames the wo
 
 ## What is not built yet
 
-Nothing on this page runs today except the contracts and their tests. When the six units land, these remain:
+These remain:
 
 - The eight looks that need you cut out from the background (`billboard`, `cinematic`, `layercut`, `marquee`, `monitors`, `retro`, `threed`, `wine`). They wait for a cutout step with a checked matte.
 - 16:9 renders of a filmed video: the framing is computed for 16:9, but the ten looks are drawn for 9:16 only.
 - Using the looks on videos Studio writes itself.
 - Long-form editing of a 3 to 20 minute recording, with chapters and explanation panels.
 - Proof inserts (article cards, highlighted quotes, real screenshots) and music under your voice.
-- A dashboard screen for footage: filmed videos show in the inbox like any other, and transcript corrections are made from the command line.
+- Correcting the words from the app: that is done from the command line, on a clip edited for a brand.

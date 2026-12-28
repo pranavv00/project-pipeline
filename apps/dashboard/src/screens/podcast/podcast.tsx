@@ -1,5 +1,5 @@
 import "./podcast.css";
-import { listPodcasts, unavailable } from "../../podcasts";
+import { podcasts as store } from "../../podcasts";
 import { runtime } from "../../runtime";
 import { Banner } from "../../ui/parts";
 import { ScreenHeader } from "../../ui/screen-header";
@@ -12,8 +12,8 @@ import { PodcastDesk } from "./desk";
  */
 export async function PodcastScreen() {
   const now = (await runtime()).clock.now();
-  const why = unavailable();
-  const podcasts = why ? [] : await listPodcasts();
+  const why = store.unavailable();
+  const podcasts = why ? [] : await store.list();
   const working = podcasts.filter((p) => p.state === "working").length;
   return (
     <div className="screen podcast">

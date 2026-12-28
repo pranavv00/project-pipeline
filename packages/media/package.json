@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./ffmpeg": "./src/ffmpeg/run.ts",
+    "./job": "./src/job.ts",
     "./podcast": "./src/podcast/index.ts",
     "./sfx/kits": "./src/sfx/kits.ts",
     ".": "./src/index.ts"

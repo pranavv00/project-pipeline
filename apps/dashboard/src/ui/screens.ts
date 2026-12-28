@@ -2,6 +2,7 @@ import {
   Brain,
   CalendarDays,
   ChartNoAxesColumn,
+  Clapperboard,
   Mic,
   Palette,
   PlugZap,
@@ -31,6 +32,13 @@ export const SCREENS = [
     icon: ChartNoAxesColumn,
     jump: "r",
     about: "Views, views per hour and posting times by brand",
+  },
+  {
+    key: "clip",
+    title: "Your clip",
+    icon: Clapperboard,
+    jump: "y",
+    about: "Turn a clip you filmed into a reel with captions and graphics",
   },
   {
     key: "podcast",
