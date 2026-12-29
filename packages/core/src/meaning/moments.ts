@@ -258,6 +258,8 @@ function turnsAt(words: TranscriptWord[], beats: Beat[], i: number, afterBreak: 
 
 /** Quiet kept before the first word and after the last, so neither is clipped. */
 const ROOM_MS = 250;
+/** A rest this far inside a word's own time is still beside it. Further in, part of it was said. */
+const SLIP_MS = 100;
 
 /** The silence beside a word is sharper than the word's own time. Without one, cut halfway. */
 function roomAround(
@@ -271,15 +273,26 @@ function roomAround(
     end = words[last]!.sourceEndMs;
   const before = words[first - 1]?.sourceEndMs ?? 0,
     after = words[last + 1]?.sourceStartMs ?? recordingMs;
-  /** `outside` keeps a rest on the far side of the word, so the word itself is never cut off. */
-  const near = (at: number, from: number, to: number, outside: (middle: number) => boolean) =>
+  /** `outside` keeps to rests beyond the word, so neither the word nor a part of it is cut off. */
+  const near = (at: number, from: number, to: number, outside: (q: Quiet) => boolean) =>
     quiet
       .filter((q) => q.sourceStartMs <= to + 300 && q.sourceEndMs >= from - 300)
-      .filter((q) => outside((q.sourceStartMs + q.sourceEndMs) / 2))
+      .filter(outside)
       // Of two silences close by, the longer one is the end of the sentence.
       .sort((a, b) => distance(a, at) - length(a) - distance(b, at) + length(b))[0];
-  const left = near(start, before, start, (m) => m < (start + words[first]!.sourceEndMs) / 2);
-  const right = near(end, end, after, (m) => m > (words[last]!.sourceStartMs + end) / 2);
+  const left = near(
+    start,
+    before,
+    start,
+    (q) =>
+      middle(q) < (start + words[first]!.sourceEndMs) / 2 && q.sourceStartMs <= start + SLIP_MS,
+  );
+  const right = near(
+    end,
+    end,
+    after,
+    (q) => middle(q) > (words[last]!.sourceStartMs + end) / 2 && q.sourceEndMs >= end - SLIP_MS,
+  );
   return {
     sourceStartMs: left
       ? Math.max(left.sourceStartMs, left.sourceEndMs - ROOM_MS)
@@ -289,6 +302,7 @@ function roomAround(
       : Math.min(recordingMs, end + ROOM_MS, Math.round((end + after) / 2)),
   };
 }
+const middle = (q: Quiet) => (q.sourceStartMs + q.sourceEndMs) / 2;
 const length = (q: Quiet) => q.sourceEndMs - q.sourceStartMs;
 const distance = (q: Quiet, at: number) => Math.max(0, q.sourceStartMs - at, at - q.sourceEndMs);
 

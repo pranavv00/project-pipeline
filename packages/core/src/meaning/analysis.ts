@@ -14,6 +14,19 @@ export const stopWords = new Set(
   ),
 );
 
+/**
+ * Openings that ask even when the sentence ends in a full stop. "Which is why I quit." and "What is
+ * important is to start." open the same way and do not ask, so those two words need more proof.
+ */
+const questionOrder = [
+  /^(why|how|when|where) (do|does|did|is|are|was|were|can|could|should|would|will|have|has)\b/,
+  /^(do|does|did|have|has|is|are|was|were|can|could|should|will|would) (i|you|we|they|he|she)\b/,
+  /^(does|did|is|are|can|could|should|will|would) (it|this|that|there)\b/,
+  /^(what|who) (do|does|did|can|could|should|would|will|have|has) (i|you|we|they|he|she|it|the|your|my|our)\b/,
+  /^(what|who)( is| are| was| were|s) (the|a|your|my|our|his|her|their|this|that)\b(?!.*\b(is|are|was|were)\b)/,
+  /^how (much|many|long|often)\b.*\b(do|does|did|can|should|will) (i|you|we|they|he|she|it)\b/,
+];
+
 function readBeat(ws: TranscriptWord[], offset: number, id: string): Beat {
   const t = ws.map((w) => tokens(w.roman).join(""));
   const text = t.join(" ");
@@ -130,10 +143,7 @@ function readBeat(ws: TranscriptWord[], offset: number, id: string): Beat {
   // "When that account was empty, I cooked at home." opens like a question and is not one.
   const stated = /\.["'”)]?$/.test(ws.at(-1)!.heard);
   // The recogniser also ends real questions with a full stop. Their word order still asks.
-  const asks =
-    /^(why|what|how|who|which|when|where) (do|does|did|is|are|was|were|can|could|should|would|will|have|has)\b|^(should|can|could|does|did|are|is|will|would) (i|you|we|they|he|she|it|this|that|there)\b|^how (much|many|long|often)\b.*\b(do|does|did|can|should|will) (i|you|we|they|he|she|it)\b/.test(
-      text,
-    );
+  const asks = !ws.some((w) => /,$/.test(w.heard)) && questionOrder.some((p) => p.test(text));
   if (
     ws.some((w) => /\?/.test(w.heard + w.roman)) ||
     /^(kya|kyun|kyu|kaise|kaun|kab|kahan|kitn[aei])\b|\b(do|have|can|are) you\b/.test(text) ||

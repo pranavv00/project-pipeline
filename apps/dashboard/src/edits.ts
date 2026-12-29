@@ -338,10 +338,13 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   async function setAside(folder: string) {
     const about = await readJson<Source & Asked>(join(folder, record));
     const status = await readJson<Status<Done>>(join(folder, "status.json"));
-    if (!about || status?.state !== "done" || !existsSync(join(folder, "edit.mp4"))) return;
+    const made = existsSync(join(folder, "edit.mp4"));
+    // Without its own film, an earlier start may have stopped between the two steps below.
+    if (!about || status?.state !== "done" || !(made || existsSync(join(folder, LAST.film))))
+      return;
     // The note goes first and comes last, so it never names a film that is not its own.
     await rm(join(folder, LAST.note), { force: true });
-    await rename(join(folder, "edit.mp4"), join(folder, LAST.film));
+    if (made) await rename(join(folder, "edit.mp4"), join(folder, LAST.film));
     await writeJson(join(folder, LAST.note), { about, status } satisfies Last<Asked, Done>);
   }
 

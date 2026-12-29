@@ -128,6 +128,26 @@ it("keeps what was made when it is started again, and takes new choices", async 
   expect(await readFile(join(home, "shorts", id, "source"))).toEqual(video);
 });
 
+it("still lists and plays the shorts of the run before when the next one fails", async () => {
+  const id = await bring({ count: 3 });
+  const made = join(home, "shorts", id, "shorts");
+  const short = (name: string) => ({ id: name, title: name, state: "done", sensitive: [] });
+  await writeFile(
+    join(made, "finished.json"),
+    JSON.stringify({ recordingMs: 1, heardMs: 1, shorts: [short("one"), short("old")] }),
+  );
+  await writeFile(join(made, "old.mp4"), "earlier");
+  const [recording] = await shorts.list();
+  expect(recording!.progress!.shorts.map((s) => [s.id, s.state])).toEqual([
+    ["two", "failed"],
+    ["one", "done"],
+    ["three", "waiting"],
+    ["old", "done"],
+  ]);
+  const old = await GET(ask("GET", `/api/shorts/${id}?short=old`), at(id));
+  expect(await old.text()).toBe("earlier");
+});
+
 it("refuses choices it does not offer and a recording nobody says is theirs", async () => {
   for (const wrong of [
     { count: 50 },

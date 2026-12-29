@@ -59,10 +59,14 @@ async function progressOf({ id, state }: Pick<Edit<Asked, object>, "id" | "state
     return text === null ? null : (JSON.parse(text) as ShortsProgress);
   };
   const now = await read("progress.json");
-  // A run that failed before it made any leaves the shorts of the run before it, so show those.
-  if (state === "failed" && !now?.shorts.some((s) => s.state === "done"))
-    return (await read("finished.json")) ?? now;
-  return now;
+  if (state !== "failed") return now;
+  // The shorts of the run before it stay until a run succeeds, so they are still on the list.
+  const before = await read("finished.json");
+  if (!now || !before) return now ?? before;
+  const listed = new Set(now.shorts.filter((s) => s.state === "done").map((s) => s.id));
+  const earlier = before.shorts.filter((s) => s.state === "done" && !listed.has(s.id));
+  const again = new Set(earlier.map((s) => s.id));
+  return { ...now, shorts: [...now.shorts.filter((s) => !again.has(s.id)), ...earlier] };
 }
 
 type Context = { params: Promise<{ id: string }> };

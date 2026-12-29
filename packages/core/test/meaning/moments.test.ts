@@ -235,8 +235,30 @@ it.each([
   ["Should I quit my job this year.", true],
   ["When that account was empty I cooked at home.", false],
   ["What I learned was simple.", false],
+  ["Which is why I quit my job last year.", false],
+  ["What is important is that people start small.", false],
+  ["What does not kill us makes us stronger.", false],
+  ["Should you need help, write to me.", false],
+  ["Do it before the week is over.", false],
+  ["What's the point of saving money.", true],
+  ["Do we really need a budget.", true],
+  ["Have they ever paid us back.", true],
 ])("tells a question from a statement when both end in a full stop: %s", (line, asked) => {
   const { words } = speak(line);
   const { beats } = analyseSpeech({ words, gaps: [] } as unknown as Transcript);
   expect(beats[0]!.kinds.includes("question")).toBe(asked);
+});
+
+it("does not take the rest inside a long spoken number for the start or end of it", () => {
+  const { words } = speak(HABIT);
+  const [first, last] = [words[0]!, words.at(-1)!];
+  const rest = (from: number) => ({ sourceStartMs: from, sourceEndMs: from + 40 });
+  const inside = [rest(first.sourceStartMs + 110), rest(last.sourceEndMs - 150)];
+  const cut = (quiet: Quiet[]) =>
+    chooseMoments(words, { count: 1, targetMs: 30_000 }, quiet, 60_000).map((m) => [
+      m.sourceStartMs,
+      m.sourceEndMs,
+    ]);
+  expect(cut(inside)).toEqual(cut([]));
+  expect(cut([])).toHaveLength(1);
 });
