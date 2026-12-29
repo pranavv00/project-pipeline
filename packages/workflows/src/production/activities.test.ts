@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import {
   ManualClock,
@@ -22,7 +24,7 @@ import {
   type AgentRequest,
 } from "@studio/agents";
 import { DiskStore } from "@studio/storage";
-import { temporary } from "@studio/media/ffmpeg";
+import { ffmpeg, temporary } from "@studio/media/ffmpeg";
 import type { RenderRequest } from "@studio/render/driver";
 import { createRuntime, type Runtime } from "../runtime";
 import { decideVideo } from "../publishing/operator";
@@ -242,6 +244,48 @@ it("makes a sensitive topic once the operator approves it, and asks again after 
       state: "needs_human",
       reason: "sensitive_topic",
     });
+  });
+});
+
+it("shows a live frame check stills of at most 960 px, and a recorded one the full size", async () => {
+  await testRuntime(async (rt) => {
+    const sizes: number[] = [];
+    const full = async (request: RenderRequest) => {
+      const deliveries = await driver(request);
+      for (const { video, stills } of deliveries)
+        for (const { storageKey } of stills)
+          await temporary(async (dir) => {
+            const file = join(dir, "still.png");
+            const source = `testsrc2=size=${video.width}x${video.height}`;
+            await ffmpeg(["-v", "error", "-f", "lavfi", "-i", source, "-frames:v", "1", file]);
+            await rt.store.putFile(storageKey, file, { contentType: "image/png" });
+          });
+      return deliveries;
+    };
+    const { agents } = rt;
+    const run = passFrames(agents.run.bind(agents));
+    const watched: Runtime["agents"]["run"] = async (request) => {
+      if (request.role === "vision_check")
+        for (const path of request.images ?? []) {
+          // A PNG's width and height are the first two numbers of its header.
+          const header = await readFile(path);
+          sizes.push(Math.max(header.readUInt32BE(16), header.readUInt32BE(20)));
+        }
+      return run(request);
+    };
+    for (const [mode, size] of [
+      ["live", 960],
+      ["fixture", 1920],
+    ] as const) {
+      sizes.length = 0;
+      const topic = "Testing a coding tool " + mode;
+      const result = await runProduction(
+        { ...rt, agents: { ...agents, mode, run: watched } },
+        { brandSlug: "demo", topic, driver: full },
+      );
+      expect(result.state).toBe("rendered");
+      expect(new Set(sizes)).toEqual(new Set([size]));
+    }
   });
 });
 

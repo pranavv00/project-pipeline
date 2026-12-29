@@ -55,9 +55,9 @@ import {
 } from "@studio/render/driver";
 import { sceneTextMetrics } from "@studio/render/text-metrics";
 import { tokensForStyle } from "@studio/render/tokens";
-import { join } from "node:path";
 import { z } from "zod";
 import type { Runtime } from "../runtime";
+import { sceneFrames } from "./frames";
 import type { Asked, Outcome, Problem, ProductionActivities } from "./types";
 
 const FilmLength = z.strictObject({
@@ -720,22 +720,7 @@ export function createFilmActivities(
     const render = await saved(videoId, `render:${revision}:${aspect}`);
     const stills = render?.meta.stills as Delivery["stills"];
     return temporary(async (dir) => {
-      const frames = [];
-      for (const scene of scenes) {
-        const still = stills.find((s) => s.sceneId === scene.id);
-        if (!still) throw new Error("Missing still for " + scene.id);
-        const path = join(dir, scene.id + ".png");
-        await store.getToFile(still.storageKey, path);
-        frames.push({
-          path,
-          sceneId: scene.id,
-          component: scene.component,
-          text: script.lines
-            .filter((l) => scene.lineIds.includes(l.id))
-            .map((l) => l.text)
-            .join(" "),
-        });
-      }
+      const frames = await sceneFrames(rt, stills, scenes, script, dir);
       return checkFrames(stage.producer(await stage.asked(videoId)), {
         ...options,
         frames,

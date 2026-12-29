@@ -1,5 +1,4 @@
 import { failure } from "../pipeline/failure";
-import { join } from "node:path";
 import {
   dataBlock,
   operatorNote,
@@ -48,6 +47,7 @@ import { tokensForStyle } from "@studio/render/tokens";
 import type { Runtime } from "../runtime";
 import { sceneTextMetrics } from "@studio/render/text-metrics";
 import { createFilmActivities, type FilmOptions } from "./film";
+import { sceneFrames } from "./frames";
 import type { Asked, ProductionActivities, Outcome, Problem } from "./types";
 
 export interface ProductionOptions {
@@ -409,22 +409,7 @@ export function createProductionActivities(
             const render = await saved(videoId, `render:${revision}:${aspect}`);
             const stills = render?.meta.stills as Delivery["stills"];
             content = await temporary(async (dir) => {
-              const frames = [];
-              for (const [index, scene] of plan.scenes.entries()) {
-                const still = stills.find((s) => s.sceneId === scene.id);
-                if (!still) throw new Error("Missing still for " + scene.id);
-                const path = join(dir, index + ".png");
-                await store.getToFile(still.storageKey, path);
-                frames.push({
-                  path,
-                  sceneId: scene.id,
-                  component: scene.component,
-                  text: script.lines
-                    .filter((l) => scene.lineIds.includes(l.id))
-                    .map((l) => l.text)
-                    .join(" "),
-                });
-              }
+              const frames = await sceneFrames(rt, stills, plan.scenes, script, dir);
               const voice = VoiceTrack.parse((await saved(videoId, "voice"))?.content);
               return checkFrames(producer(await asked(videoId)), {
                 frames,

@@ -65,7 +65,7 @@ import { IMPLEMENTED_REEL_LOOKS } from "@studio/render/reel";
 import { failure } from "../pipeline/failure";
 import type { Problem } from "../production/types";
 import type { Runtime } from "../runtime";
-import { beatFrameTimes, extractFrames } from "./frames";
+import { beatFrameTimes, checkFrameSize, extractFrames } from "./frames";
 import { FOOTAGE_SOUNDS, speechSpans, toMixerCues } from "./sound";
 import { EditSettings, type FootageActivities } from "./types";
 
@@ -694,7 +694,7 @@ export function createFootageActivities(
                 { cutaways: plan.cutaways, cutDurationMs: plan.cut.cutDurationMs },
                 render.scenes,
               );
-              const paths = await extractFrames(file, times, dir, null);
+              const paths = await extractFrames(file, times, dir, checkFrameSize(rt.agents));
               const frames: SceneFrame[] = plan.beats.map((beat, i) => {
                 const atMs = times[i]!.atMs;
                 const cutaway = plan.cutaways.find((c) => c.startMs <= atMs && atMs < c.endMs);
