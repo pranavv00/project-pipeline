@@ -58,7 +58,7 @@ import { tokensForStyle } from "@studio/render/tokens";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Runtime } from "../runtime";
-import type { Outcome, Problem, ProductionActivities } from "./types";
+import type { Asked, Outcome, Problem, ProductionActivities } from "./types";
 
 const FilmLength = z.strictObject({
   /** Numbered chapters. The outliner decides when absent. */
@@ -87,15 +87,9 @@ export interface Stage {
     videoId: VideoId,
     key: string,
   ) => Promise<{ content?: unknown; meta: Record<string, unknown> } | undefined>;
-  /**
-   * What is still asked of the video since it was last made: the review that sent it back and
-   * the operator's latest note. `attempt` numbers the first attempt that could act on all of it.
-   */
-  asked: (
-    videoId: VideoId,
-  ) => Promise<{ attempt: number; sentBack: boolean; detail: string } | undefined>;
-  /** The agents, told the review's feedback with every request. */
-  producer: (feedback: string) => Runtime["agents"];
+  asked: (videoId: VideoId) => Promise<Asked | undefined>;
+  /** The agents, told the review's feedback and the operator's note with every request. */
+  producer: (ask: Asked | undefined) => Runtime["agents"];
   progress: (videoId: VideoId, stage: string, activity: string) => Promise<void>;
   event: (videoId: VideoId, action: VideoEvent, key: string, actor: string) => Promise<void>;
   agent: <T extends object>(work: () => Promise<T | Outcome<T>>) => Promise<Outcome<T>>;
@@ -370,7 +364,7 @@ export function createFilmActivities(
     const script = await scriptOf(videoId);
     const { ruler } = await outlineOf(videoId);
     const notes = await notesForRole("scene_planner", brand.slug);
-    const planner = stage.producer(await feedback(videoId));
+    const planner = stage.producer(await stage.asked(videoId));
     const scenes: Scene[] = [];
     const chapters = script.chapters!;
     // A plan holds only for the very lines it was drawn from.
@@ -451,7 +445,7 @@ export function createFilmActivities(
     const before = await saved(videoId, "plan:" + (revision - 1));
     const { scenes } = ScenePlan.parse(before?.content);
     const fallback = new Set(before?.meta.fallback as string[] | undefined);
-    const planner = stage.producer(await feedback(videoId));
+    const planner = stage.producer(await stage.asked(videoId));
     for (const { sceneId, issues } of problems) {
       const at = scenes.findIndex((s) => s.id === sceneId);
       const scene = scenes[at];
@@ -510,7 +504,7 @@ export function createFilmActivities(
         const chapters = outlineChapters(outline);
         const notes = await notesForRole("writer", brand.slug);
         const drafts: ChapterDraft[] = [];
-        const writer = stage.producer(await feedback(videoId));
+        const writer = stage.producer(await stage.asked(videoId));
         const writtenBefore = await kept(
           videoId,
           "chapter_script",
@@ -742,7 +736,11 @@ export function createFilmActivities(
             .join(" "),
         });
       }
-      return checkFrames(stage.producer(await feedback(videoId)), { ...options, frames, aspect });
+      return checkFrames(stage.producer(await stage.asked(videoId)), {
+        ...options,
+        frames,
+        aspect,
+      });
     });
   }
 }

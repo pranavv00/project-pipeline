@@ -536,7 +536,8 @@ it("follows the operator's note alone once an older review was acted on", async 
       await release(w, videoId, "scripted", "S403 is dull");
       expect(await w.run()).toMatchObject({ videoId, state: "rendered" });
       expect(seen).toHaveLength(1);
-      expect(seen[0]).toContain("S403 is dull");
+      // The operator's note is an instruction, so it is never inside a data block.
+      expect(seen[0]!.replace(/<data [\s\S]*?<\/data>/g, "")).toContain("S403 is dull");
       expect(seen[0]).not.toContain("L303 is vague");
     },
     ({ role, prompt }) => {

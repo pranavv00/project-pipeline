@@ -244,3 +244,45 @@ it("makes a sensitive topic once the operator approves it, and asks again after 
     });
   });
 });
+
+/** What the prompt says as an instruction, with every data block taken out. */
+const instructions = (prompt: string) => prompt.replace(/<data [\s\S]*?<\/data>/g, "");
+
+it("gives the operator's note as an instruction and the review's words as data", async () => {
+  await testRuntime(async (rt) => {
+    const options = { brandSlug: "demo", driver };
+    const run = passFrames(rt.agents.run.bind(rt.agents));
+    const seen: AgentRequest<unknown>[] = [];
+    rt.agents.run = (request) => {
+      seen.push(request as AgentRequest<unknown>);
+      return run(request);
+    };
+    const { videoId } = await runProduction(rt, { ...options, topic: "Testing a coding tool" });
+    const opts = { actor: "test", at: rt.clock.now() };
+    await applyVideoEvent(rt.db, videoId, { type: "package_built" }, opts);
+    await recordTestReview(rt.db, videoId);
+    const detail = "The close is weak";
+    await applyVideoEvent(
+      rt.db,
+      videoId,
+      { type: "review_sent_back", to: "writer" },
+      { ...opts, detail },
+    );
+    await applyVideoEvent(rt.db, videoId, { type: "escalated", reason: "stage_failed" }, opts);
+    seen.length = 0;
+    const note = "Open on the price";
+    await decideVideo(rt.db, videoId, { type: "release", to: "approved", note }, rt.clock.now());
+    expect(await runProduction(rt, { ...options, videoId })).toMatchObject({ state: "rendered" });
+    expect(seen.map((r) => r.role)).toEqual([
+      "writer",
+      "scene_planner",
+      "vision_check",
+      "vision_check",
+    ]);
+    for (const { prompt } of seen) {
+      expect(instructions(prompt)).toContain(note);
+      expect(prompt).toContain(detail);
+      expect(instructions(prompt)).not.toContain(detail);
+    }
+  });
+});

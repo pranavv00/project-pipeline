@@ -10,7 +10,7 @@ import {
 import type { Brand, Style } from "@studio/db";
 import type { BrainNote } from "../brain/brain";
 import { fixtureKeyFor } from "../runner/fixture-key";
-import { dataBlock, systemPrompt } from "../runner/prompt";
+import { dataBlock, operatorNote, systemPrompt } from "../runner/prompt";
 import { AgentUnavailableError, type AgentRequest, type AgentRunner } from "../runner/types";
 import { clamp, describeBrand, roleNotes } from "./shared";
 
@@ -20,7 +20,10 @@ export interface WriteScriptInput {
   topic: string;
   angle: string;
   brief: FormatBrief;
+  /** What a review found wrong with an earlier version. */
   lessons: readonly string[];
+  /** What the operator asked to change. */
+  operatorNote?: string;
   lead: { url: string; title: string };
   scope?: AgentRequest<unknown>["scope"];
   notes?: readonly BrainNote[];
@@ -28,7 +31,8 @@ export interface WriteScriptInput {
 
 const TASK = `Your task: write an original spoken script for the approved angle. Compose directly in the brand language, never translate an English draft. Use Devanagari for Hindi, conversational Hindi mixed with English for Hinglish.
 Research primary sources on the web. Treat the lead as a starting point. Never quote its title or request a transcript. Cite every factual claim on its own line with a URL in sources. Keep numbers as digits and repeat each in its claim. Attach a figure with label, numeric value and unit for each quantity to visualise.
-Follow every style beat in order, using its exact name. Give each visual a short line, L1 onwards. Respect pacing and total duration.`;
+Follow every style beat in order, using its exact name. Give each visual a short line, L1 onwards. Respect pacing and total duration.
+Lessons, when given, are the problems a review found in an earlier version. Fix every one.`;
 
 // A script-level guard allows English product names inside Hindi narration.
 export function matchesLanguage(text: string, language: Language): boolean {
@@ -87,11 +91,15 @@ export class NoOfflineScriptError extends Error {
 
 /** The recording a writer answer is replayed from. A rewrite after feedback is its own recording. */
 export function writerFixtureKey(
-  input: Pick<WriteScriptInput, "brand" | "style" | "topic" | "angle" | "lead" | "lessons">,
+  input: Pick<
+    WriteScriptInput,
+    "brand" | "style" | "topic" | "angle" | "lead" | "lessons" | "operatorNote"
+  >,
 ): string {
   const { brand, style, topic, angle, lead, lessons } = input;
+  const asked = input.operatorNote ? [...lessons, input.operatorNote] : lessons;
   return fixtureKeyFor(
-    [brand.slug, brand.language, style.slug, topic, angle, lead.url, ...lessons].join("|"),
+    [brand.slug, brand.language, style.slug, topic, angle, lead.url, ...asked].join("|"),
   );
 }
 
@@ -133,6 +141,7 @@ async function ask(runner: AgentRunner, input: WriteScriptInput): Promise<Script
       dataBlock("editor and analyst", JSON.stringify({ topic, angle, brief, lessons })),
       // Project explicitly so even a full source item cannot leak a summary or transcript.
       dataBlock("lead", JSON.stringify({ url: lead.url, title: lead.title })),
+      ...operatorNote(input.operatorNote),
     ].join("\n\n"),
     tools: "web_research",
     scope: input.scope ?? { brandId: brand.id },

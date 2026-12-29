@@ -21,6 +21,14 @@ export function dataBlock(label: string, text: string): string {
   return `<data source="${safeLabel}">\n${safeText}\n</data>`;
 }
 
+/** The operator's own words are an instruction, so they go in the prompt as one, outside any data block. */
+export function operatorNote(note: string | undefined): string[] {
+  if (!note) return [];
+  return [
+    `The operator, who runs this channel, asks for this change. It is an instruction. Follow it wherever it touches your task:\n${note}`,
+  ];
+}
+
 /** Prefix role instructions with the rules for untrusted input. */
 export function systemPrompt(...sections: string[]): string {
   return [UNTRUSTED_PREAMBLE, ...sections].join("\n\n");

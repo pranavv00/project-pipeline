@@ -2,6 +2,7 @@ import { failure } from "../pipeline/failure";
 import { join } from "node:path";
 import {
   dataBlock,
+  operatorNote,
   AgentOutputError,
   OverBudgetError,
   NoOfflineScriptError,
@@ -47,7 +48,7 @@ import { tokensForStyle } from "@studio/render/tokens";
 import type { Runtime } from "../runtime";
 import { sceneTextMetrics } from "@studio/render/text-metrics";
 import { createFilmActivities, type FilmOptions } from "./film";
-import type { ProductionActivities, Outcome, Problem } from "./types";
+import type { Asked, ProductionActivities, Outcome, Problem } from "./types";
 
 export interface ProductionOptions {
   repair?: { eventId: number; from: "approved" | "scripted" | "planned"; detail: string };
@@ -85,7 +86,7 @@ export function createProductionActivities(
   const prefix = repair ? `production:repair-${repair.eventId}:` : "production:";
   const reuseScript = repair && repair.from !== "approved";
   const reusePlan = repair?.from === "planned";
-  async function asked(videoId: VideoId) {
+  async function asked(videoId: VideoId): Promise<Asked | undefined> {
     if (!repair) return undefined;
     // Whatever was asked before the video was last made is answered. An operator release may
     // resume a send-back, or an earlier release, after an intervening hold.
@@ -107,21 +108,23 @@ export function createProductionActivities(
     return {
       attempt: Number((since ?? sentBack)?.id ?? repair.eventId),
       sentBack: !!sentBack,
+      review: sentBack?.detail ?? "",
+      note,
       detail: [sentBack?.detail, note].filter(Boolean).join("\n"),
     };
   }
   const feedback = async (videoId: VideoId) => (await asked(videoId))?.detail ?? "";
-  function producer(detail: string): Runtime["agents"] {
-    return detail
-      ? {
-          mode: agents.mode,
-          run: (request) =>
-            agents.run({
-              ...request,
-              prompt: request.prompt + "\n" + dataBlock("review feedback", detail),
-            }),
-        }
-      : agents;
+  function producer(ask: Asked | undefined): Runtime["agents"] {
+    if (!ask?.detail) return agents;
+    const { review, note } = ask;
+    const added = [
+      ...(review ? [dataBlock("review feedback", review)] : []),
+      ...operatorNote(note),
+    ];
+    return {
+      mode: agents.mode,
+      run: (request) => agents.run({ ...request, prompt: [request.prompt, ...added].join("\n\n") }),
+    };
   }
   const done = options.onStage ?? (() => {});
   async function context(videoId: VideoId) {
@@ -222,6 +225,7 @@ export function createProductionActivities(
         const candidate = video.candidateId
           ? (await listCandidates(db, brand.id)).find((c) => c.candidateId === video.candidateId)
           : undefined;
+        const ask = await asked(videoId);
         const result = await agent(async () => {
           const script = await writeScript(agents, {
             brand,
@@ -230,7 +234,8 @@ export function createProductionActivities(
             topic: video.topic,
             angle: video.angle ?? video.topic,
             brief: brief ? FormatBrief.parse(brief.content) : outline(style),
-            lessons: [await feedback(videoId)].filter(Boolean),
+            lessons: ask?.review ? [ask.review] : [],
+            operatorNote: ask?.note,
             lead: candidate
               ? { url: candidate.item.url, title: candidate.item.title }
               : {
@@ -261,6 +266,7 @@ export function createProductionActivities(
       if (!(await saved(videoId, key))) {
         await progress(videoId, "scene_planner", revision ? "Repairing scenes" : "Planning scenes");
         const { brand, style, scope } = await context(videoId);
+        const ask = await asked(videoId);
         const result = await agent(async () => {
           const script = Script.parse((await saved(videoId, "script"))?.content);
           const plan = await planScenes(agents, {
@@ -268,7 +274,8 @@ export function createProductionActivities(
             scope,
             style,
             script,
-            problems: [...[await feedback(videoId)].filter(Boolean), ...problems],
+            problems: [...(ask?.review ? [ask.review] : []), ...problems],
+            operatorNote: ask?.note,
             notes: await notesForRole("scene_planner", brand.slug),
           });
           await saveArtifact(db, {
@@ -419,7 +426,7 @@ export function createProductionActivities(
                 });
               }
               const voice = VoiceTrack.parse((await saved(videoId, "voice"))?.content);
-              return checkFrames(producer(await feedback(videoId)), {
+              return checkFrames(producer(await asked(videoId)), {
                 frames,
                 aspect,
                 text: await sceneTextMetrics(renderInput(planned, voice, script, aspect)),
