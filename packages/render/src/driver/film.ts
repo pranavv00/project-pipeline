@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { copyFile, mkdir, readdir, rm } from "node:fs/promises";
+import { copyFile, mkdir } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -20,7 +19,14 @@ import type { ObjectStore } from "@studio/storage";
 import { temporary } from "@studio/media/ffmpeg";
 import { busiestFrame } from "../busiest";
 import { sceneFrames } from "../remotion/scene";
-import { checkpoint, timed, pictureHash, RenderTimeout } from "./checkpoint";
+import {
+  checkpoint,
+  timed,
+  pictureHash,
+  RenderTimeout,
+  sceneOwner,
+  sweepScenes,
+} from "./checkpoint";
 import { remotionRenderer, type Renderer } from "./renderer";
 
 /** Rebase each chapter at its nearest frame boundary so rounding never accumulates over a film. */
@@ -189,17 +195,6 @@ export async function renderFilm({
   });
 }
 
-/** The cache prefix that keeps one video's scenes apart from every other's. */
-const sceneOwner = (videoId: string) => createHash("sha256").update(videoId).digest("hex");
-
-/** Delete a finished film's cached scenes. Other videos' scenes are left alone. */
-export async function retireScenes(videoId: string, cacheDir = ".studio/scenes") {
-  const names = await readdir(cacheDir).catch(() => []);
-  const owner = sceneOwner(videoId) + "-";
-  for (const name of names)
-    if (name.startsWith(owner)) await rm(join(cacheDir, name), { force: true });
-}
-
 export interface FilmRequest {
   videoId: string;
   film: FilmPlan;
@@ -215,7 +210,8 @@ export interface FilmRequest {
 
 /** Render a film, score it by chapter, voice its cues, and store the finished file with its stills. */
 export async function renderFilmProduction(request: FilmRequest) {
-  const { film, voice, aspect, store, prefix } = request;
+  const { film, voice, aspect, store, prefix, cacheDir = ".studio/scenes" } = request;
+  await sweepScenes(cacheDir);
   const inputs = chapterInputs(film, voice, request.brand, request.language, aspect);
   return temporary(async (dir) => {
     const at = (name: string) => join(dir, name);
@@ -223,7 +219,7 @@ export async function renderFilmProduction(request: FilmRequest) {
       inputs,
       output: at("picture.mp4"),
       stillsDir: at("stills"),
-      cacheDir: request.cacheDir ?? ".studio/scenes",
+      cacheDir,
       owner: sceneOwner(request.videoId),
       progress: request.progress,
     });

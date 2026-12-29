@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { readdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { RENDER_SIZES, RenderedVideo, type RenderInput } from "@studio/core";
 import {
@@ -15,7 +13,14 @@ import {
 import { scorePlanForShort } from "@studio/core/score";
 import { temporary } from "@studio/media/ffmpeg";
 import type { ObjectStore } from "@studio/storage";
-import { pictureHash, checkpoint, timed, RenderTimeout } from "./checkpoint";
+import {
+  pictureHash,
+  checkpoint,
+  timed,
+  RenderTimeout,
+  sceneOwner,
+  sweepScenes,
+} from "./checkpoint";
 import { remotionRenderer, type Renderer } from "./renderer";
 
 export interface Delivery {
@@ -33,7 +38,10 @@ export interface RenderRequest {
   progress?: (line: string) => Promise<void>;
 }
 
-/** Render each requested aspect, sharing one bundle, browser and normalized soundtrack. */
+/**
+ * Render each requested aspect, sharing one bundle, browser and normalized soundtrack. Finished
+ * scenes stay in the cache for a repair until `retireScenes`, or a week without use.
+ */
 export async function renderProduction(
   request: RenderRequest,
   renderer?: Renderer,
@@ -46,6 +54,7 @@ export async function renderProduction(
     timeoutMs = 180000,
     cacheDir = ".studio/scenes",
   } = request;
+  await sweepScenes(cacheDir);
   return temporary(async (dir) => {
     const voice = join(dir, "voice.wav"),
       bed = join(dir, "music.wav"),
@@ -58,10 +67,8 @@ export async function renderProduction(
     );
     await mixNarration(voice, bed, mix);
     await normalizeLoudness(mix, sound);
-    // Isolate resume files by video. A successful join retires even checkpoints
-    // orphaned by a previous crash, changed plan or changed component.
-    const owner = prefix.split("/production/")[0]!;
-    const namespace = createHash("sha256").update(owner).digest("hex");
+    // Every attempt at videos/<id>/production/... shares the scenes that `retireScenes(id)` drops.
+    const owner = sceneOwner(prefix.split("/production/")[0]!.replace(/^videos\//, ""));
     const fingerprint = await pictureHash();
     const session = renderer ?? remotionRenderer();
     const deliveries: Delivery[] = [];
@@ -81,7 +88,7 @@ export async function renderProduction(
             resolve(cacheDir),
             timeoutMs,
             fingerprint,
-            namespace,
+            owner,
           );
           clips.push(video);
           const storageKey = root + "/scene-" + (index + 1) + ".png";
@@ -118,11 +125,6 @@ export async function renderProduction(
         deliveries.push({ video, stills });
       }
       await timed(session, { kind: "close" }, timeoutMs);
-      // Retire only our completed checkpoints and obsolete unscoped keys.
-      const retired = new RegExp(`^(?:${namespace}-)?[a-f0-9]{64}\\.(mp4|png)$`);
-      for (const name of await readdir(cacheDir)) {
-        if (retired.test(name)) await rm(join(cacheDir, name), { force: true });
-      }
       return deliveries;
     } catch (error) {
       if (!(error instanceof RenderTimeout)) session.kill();
@@ -139,4 +141,5 @@ export {
   type RenderReelResult,
 } from "./reel";
 export * from "./film";
+export { retireScenes } from "./checkpoint";
 export { LOOK_PACKS } from "../looks/registry";

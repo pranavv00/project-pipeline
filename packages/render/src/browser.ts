@@ -1,4 +1,4 @@
-import { existsSync, globSync } from "node:fs";
+import { existsSync, globSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
@@ -21,12 +21,7 @@ export const browserOptions = {
       : {},
 };
 
-/**
- * The browser production renders with: an explicit path, the project's headless
- * shell, or an installed Chrome. A missing browser must fail here, because
- * Remotion would otherwise download one.
- */
-export function localBrowser(): string {
+function findBrowser(): string | undefined {
   const explicit = process.env.REMOTION_BROWSER_EXECUTABLE;
   const candidates = explicit
     ? [explicit]
@@ -37,10 +32,27 @@ export function localBrowser(): string {
         "/usr/bin/google-chrome",
         "/usr/bin/chromium",
       ];
-  const executable = candidates.find((file) => file && existsSync(file));
+  return candidates.find((file) => file && existsSync(file));
+}
+
+/**
+ * The browser production renders with: an explicit path, the project's headless
+ * shell, or an installed Chrome. A missing browser must fail here, because
+ * Remotion would otherwise download one.
+ */
+export function localBrowser(): string {
+  const executable = findBrowser();
   if (!executable)
     throw new Error("Install Chrome or set REMOTION_BROWSER_EXECUTABLE to a local headless shell");
   return resolve(executable);
+}
+
+/** Changes when another browser is used or an installed one updates itself in place. */
+export function browserIdentity(): string {
+  const executable = findBrowser();
+  if (!executable) return "none";
+  const { size, mtimeMs } = statSync(executable);
+  return JSON.stringify([resolve(executable), size, mtimeMs]);
 }
 
 /** Launch options for a browser. macOS sandboxes may disallow the ports the headless shell's children use. */
