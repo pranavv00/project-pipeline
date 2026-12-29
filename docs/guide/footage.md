@@ -17,13 +17,38 @@ This page is for you and for anyone building on it. The contracts are in `packag
 
 ## In the app
 
+### Set it up once
+
+The editor listens on your own computer, so it needs a speech model and two free programs. When one is missing, **Your clip** shows what it is instead of the editor, and becomes the editor by itself once everything is there.
+
+- **Speech model.** One file of 1.6 GB, downloaded once with **Download it**. Your recordings are never uploaded. **Stop** keeps what has arrived, and **Carry on** gets the rest, also after a lost connection or a restart. Studio checks that the disk has room first. The file must match the SHA-256 in `packages/media/src/transcribe/model.ts` before it takes its place in `.studio/models`.
+- **FFmpeg and whisper.cpp.** The screen names the one that is missing and the line to paste in Terminal: `brew install ffmpeg` or `brew install whisper-cpp` on a Mac.
+
+A model you already have is found in `.studio/models`, in `~/.cache/whisper.cpp` or at `WHISPER_MODEL`. Each page view only looks at names and sizes. The digest is checked after a download and before every edit. `STUDIO_MODEL_DIR` moves the folder for the download, and `STUDIO_MODEL_URL` gets the same file from another address, such as a copy on your network.
+
+### Make a reel
+
 Open **Your clip** and choose a clip of you talking to the camera, filmed upright, between 3 seconds and 10 minutes long. Say which language you speak, pick a look or let Studio pick from what you say, tick that the clip is yours and press **Edit it**. Once the copy reaches 100% you can leave the page.
 
 The finished reel plays on the page. **Download** saves it. **Try another look** edits the same clip again and replaces the reel, so download the first one if you want both.
 
 A reel made here belongs to no brand and Studio never posts it. It is cut, drawn and checked like any filmed video, but the independent reviewer does not see it, because you do. When you mention a sensitive subject, the page says so. To send a clip through review and publishing for a brand, use the command below.
 
-Studio keeps its copy in `.studio/clips`. Set `STUDIO_CLIP_DIR` to keep it somewhere else. The screen needs the speech model `ggml-large-v3-turbo.bin` in `.studio/models`, in `~/.cache/whisper.cpp` or at `WHISPER_MODEL`, and says so when it is missing. Like the podcast editor, it works when Studio runs from its source folder.
+Studio keeps its copy in `.studio/clips`. Set `STUDIO_CLIP_DIR` to keep it somewhere else. Like the podcast editor, it works when Studio runs from its source folder.
+
+### Fix a word it misheard
+
+**Fix the words** opens everything you say as lines, each with its time. Press a line to play the film from there. Press a word to change it. A word marked **?** was hard to hear, and **words to check** takes you from one to the next. A mark is a hint, not proof: Studio can also be sure of a wrong name. A word in italics was so unclear that the captions leave it out until you write it.
+
+Each field is one word, because each word keeps its own time. A space moves to the next word, Enter plays the line, and Escape puts a word back. Two words that were heard for one cannot be joined, and one cannot be split. Join it with a hyphen instead. Text typed in Devanagari is shown in Roman letters, as in `pnpm studio edit --correct`.
+
+**Remake with these words** cuts and draws the reel again without listening again. It also keeps the look Studio picked, while your words still suit it. Drawing takes most of the time, so expect to wait nearly as long as for the first edit. The new words reach the captions, the numbers and headlines on screen, and the note about a sensitive subject. If a new word is much longer than the one it replaces, the caption can become too fast to read and the plan check refuses it. Your corrections stay, so write it shorter or try another look.
+
+Corrections survive **Try another look** and a remake that fails. Each language keeps its own. What you have typed but not sent stays in the tab through a reload or a visit to another screen. Tick **Always write it this way** to have Studio write that name right in later clips. To forget it, write the word another way in a later clip and leave the box empty.
+
+A clip edited before Studio kept its words needs one more edit first.
+
+The words are in the clip's folder: `words/<language>.json` holds what was heard and is never changed, and `words/<language>.fixed.json` holds your text. Remembered names are in `spellings.json` beside the clips.
 
 ## From the command line, for a brand
 
@@ -88,4 +113,4 @@ These remain:
 - Using the looks on videos Studio writes itself.
 - Long-form editing of a 3 to 20 minute recording, with chapters and explanation panels.
 - Proof inserts (article cards, highlighted quotes, real screenshots) and music under your voice.
-- Correcting the words from the app: that is done from the command line, on a clip edited for a brand.
+- Correcting the words of a clip edited for a brand from the app: that is done from the command line. Clips made on Your clip are corrected there.

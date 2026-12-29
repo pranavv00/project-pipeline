@@ -48,6 +48,8 @@ Exit 0.
 ├ ƒ /accounts
 ├ ƒ /api/clip
 ├ ƒ /api/clip/[id]
+├ ƒ /api/clip/[id]/words
+├ ƒ /api/clip/setup
 ├ ƒ /api/live
 ├ ƒ /api/palette
 ├ ƒ /api/podcast
