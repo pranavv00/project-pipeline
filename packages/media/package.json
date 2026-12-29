@@ -7,6 +7,7 @@
     "./ffmpeg": "./src/ffmpeg/run.ts",
     "./job": "./src/job.ts",
     "./podcast": "./src/podcast/index.ts",
+    "./speech-model": "./src/transcribe/download.ts",
     "./sfx/kits": "./src/sfx/kits.ts",
     ".": "./src/index.ts"
   },

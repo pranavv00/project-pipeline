@@ -9,6 +9,7 @@
     "./report": "./src/learning/report.ts",
     "./testing": "./src/pipeline/fixture.ts",
     "./quick-edit": "./src/footage/quick.ts",
+    "./speech-model": "./src/footage/speech-model.ts",
     "./footage-testing": "./src/footage/fixture.ts",
     "./operator": "./src/publishing/operator.ts",
     "./review-demo": "./src/review/demo.ts",

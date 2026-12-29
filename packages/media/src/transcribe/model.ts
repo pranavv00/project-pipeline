@@ -3,10 +3,12 @@ import { createReadStream } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// OpenAI Whisper large-v3-turbo, MIT, GGML conversion at revision 5359861c739e955e79d9a303bcbc70fb988958b1.
-// https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin
+/** The revision of ggerganov/whisper.cpp that holds OpenAI Whisper large-v3-turbo, MIT, as GGML. */
+export const MODEL_REVISION = "5359861c739e955e79d9a303bcbc70fb988958b1";
 export const MODEL_SHA256 = "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69";
 export const MODEL_NAME = "ggml-large-v3-turbo.bin";
+export const MODEL_BYTES = 1_624_555_275;
+export const MODEL_URL = `https://huggingface.co/ggerganov/whisper.cpp/resolve/${MODEL_REVISION}/${MODEL_NAME}`;
 
 /** Stream a digest so a long cut or the model never needs to fit in a JS buffer. */
 export async function fileDigest(path: string) {
