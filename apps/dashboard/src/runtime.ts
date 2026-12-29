@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { loadConfig, systemClock } from "@studio/core";
 import { migrate, openDb, seedDemo, type Db } from "@studio/db";
-import { createPublisher, type Clients } from "@studio/publisher";
+import { createPublisher, publishingProject, type Clients } from "@studio/publisher";
 import { openObjectStore, studioDirectories } from "@studio/storage";
 import { headers } from "next/headers";
 import { authorize } from "./access";
@@ -62,6 +62,8 @@ export function publisher(
     store: openObjectStore(rt.mode === "live" ? config : { s3: undefined }, objectDir),
     clients,
     http,
+    // The quota ledger is kept per project, so read the one the worker charges.
+    project: publishingProject(),
   });
 }
 
