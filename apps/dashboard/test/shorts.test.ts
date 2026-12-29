@@ -1,11 +1,16 @@
 import type * as ChildProcess from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Transcript, type CutList } from "@studio/core";
+import { keepHeard } from "@studio/workflows/clip-words";
 import { DELETE, GET, POST as again, PUT } from "../src/app/api/shorts/[id]/route";
+import { GET as openEdges, POST as moveEdges } from "../src/app/api/shorts/[id]/edges/route";
+import { GET as openWords, POST as fixWords } from "../src/app/api/shorts/[id]/words/route";
 import { POST as create } from "../src/app/api/shorts/route";
-import { shorts } from "../src/shorts";
+import { shorts, type Sentences } from "../src/shorts";
+import type { Words } from "../src/words";
 
 // The copy, stopping and removing are the podcast's, tested there. Making the shorts is tested in
 // @studio/workflows. Here a stand-in finishes one short, fails one and is stopped before the third.
@@ -23,7 +28,12 @@ vi.mock("node:child_process", async (load) => {
 const STAND_IN = `
   const [, folder] = process.argv.slice(1);
   const fs = require("node:fs");
-  const { count } = JSON.parse(fs.readFileSync(folder + "/shorts.json"));
+  const { count, only } = JSON.parse(fs.readFileSync(folder + "/shorts.json"));
+  if (only) {
+    fs.writeFileSync(folder + "/n", JSON.stringify({ state: "failed", message: "Too fast to read." }));
+    fs.renameSync(folder + "/n", folder + "/status.json");
+    process.exit();
+  }
   const made = folder + "/shorts";
   const again = fs.existsSync(made + "/one.mp4");
   fs.mkdirSync(made, { recursive: true });
@@ -45,6 +55,7 @@ beforeEach(async () => {
   await writeFile(join(home, "model.bin"), "");
   vi.stubEnv("WHISPER_MODEL", join(home, "model.bin"));
   vi.stubEnv("STUDIO_SHORTS_DIR", join(home, "shorts"));
+  vi.stubEnv("STUDIO_CLIP_DIR", join(home, "clips"));
   vi.stubEnv("PORT", "3210");
   vi.stubEnv("DASHBOARD_PASSPHRASE", "");
   vi.stubEnv("STUDIO_SURFACE", "desktop");
@@ -173,4 +184,131 @@ it("says what is missing instead of taking a recording it cannot hear", async ()
   vi.stubEnv("STUDIO_SURFACE", "hosted");
   expect(shorts.unavailable()).toContain("your own computer");
   expect((await begin({})).status).toBe(503);
+});
+
+const ID = "short-0-12000-en-auto";
+const spoken = (text: string) =>
+  text.split(" ").map((word, i) => ({
+    ...{ heard: word, roman: word, language: "en", confidence: 0.9 },
+    ...{ sourceStartMs: i * 1000, sourceEndMs: i * 1000 + 900 },
+    ...{ cutStartMs: i * 1000, cutEndMs: i * 1000 + 900 },
+  }));
+const TALK = "Why do they quit? It is hard. Ask Pranov about his own week. Then rest a bit.";
+
+/** A finished run: one short of the first three sentences, with its words unless it is an old one. */
+async function finished(words = true) {
+  const id = await bring({ count: 3, language: "en" });
+  const made = join(home, "shorts", id, "shorts");
+  const short = {
+    ...{ id: ID, title: "Why do they quit?", state: "done", made: "chat", sensitive: [] },
+    ...{ sourceStartMs: 0, sourceEndMs: 13_000, lengthMs: 12_900, durationMs: 13_000 },
+    ...{ score: 1, reason: "It opens with a direct question." },
+  };
+  const list = { recordingMs: 90_000, heardMs: 90_000, shorts: [short] };
+  await writeFile(join(made, "progress.json"), JSON.stringify(list));
+  await writeFile(join(made, ID + ".mp4"), "the film");
+  await writeFile(join(home, "shorts", id, "status.json"), JSON.stringify({ state: "done" }));
+  await mkdir(join(made, "listen-en"));
+  await writeFile(
+    join(made, "listen-en", "heard.json"),
+    JSON.stringify({ words: spoken(TALK), quiet: [] }),
+  );
+  if (words) {
+    const transcript = Transcript.parse({
+      ...{ schemaVersion: 1, language: "en", cutDurationMs: 13_000, gaps: [] },
+      engine: { name: "fake", model: "fixture", modelSha256: null },
+      words: spoken(TALK.split(" Then")[0]!),
+    });
+    const kept = [{ sourceStartMs: 0, sourceEndMs: 13_000, cutStartMs: 0 }] as CutList["kept"];
+    await keepHeard(join(made, ID), "en", { sourceSha256: "a", kept, transcript });
+  }
+  spawned.mockClear();
+  return id;
+}
+const about = `/x?short=${ID}&take=0`;
+const post = (work: typeof fixWords, id: string, body: object | null, path = about) =>
+  work(ask("POST", path, body ? JSON.stringify(body) : undefined), at(id));
+const askedFor = async (id: string) =>
+  (JSON.parse(await readFile(join(home, "shorts", id, "shorts.json"), "utf8")) as { only?: object })
+    .only;
+
+it("corrects the words of one short, and keeps its film with the reason when that fails", async () => {
+  const id = await finished();
+  expect((await shorts.list())[0]!.heard).toEqual([ID]);
+  const fix = { language: "en", count: 13, changes: { 8: "Pranav" }, remember: [8] };
+  for (const [body, path, status] of [
+    [{ ...fix, count: 12 }, about, 409],
+    [{ ...fix, language: "hi" }, about, 409],
+    [fix, about.replace("take=0", "take=1"), 409],
+    [{ ...fix, changes: { 8: "Pra nav" } }, about, 400],
+    [fix, "/x?short=../../source&take=0", 404],
+    [fix, "/x?short=three&take=0", 404],
+  ] as const)
+    expect((await post(fixWords, id, body, path)).status).toBe(status);
+  expect(spawned).not.toHaveBeenCalled();
+
+  expect((await post(fixWords, id, fix)).status).toBe(204);
+  expect(await askedFor(id)).toEqual({ short: ID });
+  // Your clip reads the same list of names.
+  const names = await readFile(join(home, "clips", "spellings.json"), "utf8");
+  expect(JSON.parse(names)).toEqual({ pranov: "Pranav" });
+  // The stand-in failed. The film before is still there, with the reason beside it.
+  expect(await shorts.list()).toMatchObject([
+    {
+      ...{ state: "done", count: 3 },
+      progress: { shorts: [{ id: ID, state: "done", problem: "Too fast to read." }] },
+    },
+  ]);
+  expect(await (await GET(ask("GET", about), at(id))).text()).toBe("the film");
+  const { lines } = (await (await openWords(ask("GET", about), at(id))).json()) as Words;
+  expect(lines.flatMap((l) => l.words.map((w) => w.text))).toContain("Pranav");
+});
+
+it("moves one short by whole sentences only, within 5 to 90 seconds", async () => {
+  const id = await finished();
+  const near = (await (await openEdges(ask("GET", about), at(id))).json()) as Sentences;
+  expect(near.sentences.map((s) => s.text)).toEqual(TALK.split(/(?<=[.?]) /));
+  expect([near.first, near.last]).toEqual([0, 2]);
+  /** From the start of one sentence to the end of another, counted from 0. */
+  const edges = (from: number, to: number) => ({
+    sourceStartMs: near.sentences[from]!.sourceStartMs,
+    sourceEndMs: near.sentences[to]!.sourceEndMs,
+  });
+  for (const wrong of [
+    edges(1, 1),
+    edges(2, 0),
+    { ...edges(0, 2), sourceStartMs: 1234 },
+    { sourceStartMs: "0", sourceEndMs: 1 },
+    {},
+  ])
+    expect((await post(moveEdges, id, wrong)).status).toBe(400);
+  expect(spawned).not.toHaveBeenCalled();
+  expect((await post(moveEdges, id, edges(1, 3))).status).toBe(204);
+  expect(await askedFor(id)).toEqual({ short: ID, edges: edges(1, 3) });
+  // A whole run after it is for all of them again.
+  await again(ask("POST", "/x", JSON.stringify({ count: 3, language: "en" })), at(id));
+  expect(await askedFor(id)).toBeUndefined();
+});
+
+it("says that a short from before its words were kept needs making again, and makes it", async () => {
+  const id = await finished(false);
+  expect((await shorts.list())[0]!.heard).toEqual([]);
+  const answer = await openWords(ask("GET", about), at(id));
+  expect(answer.status).toBe(409);
+  expect(((await answer.json()) as { message: string }).message).toContain("Make it again");
+  expect((await post(moveEdges, id, null)).status).toBe(204);
+  expect(await askedFor(id)).toEqual({ short: ID });
+});
+
+it("changes a short only for this site, and never while another job runs", async () => {
+  const id = await finished();
+  for (const work of [fixWords, moveEdges]) {
+    const foreign = ask("POST", about, undefined, { origin: "https://evil.example" });
+    expect((await work(foreign, at(id))).status).toBe(403);
+  }
+  const running = { state: "working", step: 2, startedAt: new Date().toISOString() };
+  await writeFile(join(home, "shorts", id, "status.json"), JSON.stringify(running));
+  // Its earlier shorts are off the list while a whole run makes others, but this one is on it.
+  expect((await post(moveEdges, id, null)).status).toBe(409);
+  expect(spawned).not.toHaveBeenCalled();
 });

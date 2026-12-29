@@ -1,8 +1,8 @@
 "use client";
 import { ArrowRight, Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { Clip, Words } from "../../clips";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { Words } from "../../words";
 import { Button, Status, cx } from "../../ui/parts";
 import { call } from "../podcast/edit-desk";
 import { clock } from "../podcast/model";
@@ -33,20 +33,26 @@ function draftOf(id: string, words: Words): Edits {
   }
 }
 
-/** The way to a clip's words, and the words once open. `film` plays from the line being read. */
+/**
+ * The way to a film's words, and the words once open. `film` plays from the line being read. `id`
+ * names what was typed, and `missing` is said when the words were not kept.
+ */
 export function FixWords({
-  clip: c,
+  id,
+  url,
   heard,
+  missing,
   film,
 }: {
-  clip: Clip;
+  id: string;
+  url: string;
   heard: boolean;
+  missing?: ReactNode;
   film?: RefObject<HTMLVideoElement | null>;
 }) {
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState<Words | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const url = `/api/clip/${c.id}/words`;
   const show = useCallback(async () => {
     setOpen(true);
     if (!heard) return;
@@ -59,8 +65,8 @@ export function FixWords({
   }, [heard, url]);
   // Half-made corrections open again by themselves after a reload or another screen.
   useEffect(() => {
-    if (heard && readDrafts(tab)[draftName(c.id)]) void show();
-  }, [heard, c.id, show]);
+    if (heard && readDrafts(tab)[draftName(id)]) void show();
+  }, [heard, id, show]);
 
   if (!open)
     return (
@@ -68,13 +74,7 @@ export function FixWords({
         Fix the words
       </Button>
     );
-  if (!heard)
-    return (
-      <p role="status">
-        This clip was edited before Studio kept its words. Edit it once more with Try another look,
-        in any look, then you can fix them here.
-      </p>
-    );
+  if (!heard) return missing;
   if (problem)
     return (
       <p className="problem" role="alert">
@@ -84,7 +84,7 @@ export function FixWords({
   if (!words) return <p role="status">Opening the words.</p>;
   return (
     <Editor
-      id={c.id}
+      id={id}
       url={url}
       words={words}
       film={film}

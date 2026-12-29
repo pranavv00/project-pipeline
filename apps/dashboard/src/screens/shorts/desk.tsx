@@ -1,12 +1,14 @@
 "use client";
 import type { Short } from "@studio/core";
 import { Download, RotateCcw, Wand2 } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Asked, Recording } from "../../shorts";
 import { label } from "../../ui/format";
 import { Button, Status } from "../../ui/parts";
 import { EditDesk, type Again } from "../podcast/edit-desk";
+import { FixWords } from "../clip/words";
 import { clock } from "../podcast/model";
+import { MoveEdges, useRemake } from "./edges";
 
 type Look = { id: NonNullable<Asked["look"]>; name: string };
 
@@ -152,17 +154,20 @@ function Choices({
 function Working({ recording: r }: { recording: Recording }) {
   if (r.state !== "working" || !r.progress) return null;
   const { heardMs, recordingMs, shorts } = r.progress;
+  const again = shorts.findIndex((s) => s.id === r.only?.short);
   const at = shorts.findIndex((s) => s.state === "working");
   return (
     <>
       <p className="shorts-now" role="status">
-        {!shorts.length
-          ? heardMs
-            ? `Heard ${clock(heardMs)} of ${clock(recordingMs)}`
-            : "Reading the sound"
-          : at < 0
-            ? `${plural(ready(r))} ready`
-            : `Making short ${at + 1} of ${shorts.length}. ${ready(r)} ready.`}
+        {again >= 0
+          ? `Making short ${again + 1} again. The others stay as they are.`
+          : !shorts.length
+            ? heardMs
+              ? `Heard ${clock(heardMs)} of ${clock(recordingMs)}`
+              : "Reading the sound"
+            : at < 0
+              ? `${plural(ready(r))} ready`
+              : `Making short ${at + 1} of ${shorts.length}. ${ready(r)} ready.`}
       </p>
       <Grid recording={r} />
     </>
@@ -207,51 +212,124 @@ function Grid({ recording: r }: { recording: Recording }) {
   return (
     <ol className="shorts" role="list" aria-label={"Shorts from " + r.name + ", best first"}>
       {shorts.map((short, i) => (
-        <li key={short.id} data-state={short.state}>
-          <Picture id={r.id} short={short} running={r.state === "working"} />
-          <h3>
-            <span className="figure">{i + 1}.</span> {short.title}
-          </h3>
-          <p className="faint">
-            <span className="figure">
-              {clock(short.sourceStartMs)} to {clock(short.sourceEndMs)}
-            </span>
-            {short.state === "done" && (
-              <>
-                , {clock(short.durationMs)} long, {label(short.made)}
-              </>
-            )}
-          </p>
-          <p>{short.reason}</p>
-          {short.state === "done" && short.sensitive.length > 0 && (
-            <Status tone="pending">
-              This touches on {short.sensitive.map((s) => s.replaceAll("_", " ")).join(", ")}. Watch
-              it with that in mind before you post it.
-            </Status>
-          )}
+        <OneShort key={short.id} recording={r} short={short} place={i + 1} />
+      ))}
+    </ol>
+  );
+}
+
+function OneShort({
+  recording: r,
+  short,
+  place,
+}: {
+  recording: Recording;
+  short: Short;
+  place: number;
+}) {
+  const film = useRef<HTMLVideoElement>(null);
+  const running = r.state === "working";
+  // Each time it is made again it has another address, so the player loads the new film.
+  const query = `short=${short.id}` + (short.state === "done" ? `&take=${short.take ?? 0}` : "");
+  const api = `/api/shorts/${r.id}`;
+  return (
+    <li data-state={short.state}>
+      <Picture src={`${api}?${query}`} short={short} running={running} film={film} />
+      <div className="shorts-about">
+        <h3>
+          <span className="figure">{place}.</span> {short.title}
+        </h3>
+        <p className="faint">
+          <span className="figure">
+            {clock(short.sourceStartMs)} to {clock(short.sourceEndMs)}
+          </span>
           {short.state === "done" && (
+            <>
+              , {clock(short.durationMs)} long, {label(short.made)}
+            </>
+          )}
+        </p>
+        <p>{short.reason}</p>
+        {short.state === "done" && (
+          <>
+            {running && r.only?.short === short.id && (
+              <Status tone="working">Making this one again. This is the film from before.</Status>
+            )}
+            {!running && short.problem && (
+              <Status tone="danger">
+                Making it again did not work, so this is the film from before. {short.problem}
+              </Status>
+            )}
+            {short.sensitive.length > 0 && (
+              <Status tone="pending">
+                This touches on {short.sensitive.map((s) => s.replaceAll("_", " ")).join(", ")}.
+                Watch it with that in mind before you post it.
+              </Status>
+            )}
             <a
               className="btn"
-              href={`/api/shorts/${r.id}?short=${short.id}&download`}
+              href={`${api}?${query}&download`}
               download
               aria-label={"Download " + short.title}
             >
               <Download aria-hidden="true" />
               Download
             </a>
-          )}
-        </li>
-      ))}
-    </ol>
+            {!running && (
+              <div className="shorts-fix" role="group" aria-label={"Change short " + place}>
+                <FixWords
+                  id={`${r.id}:${query}`}
+                  url={`${api}/words?${query}`}
+                  heard={r.heard.includes(short.id)}
+                  film={film}
+                  missing={<NoWords url={`${api}/edges?${query}`} />}
+                />
+                <MoveEdges url={`${api}/edges?${query}`} />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function NoWords({ url }: { url: string }) {
+  const { busy, problem, remake } = useRemake(url);
+  return (
+    <>
+      <p role="status">
+        This short was made before Studio kept its words. Make it again, then you can fix them here.
+      </p>
+      <Button icon={RotateCcw} busy={busy} disabled={busy} onClick={() => void remake()}>
+        Make it again
+      </Button>
+      {problem && (
+        <p role="alert">
+          <Status tone="danger">{problem}</Status>
+        </p>
+      )}
+    </>
   );
 }
 
 /** The short itself, or in its place what is happening to it. */
-function Picture({ id, short, running }: { id: string; short: Short; running: boolean }) {
+function Picture({
+  src,
+  short,
+  running,
+  film,
+}: {
+  src: string;
+  short: Short;
+  running: boolean;
+  film: RefObject<HTMLVideoElement | null>;
+}) {
   if (short.state === "done")
     return (
       <video
-        src={`/api/shorts/${id}?short=${short.id}`}
+        ref={film}
+        src={src}
         controls
         playsInline
         preload="metadata"
@@ -305,8 +383,8 @@ function More({
       <Choices asked={asked} onAsk={setAsked} looks={looks} />
       <div className="clip-again">
         <span className="faint">
-          Another language, length or look makes new shorts in place of these, and asking for fewer
-          removes the rest. Download the ones you want to keep first.
+          Another language, length or look makes new shorts in place of these, even of the ones you
+          changed. Asking for fewer removes the rest. Download the ones you want to keep first.
         </span>
         <Button onClick={() => setAsked(null)}>Cancel</Button>
         <Button variant="primary" onClick={() => again(asked)}>

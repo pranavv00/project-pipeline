@@ -15,8 +15,9 @@ import {
   GET as readSetup,
   POST as fetchModel,
 } from "../src/app/api/clip/setup/route";
-import { clips, hasWords, type Words } from "../src/clips";
+import { clips, hasWords } from "../src/clips";
 import type { Setup } from "../src/speech";
+import type { Words } from "../src/words";
 
 // The copy, stopping and removing are the podcast's, tested there. The edit is tested in
 // @studio/workflows. Here a stand-in finishes at once.

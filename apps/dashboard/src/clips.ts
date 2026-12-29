@@ -1,19 +1,10 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Language, LookId } from "@studio/core";
-import {
-  Changes,
-  SPELLINGS_FILE,
-  WORDS_FOLDER,
-  correctedWords,
-  keepCorrections,
-  learnSpellings,
-  readHeard,
-  wordLines,
-  type WordLine,
-} from "@studio/workflows/clip-words";
+import { WORDS_FOLDER } from "@studio/workflows/clip-words";
 import { directories, EditError, editStore, type Edit } from "./edits";
 import { missingTools, setup, speechModel, startDownload, stopDownload } from "./speech";
+import { openWords, typedWords } from "./words";
 
 export interface Asked {
   /** null lets Studio choose from what is said. */
@@ -58,65 +49,31 @@ export const clips = editStore<Asked, Done>({
 export const hasWords = ({ id, language }: Clip) =>
   existsSync(join(clips.folderOf(id), WORDS_FOLDER, language + ".json"));
 
-export interface Words {
-  language: Language;
-  lines: WordLine[];
-}
 type Context = { params: Promise<{ id: string }> };
-const noWords = () =>
-  new EditError(
+const wordsOf = ({ id, language }: Clip) => ({
+  folder: clips.folderOf(id),
+  language,
+  missing:
     "This clip was edited before Studio kept its words. Edit it once more, then fix them here.",
-    409,
-  );
+});
 
 export const words = {
   /** The words of a clip as readable lines, with the corrections made so far. */
   GET: (request: Request, { params }: Context) =>
-    clips.answer(request, async () => {
-      const { id, language } = await clips.read((await params).id);
-      const folder = clips.folderOf(id);
-      const [heard, shown] = [
-        await readHeard(folder, language),
-        await correctedWords(folder, language),
-      ];
-      if (!heard || !shown) throw noWords();
-      return Response.json({
-        language,
-        lines: wordLines(heard.transcript, shown),
-      } satisfies Words);
-    }),
+    clips.answer(request, async () =>
+      Response.json(await openWords(wordsOf(await clips.read((await params).id)))),
+    ),
   /** Keep the words that changed, by their place, and make the film again with them. */
   POST: (request: Request, { params }: Context) =>
     clips.answer(request, async () => {
-      const given = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-      const { language, count, changes, remember = [] } = given;
-      const typed = Changes.safeParse(changes);
-      if (!typed.success) throw new EditError("Send each changed word by its place.");
-      if (!Array.isArray(remember) || !remember.every((i) => Number.isInteger(i)))
-        throw new EditError("Send which words to remember by their place.");
+      const keep = await typedWords(request);
       const clip = await clips.read((await params).id);
-      const { id, look } = clip;
-      const folder = clips.folderOf(id);
       const choices = {
-        look,
+        look: clip.look,
         language: clip.language,
         keep: clip.state === "done" ? clip.made : clip.keep,
       };
-      await clips.again(id, choices, async () => {
-        const heard = await readHeard(folder, clip.language);
-        if (!heard) throw noWords();
-        if (language !== clip.language || count !== heard.transcript.words.length)
-          throw new EditError("This clip was edited again meanwhile. Open its words again.", 409);
-        await keepCorrections(folder, clip.language, typed.data).catch(() => {
-          throw new EditError("Each word needs its own text, without a space in it.");
-        });
-        await learnSpellings(
-          join(dirname(folder), SPELLINGS_FILE),
-          heard.transcript,
-          typed.data,
-          remember as number[],
-        );
-      });
+      await clips.again(clip.id, choices, () => keep(wordsOf(clip)));
       return new Response(null, { status: 204 });
     }),
 };
