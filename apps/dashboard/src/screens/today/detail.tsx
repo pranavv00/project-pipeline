@@ -5,7 +5,7 @@ import type { VideoDetail } from "@studio/db";
 import { Platform, platformName } from "../../ui/icons";
 import { Button, Dot, EmptyState, Skeleton, Status, cx } from "../../ui/parts";
 import { publicationTone, publicationWords, scoreTone, tone as toneClass } from "../../ui/tone";
-import { Actions, type Act, type Asking } from "./card";
+import { Actions, MovePost, type Act, type Asking } from "./card";
 import {
   CHECKS,
   lowChecks,
@@ -342,6 +342,9 @@ export function DetailPanel({
                       <div>
                         <b>{platformName(p.platform)}</b>
                         <span className="tone-text"> · {publicationWords(p.status)}</span>
+                        {card?.syncing && p.status === "scheduled" && (
+                          <span className="faint"> · {card.syncing}</span>
+                        )}
                         <div className="faint detail-small">
                           {p.status === "confirmed"
                             ? "Public since " + when(p.confirmed_at!, zone)
@@ -359,6 +362,7 @@ export function DetailPanel({
                           </div>
                         )}
                       </div>
+                      {card && <MovePost card={card} post={p} onAct={onAct} />}
                       {p.platform_url?.startsWith("https://") && (
                         <a
                           className="btn btn-sm"

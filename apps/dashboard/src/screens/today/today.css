@@ -878,6 +878,12 @@
     margin-top: 3px;
     color: var(--text-muted);
   }
+  /* The panel has room, so its move buttons never hide behind a hover. */
+  .detail-posts .post-move {
+    position: static;
+    transform: none;
+    opacity: 1;
+  }
   .detail-posts b {
     font-weight: var(--weight-medium);
     color: var(--text-strong);
