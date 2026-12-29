@@ -11,7 +11,7 @@ import { clock } from "./model";
 /** Under Next's 10 MB limit for one request, and small enough to lose little when one fails. */
 const PIECE = 8 * 1024 * 1024;
 
-async function call(url: string, init: RequestInit) {
+export async function call(url: string, init: RequestInit) {
   const answer = await fetch(url, init);
   if (answer.ok) return answer;
   const body = (await answer.json().catch(() => null)) as { message?: string } | null;
@@ -268,7 +268,7 @@ const size = (bytes: number) =>
     ? (bytes / 1024 ** 3).toFixed(1) + " GB"
     : Math.max(1, Math.round(bytes / 1024 ** 2)) + " MB";
 
-function Bar({ share, label }: { share: number; label: string }) {
+export function Bar({ share, label }: { share: number; label: string }) {
   return (
     <div
       className="bar"

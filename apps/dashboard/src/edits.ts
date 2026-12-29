@@ -57,6 +57,8 @@ interface Editor<Asked> {
   missing?: () => string | null;
   /** True when a finished edit can be made again with other choices. */
   remakes?: boolean;
+  /** Names in a recording's folder that outlive an edit made again. */
+  keeps?: string[];
 }
 
 /** A refusal the person at the screen can act on. */
@@ -145,8 +147,8 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   const record = editor.noun + ".json";
   const job = () => join(root(), editor.job);
 
-  /** Why this server cannot edit here, if it cannot. */
-  function unavailable() {
+  /** Why this server can never edit here, whatever is put on this computer. */
+  function barred() {
     // Recordings sit in one folder on this computer, which a server with many customers must not do.
     if (loadConfig(process.env).surface === "hosted")
       return `The ${editor.noun} editor runs on your own computer, not on the hosted Studio.`;
@@ -156,17 +158,23 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     // A packaged build can carry the job without the editor it runs.
     if (!existsSync(job()) || !existsSync(join(root(), editor.needs)))
       return `This build does not include the ${editor.noun} editor. Start Studio from its source folder.`;
-    return editor.missing?.() ?? null;
+    return null;
   }
+  /** Why this server cannot edit here now, if it cannot. */
+  const unavailable = () => barred() ?? editor.missing?.() ?? null;
 
   /** The proxy checks every request; a route that changes something checks again, then answers. */
-  async function answer(request: Request, work: () => Promise<Response>): Promise<Response> {
+  async function answer(
+    request: Request,
+    work: () => Promise<Response>,
+    refusal = unavailable,
+  ): Promise<Response> {
     const protocol = request.headers.get("x-forwarded-proto") === "https" ? "https:" : "http:";
     const read = request.method === "GET" || request.method === "HEAD";
     const status = authorize(request.headers, protocol, !read);
     if (status !== 200) return Response.json({ message: "Not allowed" }, { status });
     try {
-      const why = unavailable();
+      const why = refusal();
       if (why) throw new EditError(why, 503);
       return await work();
     } catch (e) {
@@ -288,14 +296,18 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     });
   }
 
-  /** Edit it again: after a failure, or with other choices where the editor offers any. */
-  function again(id: string, input: unknown) {
+  /**
+   * Edit it again: after a failure, or with other choices where the editor offers any. `before` runs
+   * in the same turn, once the edit is known to be able to start.
+   */
+  function again(id: string, input: unknown, before?: () => Promise<void>) {
     return inTurn(id, async () => {
       const edit = await read(id);
       if (edit.state !== "failed" && !(editor.remakes && edit.state === "done"))
         throw new EditError("Only an edit that failed can be started again.", 409);
       if (!edit.size || (await held(folderOf(id))) !== edit.size)
         throw new EditError("The recording is not complete. Remove it and add it again.", 409);
+      await before?.();
       if (input) {
         const { name, size, modified, createdAt } = edit;
         const asked = editor.asked(input as Record<string, unknown>);
@@ -313,7 +325,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     await stop(folder);
     // An earlier run may have left its working files.
     for (const name of await readdir(folder))
-      if (!["source", record].includes(name))
+      if (!["source", record, ...(editor.keeps ?? [])].includes(name))
         await rm(join(folder, name), { recursive: true, force: true });
     const startedAt = new Date().toISOString();
     await writeJson(statusFile, { state: "working", step: 0, startedAt } satisfies Status<Done>);
@@ -409,5 +421,5 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
         return done();
       }),
   };
-  return { unavailable, list, remove, all, one };
+  return { barred, unavailable, answer, read, folderOf, again, list, remove, all, one };
 }

@@ -118,12 +118,202 @@
     font-size: var(--text-sm);
   }
 
+  .clip-failed {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  /* The words, one line of speech to a row. Each field is as wide as the word typed in it. */
+  .clip-words {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .clip-words-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .clip-words-head p {
+    flex: 1 1 240px;
+  }
+  .clip-words ol {
+    display: grid;
+    border-block: 1px solid var(--line);
+  }
+  .clip-words ol > li {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border-left: 2px solid transparent;
+  }
+  .clip-words ol > li + li {
+    border-top: 1px solid var(--line-subtle);
+  }
+  .clip-words ol > li:has(button) {
+    cursor: pointer;
+  }
+  .clip-words ol > li:hover {
+    background: var(--wash);
+  }
+  .clip-words ol > li.now {
+    border-left-color: var(--text-strong);
+    background: var(--surface-2);
+  }
+  .clip-words ol button {
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .clip-words ol div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    color: var(--text-strong);
+    font-size: var(--text-md);
+  }
+  .clip-word {
+    display: inline-flex;
+    align-items: baseline;
+    max-width: 100%;
+  }
+  .clip-field {
+    display: inline-grid;
+    min-width: 0;
+    border-bottom: 1px solid transparent;
+  }
+  .clip-field::after {
+    content: attr(data-text);
+    grid-area: 1 / 1;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    white-space: pre;
+  }
+  .clip-field input {
+    grid-area: 1 / 1;
+    width: 0;
+    min-width: 100%;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: none;
+    cursor: text;
+  }
+  .clip-field:hover {
+    border-bottom-color: var(--line-bold);
+  }
+  .clip-word[data-doubt] .clip-field {
+    border-bottom: 2px dashed var(--pending);
+  }
+  .clip-word[data-doubt="left_out"] input {
+    color: var(--text-muted);
+    font-style: italic;
+  }
+  .clip-word[data-changed] .clip-field {
+    border-bottom: 2px solid var(--text-strong);
+  }
+  .clip-word[data-changed] input {
+    font-weight: var(--weight-semibold);
+  }
+  .clip-word[data-changed] .clip-field::after {
+    font-weight: var(--weight-semibold);
+  }
+  .clip-doubt {
+    margin-left: var(--space-0);
+    color: var(--pending-text);
+    font-weight: var(--weight-semibold);
+  }
+  .clip-changes {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .clip-changes li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    overflow-wrap: anywhere;
+  }
+  .clip-changes b {
+    color: var(--text-strong);
+  }
+  .clip-changes label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 32px;
+  }
+  .clip-changes input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--fill-primary);
+  }
+
+  /* What the editor needs before the first clip. */
+  .clip-setup {
+    display: grid;
+    gap: var(--space-6);
+    max-width: 640px;
+  }
+  .clip-setup section {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+    color: var(--text-muted);
+  }
+  .clip-setup h2 {
+    font-size: var(--text-lg);
+  }
+  .clip-setup-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .clip-setup code {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-3);
+    color: var(--text-strong);
+    user-select: all;
+  }
+
   @media (max-width: 760px) {
     .clip-film {
       grid-template-columns: minmax(0, 1fr);
     }
     .clip-looks {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    /* The film stays in sight while its words are read, and small enough to read them. */
+    .clip-film:has(.clip-words) > video {
+      position: sticky;
+      top: 56px;
+      height: 26dvh;
+    }
+    .clip-words ol div {
+      font-size: var(--text-lg);
+    }
+    .clip-words ol div {
+      row-gap: 0;
+    }
+    .clip-words ol button,
+    .clip-field input {
+      min-height: 36px;
     }
   }
 }

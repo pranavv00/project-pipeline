@@ -1,13 +1,15 @@
 import "../podcast/podcast.css";
 import "./clip.css";
 import { LOOKS } from "@studio/core";
-import { clips as store } from "../../clips";
+import { clips as store, hasWords } from "../../clips";
 import { runtime } from "../../runtime";
+import { setup } from "../../speech";
 import { label } from "../../ui/format";
 import { Banner } from "../../ui/parts";
 import { ScreenHeader } from "../../ui/screen-header";
 import { Snapshot } from "../../ui/shell-client";
 import { ClipDesk } from "./desk";
+import { ClipSetup } from "./setup";
 
 /**
  * Your clip: one clip of you talking in, one finished reel out, with the pauses cut, captions and
@@ -15,8 +17,9 @@ import { ClipDesk } from "./desk";
  */
 export async function ClipScreen() {
   const now = (await runtime()).clock.now();
-  const why = store.unavailable();
-  const clips = why ? [] : await store.list();
+  const why = store.barred();
+  const needs = !why && store.unavailable() ? await setup() : null;
+  const clips = why || needs ? [] : await store.list();
   const working = clips.some((c) => c.state === "working");
   return (
     <div className="screen podcast">
@@ -25,7 +28,13 @@ export async function ClipScreen() {
         name="Your clip"
         path="/clip"
         brands={[]}
-        title={working ? "Editing your clip" : "Turn a clip into a reel"}
+        title={
+          working
+            ? "Editing your clip"
+            : needs
+              ? "Set up the clip editor"
+              : "Turn a clip into a reel"
+        }
       >
         {working
           ? "You can leave this page. The edit carries on by itself."
@@ -33,9 +42,12 @@ export async function ClipScreen() {
       </ScreenHeader>
       {why ? (
         <Banner tone="neutral">{why}</Banner>
+      ) : needs ? (
+        <ClipSetup first={needs} />
       ) : (
         <ClipDesk
           clips={clips}
+          heard={clips.filter(hasWords).map((c) => c.id)}
           looks={Object.entries(LOOKS).map(([id, { summary }]) => ({
             id: id as keyof typeof LOOKS,
             name: label(id),

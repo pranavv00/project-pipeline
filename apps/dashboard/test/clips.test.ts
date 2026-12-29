@@ -1,11 +1,22 @@
 import type * as ChildProcess from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Transcript, type CutList } from "@studio/core";
+import { keepHeard } from "@studio/workflows/clip-words";
 import { POST as again, PUT } from "../src/app/api/clip/[id]/route";
 import { POST as create } from "../src/app/api/clip/route";
-import { clips } from "../src/clips";
+import { GET as openWords, POST as fixWords } from "../src/app/api/clip/[id]/words/route";
+import {
+  DELETE as stopModel,
+  GET as readSetup,
+  POST as fetchModel,
+} from "../src/app/api/clip/setup/route";
+import { clips, hasWords, type Words } from "../src/clips";
+import type { Setup } from "../src/speech";
 
 // The copy, stopping and removing are the podcast's, tested there. The edit is tested in
 // @studio/workflows. Here a stand-in finishes at once.
@@ -20,6 +31,17 @@ vi.mock("node:child_process", async (load) => {
     },
   };
 });
+// A model of 100 kB in place of 1.6 GB.
+const MODEL = vi.hoisted(() => Buffer.alloc(100_000, "speech"));
+vi.mock("../../../packages/media/src/transcribe/model", async () => {
+  const { createHash } = await import("node:crypto");
+  return {
+    MODEL_NAME: "ggml-large-v3-turbo.bin",
+    MODEL_BYTES: MODEL.length,
+    MODEL_SHA256: createHash("sha256").update(MODEL).digest("hex"),
+    MODEL_URL: "http://127.0.0.1:9/never",
+  };
+});
 const STAND_IN = `
   const [, folder] = process.argv.slice(1);
   const fs = require("node:fs");
@@ -29,9 +51,17 @@ const STAND_IN = `
 `;
 
 let home: string;
+async function program(name: string) {
+  await writeFile(join(home, "bin", name), "");
+  await chmod(join(home, "bin", name), 0o755);
+}
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "clips-"));
   await writeFile(join(home, "model.bin"), "");
+  await mkdir(join(home, "bin"));
+  for (const name of ["ffmpeg", "ffprobe", "whisper-cli"]) await program(name);
+  vi.stubEnv("PATH", join(home, "bin") + delimiter + process.env.PATH);
+  vi.stubEnv("STUDIO_MODEL_DIR", join(home, "models"));
   vi.stubEnv("WHISPER_MODEL", join(home, "model.bin"));
   vi.stubEnv("STUDIO_CLIP_DIR", join(home, "clips"));
   vi.stubEnv("PORT", "3210");
@@ -87,4 +117,153 @@ it("refuses a look or a language it does not know before copying anything", asyn
   expect((await begin({ look: "billboard" })).status).toBe(400);
   expect((await begin({ language: "fr" })).status).toBe(400);
   expect(await clips.list()).toEqual([]);
+});
+
+/** A finished clip whose words were heard, as the edit leaves them. */
+async function finished() {
+  const { id } = (await (await begin({ language: "en" })).json()) as { id: string };
+  await PUT(ask("PUT", `/api/clip/${id}?from=0`, new Uint8Array(video)), at(id));
+  const transcript = Transcript.parse({
+    schemaVersion: 1,
+    engine: { name: "fake", model: "fixture", modelSha256: null },
+    language: "en",
+    cutDurationMs: 1500,
+    words: ["I", "am", "Pranov."].map((word, i) => ({
+      heard: word,
+      roman: word,
+      language: "en",
+      sourceStartMs: i * 500,
+      sourceEndMs: i * 500 + 400,
+      cutStartMs: i * 500,
+      cutEndMs: i * 500 + 400,
+      confidence: 0.6,
+    })),
+    gaps: [],
+  });
+  const kept = [{ sourceStartMs: 0, sourceEndMs: 1500, cutStartMs: 0 }] as CutList["kept"];
+  await keepHeard(clips.folderOf(id), "en", { sourceSha256: "a", kept, transcript });
+  return id;
+}
+const fix = (id: string, words: string[], more: object = {}) =>
+  fixWords(ask("POST", "/x", JSON.stringify({ language: "en", words, ...more })), at(id));
+const wordsOf = async (id: string) => {
+  const answer = (await (await openWords(ask("GET", "/x"), at(id))).json()) as Words;
+  return answer.lines.flatMap((l) => l.words.map((w) => w.before + w.text + w.after)).join(" ");
+};
+
+it("makes the film again with corrected words, and keeps them through another look", async () => {
+  const id = await finished();
+  expect(await wordsOf(id)).toBe("I am Pranov.");
+  expect((await fix(id, ["I", "am", "Pranav."], { remember: [2] })).status).toBe(204);
+  expect(spawned).toHaveBeenCalledTimes(2);
+  // Studio chose the look, so the film stays in it and the choice stays Studio's.
+  expect(await clips.read(id)).toMatchObject({ state: "done", look: null, keep: "data" });
+  expect(JSON.parse(await readFile(join(home, "clips", "spellings.json"), "utf8"))).toEqual({
+    pranov: "Pranav",
+  });
+  await again(ask("POST", "/x", JSON.stringify({ look: "tape", language: "en" })), at(id));
+  expect(await wordsOf(id)).toBe("I am Pranav.");
+  expect(await clips.list()).toHaveLength(1);
+});
+
+it("refuses words that do not fit the clip, and starts no edit", async () => {
+  const id = await finished();
+  expect((await fix(id, ["I", "am"])).status).toBe(409);
+  expect((await fix(id, ["I", "am", "Pra nav"])).status).toBe(400);
+  expect((await fix(id, ["I", "am", "Pranav."], { language: "hi" })).status).toBe(409);
+  expect((await fix(id, ["I", "am", "Pranav."], { remember: "all" })).status).toBe(400);
+  expect(await wordsOf(id)).toBe("I am Pranov.");
+  expect(spawned).toHaveBeenCalledTimes(1);
+});
+
+it("says what a clip from before the words were kept needs", async () => {
+  const { id } = (await (await begin({})).json()) as { id: string };
+  await PUT(ask("PUT", `/api/clip/${id}?from=0`, new Uint8Array(video)), at(id));
+  expect(hasWords(await clips.read(id))).toBe(false);
+  const answer = await openWords(ask("GET", "/x"), at(id));
+  expect(answer.status).toBe(409);
+  expect(((await answer.json()) as { message: string }).message).toContain("once more");
+});
+
+const setupNow = async () => (await (await readSetup(ask("GET", "/x"))).json()) as Setup;
+async function modelServer(answer: Parameters<typeof createServer>[1]) {
+  const server = createServer(answer);
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  vi.stubEnv("STUDIO_MODEL_URL", `http://127.0.0.1:${(server.address() as AddressInfo).port}/m`);
+  return server;
+}
+
+it("downloads the speech model, stops, carries on, and becomes the editor", async () => {
+  vi.stubEnv("WHISPER_MODEL", "");
+  vi.stubEnv("HOME", home);
+  let whole = false;
+  const server = await modelServer((req, res) => {
+    const from = Number(/bytes=(\d+)-/.exec(req.headers.range ?? "")?.[1] ?? 0);
+    res.writeHead(from ? 206 : 200, {
+      ...(from && { "Content-Range": `bytes ${from}-${MODEL.length - 1}/${MODEL.length}` }),
+    });
+    if (whole) res.end(MODEL.subarray(from));
+    else res.write(MODEL.subarray(0, 40_000));
+  });
+  try {
+    expect((await begin({})).status).toBe(503);
+    expect((await setupNow()).model).toEqual({ state: "missing", bytes: 0 });
+    await fetchModel(ask("POST", "/x"));
+    await vi.waitFor(async () =>
+      expect((await setupNow()).model).toEqual({ state: "downloading", bytes: 40_000 }),
+    );
+    const stopped = (await (await stopModel(ask("DELETE", "/x"))).json()) as Setup;
+    expect(stopped.model).toEqual({ state: "missing", bytes: 40_000 });
+    expect(clips.unavailable()).toContain("not set up");
+    whole = true;
+    await fetchModel(ask("POST", "/x"));
+    await vi.waitFor(async () => expect((await setupNow()).model).toEqual({ state: "ready" }));
+    expect(await readdir(join(home, "models"))).toEqual(["ggml-large-v3-turbo.bin"]);
+    expect(clips.unavailable()).toBeNull();
+    expect((await begin({})).status).toBe(200);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+it("names the programs that are missing and how to install them", async () => {
+  vi.stubEnv("PATH", join(home, "bin"));
+  await rm(join(home, "bin", "whisper-cli"));
+  await chmod(join(home, "bin", "ffprobe"), 0o644);
+  const { model, tools } = await setupNow();
+  expect(model).toEqual({ state: "ready" });
+  expect(tools.map((t) => t.command)).toEqual([
+    process.platform === "darwin" ? "brew install ffmpeg" : "sudo apt install ffmpeg",
+    "brew install whisper-cpp",
+  ]);
+  expect((await begin({})).status).toBe(503);
+});
+
+it("refuses words and setup without access, from another site, and on the hosted surface", async () => {
+  const id = await finished();
+  const calls = [
+    (r: Request) => openWords(r, at(id)),
+    (r: Request) => fixWords(r, at(id)),
+    readSetup,
+    fetchModel,
+    stopModel,
+  ];
+  const methods = ["GET", "POST", "GET", "POST", "DELETE"];
+  const from = (method: string, headers: object) =>
+    new Request("http://" + host + "/x", { method, headers: { host, ...headers } });
+  for (const [i, call] of calls.entries()) {
+    const method = methods[i]!;
+    expect((await call(from(method, { host: "evil.example" }))).status).toBe(403);
+    if (method !== "GET")
+      expect((await call(from(method, { origin: "http://evil.example" }))).status).toBe(403);
+  }
+  vi.stubEnv("DASHBOARD_PASSPHRASE", "a long passphrase");
+  for (const [i, call] of calls.entries())
+    expect((await call(ask(methods[i]!, "/x"))).status).toBe(401);
+  vi.stubEnv("DASHBOARD_PASSPHRASE", "");
+  vi.stubEnv("STUDIO_SURFACE", "hosted");
+  for (const [i, call] of calls.entries())
+    expect((await call(ask(methods[i]!, "/x"))).status).toBe(503);
+  expect(spawned).toHaveBeenCalledTimes(1);
 });

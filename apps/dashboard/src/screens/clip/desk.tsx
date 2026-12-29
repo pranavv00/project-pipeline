@@ -6,6 +6,7 @@ import { label } from "../../ui/format";
 import { Button, Status } from "../../ui/parts";
 import { EditDesk, type Again } from "../podcast/edit-desk";
 import { clock } from "../podcast/model";
+import { FixWords } from "./words";
 
 type Look = { id: NonNullable<Asked["look"]>; name: string; summary: string };
 type Done = Extract<Clip, { state: "done" }>;
@@ -29,7 +30,16 @@ const WHY: Partial<Record<Look["id"], string>> = {
   minimal: "it keeps you in front, with little drawn over you",
 };
 
-export function ClipDesk({ clips, looks }: { clips: Clip[]; looks: Look[] }) {
+export function ClipDesk({
+  clips,
+  heard,
+  looks,
+}: {
+  clips: Clip[];
+  /** The clips whose words were kept. */
+  heard: string[];
+  looks: Look[];
+}) {
   const [asked, setAsked] = useState<Asked>({ look: null, language: "hinglish" });
   return (
     <EditDesk
@@ -43,9 +53,16 @@ export function ClipDesk({ clips, looks }: { clips: Clip[]; looks: Look[] }) {
         `${clock(c.durationMs)} long, ${(c.removedMs / 1000).toFixed(1)} s of pauses cut`
       }
       failed={(c, again) =>
-        c.size > 0 && <Remake clip={c} look={c.look} again={again} looks={looks} />
+        c.size > 0 && (
+          <div className="clip-failed">
+            <Remake clip={c} look={c.look} again={again} looks={looks} />
+            {heard.includes(c.id) && <FixWords clip={c} heard />}
+          </div>
+        )
       }
-      finished={(c, first, again) => <Film clip={c} open={first} again={again} looks={looks} />}
+      finished={(c, first, again) => (
+        <Film clip={c} heard={heard.includes(c.id)} open={first} again={again} looks={looks} />
+      )}
     />
   );
 }
@@ -174,16 +191,19 @@ function Remake({
 /** The finished reel, why it looks that way, and the way to another look. */
 function Film({
   clip: c,
+  heard,
   open,
   again,
   looks,
 }: {
   clip: Done;
+  heard: boolean;
   open: boolean;
   again: Again;
   looks: Look[];
 }) {
   const [shown, setShown] = useState(open);
+  const film = useRef<HTMLVideoElement>(null);
   if (!shown)
     return (
       <Button className="watch" onClick={() => setShown(true)}>
@@ -193,6 +213,7 @@ function Film({
   return (
     <div className="clip-film">
       <video
+        ref={film}
         src={"/api/clip/" + c.id}
         controls
         playsInline
@@ -212,6 +233,7 @@ function Film({
             with that in mind before you post it.
           </Status>
         )}
+        <FixWords clip={c} heard={heard} film={film} />
         <Remake clip={c} look={c.made} again={again} looks={looks} />
       </div>
     </div>
