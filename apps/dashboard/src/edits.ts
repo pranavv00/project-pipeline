@@ -399,7 +399,9 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   async function film(id: string) {
     const edit = await read(id);
     if (edit.state !== "done") throw new EditError("The edit is not ready.", 404);
-    const file = join(folderOf(id), edit.problem ? LAST.film : "edit.mp4");
+    const made = join(folderOf(id), "edit.mp4");
+    // Studio may have stopped just after setting the film aside, before anything replaced it.
+    const file = edit.problem || !existsSync(made) ? join(folderOf(id), LAST.film) : made;
     return { file, size: (await stat(file)).size, name: edit.name };
   }
 

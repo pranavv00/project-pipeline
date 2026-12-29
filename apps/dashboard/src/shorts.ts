@@ -53,11 +53,16 @@ const store = editStore<Asked, object>({
   keeps: [MADE],
 });
 
-async function progressOf(id: string) {
-  const text = await readFile(join(store.folderOf(id), MADE, "progress.json"), "utf8").catch(
-    () => null,
-  );
-  return text === null ? null : (JSON.parse(text) as ShortsProgress);
+async function progressOf({ id, state }: Pick<Edit<Asked, object>, "id" | "state">) {
+  const read = async (name: string) => {
+    const text = await readFile(join(store.folderOf(id), MADE, name), "utf8").catch(() => null);
+    return text === null ? null : (JSON.parse(text) as ShortsProgress);
+  };
+  const now = await read("progress.json");
+  // A run that failed before it made any leaves the shorts of the run before it, so show those.
+  if (state === "failed" && !now?.shorts.some((s) => s.state === "done"))
+    return (await read("finished.json")) ?? now;
+  return now;
 }
 
 type Context = { params: Promise<{ id: string }> };
@@ -71,9 +76,10 @@ export const shorts = {
     /** Play or download one finished short, named by ?short=. The others may still be in the making. */
     GET: (request: Request, { params }: Context) =>
       store.answer(request, async () => {
-        const { id } = await store.read((await params).id);
+        const recording = await store.read((await params).id);
+        const { id } = recording;
         const asked = new URL(request.url).searchParams.get("short");
-        const all = (await progressOf(id))?.shorts ?? [];
+        const all = (await progressOf(recording))?.shorts ?? [];
         // Only a name on the list is ever joined to a path.
         const place = all.findIndex((s) => s.id === asked && s.state === "done");
         if (place < 0) throw new EditError("That short is not ready.", 404);
@@ -88,7 +94,7 @@ export const shorts = {
     return Promise.all(
       (await store.list()).map(async (recording) => ({
         ...recording,
-        progress: await progressOf(recording.id),
+        progress: await progressOf(recording),
       })),
     );
   },

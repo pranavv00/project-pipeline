@@ -1,6 +1,7 @@
 import type { Language } from "../brand";
 import { Transcript } from "../footage";
 import { canonicalHinglish, romanise } from "../hinglish";
+import { MIN_WORD_CONFIDENCE } from "./coverage";
 
 export * from "./coverage";
 export * from "./group";
@@ -23,14 +24,17 @@ export function captionSpelling(text: string, language: Language) {
   );
 }
 
-/** Replace display words while retaining the original evidence and both clocks. */
+/**
+ * Replace display words while retaining the original evidence and both clocks. `null` leaves a word
+ * alone. The same text given for a word too unclear to show confirms it, so it is shown.
+ */
 export function correctTranscript(
   transcript: Transcript,
-  corrections: readonly string[],
+  corrections: readonly (string | null)[],
 ): Transcript {
   if (
     corrections.length !== transcript.words.length ||
-    corrections.some((s) => !/^\S+$/u.test(s.trim()))
+    corrections.some((s) => s !== null && !/^\S+$/u.test(s.trim()))
   )
     throw new Error(
       "Supply exactly one correction per transcript word without changing the word count",
@@ -38,8 +42,10 @@ export function correctTranscript(
   return Transcript.parse({
     ...transcript,
     words: transcript.words.map((word, i) => {
-      const text = corrections[i]!.trim();
-      if (text === word.roman || text === word.heard) return word;
+      const text = corrections[i]?.trim();
+      if (text === undefined) return word;
+      if (text === word.roman || text === word.heard)
+        return word.confidence < MIN_WORD_CONFIDENCE ? { ...word, corrected: true } : word;
       return { ...word, roman: captionSpelling(text, transcript.language), corrected: true };
     }),
   });

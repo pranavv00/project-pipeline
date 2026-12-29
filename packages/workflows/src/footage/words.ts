@@ -46,9 +46,9 @@ async function write(file: string, value: unknown) {
 
 export const readHeard = (folder: string, language: Language) =>
   read(heardFile(folder, language), Heard);
-/** The operator's text for every word, in order, as `studio edit --correct` takes it. */
+/** The operator's text for each word, in order, and null for one they never touched. */
 export const readCorrections = (folder: string, language: Language) =>
-  read(fixedFile(folder, language), z.array(z.string()));
+  read(fixedFile(folder, language), z.array(z.string().nullable()));
 
 /** The words as they go on screen: what was heard, with the operator's corrections. */
 export async function correctedWords(folder: string, language: Language) {
@@ -58,10 +58,19 @@ export async function correctedWords(folder: string, language: Language) {
   return fixed ? correctTranscript(heard.transcript, fixed) : heard.transcript;
 }
 
-/** Keep the operator's text for every word. It throws, and keeps nothing, when a word is missing. */
-export async function keepCorrections(folder: string, language: Language, words: string[]) {
+/**
+ * What the operator typed, by a word's place in the clip. Only changes travel, so a tab opened
+ * earlier never puts back what another has fixed.
+ */
+export const Changes = z.record(z.string().regex(/^\d{1,6}$/), z.string().max(100));
+export type Changes = Record<number, string>;
+
+/** Add changes to the corrections made so far. It throws, and keeps nothing, when one does not fit. */
+export async function keepCorrections(folder: string, language: Language, changes: Changes) {
   const heard = await readHeard(folder, language);
   if (!heard) throw new Error("This clip has no saved words.");
+  const before = await readCorrections(folder, language);
+  const words = heard.transcript.words.map((_, i) => changes[i] ?? before?.[i] ?? null);
   correctTranscript(heard.transcript, words);
   await write(fixedFile(folder, language), words);
 }
@@ -80,9 +89,11 @@ export async function keepHeard(
   const before = await readHeard(folder, language);
   await write(heardFile(folder, language), heard);
   if (before && words(before) === words(heard)) return;
-  const spelled = heard.transcript.words.map((w) => spell(w.roman, spellings));
-  if (spelled.some((text, i) => text !== heard.transcript.words[i]!.roman))
-    await write(fixedFile(folder, language), spelled);
+  const spelled = heard.transcript.words.map((w) => {
+    const text = spell(w.roman, spellings);
+    return text === w.roman ? null : text;
+  });
+  if (spelled.some((text) => text !== null)) await write(fixedFile(folder, language), spelled);
   else await rm(fixedFile(folder, language), { force: true });
 }
 
@@ -200,19 +211,23 @@ export const readSpellings = async (file: string) => (await read(file, Spellings
 export async function learnSpellings(
   file: string,
   heard: Transcript,
-  words: string[],
+  changes: Changes,
   remember: number[],
 ) {
   const spellings = new Map(Object.entries(await readSpellings(file)));
   const before = JSON.stringify([...spellings]);
-  const written = heard.words.map((w, i) => ({
-    from: bare(w.roman).word.toLowerCase(),
-    to: bare(words[i]!).word,
-  }));
-  for (const { from, to } of written)
+  // Only words changed now. An older clip may still show a name the old way, which decides nothing.
+  const written = new Map(
+    Object.entries(changes).flatMap(([i, text]) => {
+      const word = heard.words[Number(i)];
+      if (!word) return [];
+      return [[Number(i), { from: bare(word.roman).word.toLowerCase(), to: bare(text).word }]];
+    }),
+  );
+  for (const { from, to } of written.values())
     if (spellings.has(from) && spellings.get(from) !== to) spellings.delete(from);
   for (const i of remember) {
-    const word = written[i];
+    const word = written.get(i);
     if (word?.from && word.to) spellings.set(word.from, word.to);
   }
   if (JSON.stringify([...spellings]) !== before) await write(file, Object.fromEntries(spellings));

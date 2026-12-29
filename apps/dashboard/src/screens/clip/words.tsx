@@ -118,7 +118,9 @@ function Editor({
   const list = useRef<HTMLOListElement>(null);
   const { lines } = words;
   const all = lines.flatMap((l) => l.words);
-  const changed = all.filter((w) => edits[w.i] && edits[w.i] !== w.text);
+  /** The same text again still counts for a word the captions leave out: it asks for the word. */
+  const isChange = (w: Word) => !!edits[w.i] && (edits[w.i] !== w.text || w.doubt === "left_out");
+  const changed = all.filter(isChange);
   const doubts = all.filter((w) => w.doubt && !changed.includes(w)).length;
 
   const change = (next: Edits) => {
@@ -176,7 +178,8 @@ function Editor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           language: words.language,
-          words: all.map((w) => whole(w, edits[w.i] || w.text)),
+          count: all.length,
+          changes: Object.fromEntries(changed.map((w) => [w.i, whole(w, edits[w.i]!)])),
           remember: remember.filter((i) => changed.some((w) => w.i === i)),
         }),
       });
@@ -237,7 +240,7 @@ function Editor({
             <div>
               {line.words.map((w) => {
                 const text = edits[w.i] ?? w.text;
-                const isChanged = !!edits[w.i] && edits[w.i] !== w.text;
+                const isChanged = isChange(w);
                 const doubt = isChanged ? null : w.doubt;
                 if (!w.text) return <span key={w.i}>{w.before + w.after}</span>;
                 return (
@@ -270,7 +273,7 @@ function Editor({
                         }
                         title={
                           doubt === "left_out"
-                            ? "Too unclear, so the captions leave it out until you write it"
+                            ? "Too unclear, so the captions leave it out until you show or rewrite it"
                             : undefined
                         }
                         onChange={(e) => {
@@ -280,7 +283,7 @@ function Editor({
                           if (typed.trim() && /\s$/.test(typed)) step();
                         }}
                         onBlur={() => {
-                          if (w.i in edits && (!edits[w.i] || edits[w.i] === w.text)) forget(w.i);
+                          if (w.i in edits && !isChange(w)) forget(w.i);
                         }}
                         onKeyDown={(e) => {
                           if (e.nativeEvent.isComposing) return;
@@ -295,6 +298,17 @@ function Editor({
                         ?
                       </span>
                     )}
+                    {doubt === "left_out" && (
+                      <button
+                        type="button"
+                        className="clip-show"
+                        disabled={busy}
+                        aria-label={"Show " + w.text + " in the captions"}
+                        onClick={() => change({ ...edits, [w.i]: w.text })}
+                      >
+                        Show
+                      </button>
+                    )}
                   </span>
                 );
               })}
@@ -307,9 +321,17 @@ function Editor({
           {changed.map((w) => (
             <li key={w.i}>
               <span>
-                {w.text} <span aria-label="becomes">→</span> <b>{edits[w.i]}</b>
+                {edits[w.i] === w.text ? (
+                  <>
+                    <b>{w.text}</b> is shown in the captions
+                  </>
+                ) : (
+                  <>
+                    {w.text} <span aria-label="becomes">→</span> <b>{edits[w.i]}</b>
+                  </>
+                )}
               </span>
-              <label>
+              <label hidden={edits[w.i] === w.text}>
                 <input
                   type="checkbox"
                   checked={remember.includes(w.i)}

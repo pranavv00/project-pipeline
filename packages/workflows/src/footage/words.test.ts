@@ -47,27 +47,23 @@ const shown = async () =>
 
 it("corrects against what was first heard, so a word can go back", async () => {
   await keepHeard(dir, "hinglish", heardAs("I am Pranov."));
-  await keepCorrections(dir, "hinglish", ["I", "am", "Pranav."]);
+  await keepCorrections(dir, "hinglish", { 2: "Pranav." });
   expect(await shown()).toBe("I am Pranav.");
-  await keepCorrections(dir, "hinglish", ["I", "am", "Pranov."]);
+  await keepCorrections(dir, "hinglish", { 2: "Pranov." });
   expect(await shown()).toBe("I am Pranov.");
 });
 
 it("keeps the last good corrections when a word is missing or holds a space", async () => {
   await keepHeard(dir, "hinglish", heardAs("I am Pranov."));
-  await keepCorrections(dir, "hinglish", ["I", "am", "Pranav."]);
-  for (const words of [
-    ["I", "am"],
-    ["I", "am", ""],
-    ["I", "am", "Pra nav"],
-  ])
-    await expect(keepCorrections(dir, "hinglish", words)).rejects.toThrow(/word count/);
+  await keepCorrections(dir, "hinglish", { 2: "Pranav." });
+  for (const text of ["", "Pra nav"])
+    await expect(keepCorrections(dir, "hinglish", { 2: text })).rejects.toThrow(/word count/);
   expect(await shown()).toBe("I am Pranav.");
 });
 
 it("keeps corrections when the same words are heard again and drops them for other words", async () => {
   await keepHeard(dir, "hinglish", heardAs("I am Pranov."));
-  await keepCorrections(dir, "hinglish", ["I", "am", "Pranav."]);
+  await keepCorrections(dir, "hinglish", { 2: "Pranav." });
   await keepHeard(dir, "hinglish", heardAs("I am Pranov."));
   expect(await shown()).toBe("I am Pranav.");
   await keepHeard(dir, "hinglish", heardAs("He is Pranov."));
@@ -91,12 +87,24 @@ it("breaks words into lines at sentences and marks the doubtful ones", () => {
 it("writes a remembered name right in a later clip, and forgets it when it is written otherwise", async () => {
   const file = join(dir, "spellings.json");
   const { transcript } = heardAs("Pranov, meet pranov");
-  await learnSpellings(file, transcript, ["Pranav,", "meet", "pranov"], [0]);
+  await learnSpellings(file, transcript, { 0: "Pranav," }, [0]);
   const spellings = await readSpellings(file);
   expect(spellings).toEqual({ pranov: "Pranav" });
 
   await keepHeard(dir, "hinglish", heardAs("Ask Pranov."), spellings);
   expect(await shown()).toBe("Ask Pranav.");
-  await learnSpellings(file, heardAs("Ask Pranov.").transcript, ["Ask", "Pranov."], []);
+  // Another word fixed in a clip that still says it the old way forgets nothing.
+  await learnSpellings(file, heardAs("Pranov ka fone").transcript, { 2: "phone" }, []);
+  expect(await readSpellings(file)).toEqual(spellings);
+  await learnSpellings(file, heardAs("Ask Pranov.").transcript, { 1: "Pranov." }, []);
   expect(JSON.parse(await readFile(file, "utf8"))).toEqual({});
+});
+
+it("adds to earlier corrections, and shows a word it left out once that is asked for", async () => {
+  await keepHeard(dir, "hinglish", heardAs("I am Pranov from Pune", { Pune: 0.1 }));
+  await keepCorrections(dir, "hinglish", { 2: "Pranav" });
+  await keepCorrections(dir, "hinglish", { 4: "Pune" });
+  const words = (await correctedWords(dir, "hinglish"))!.words;
+  expect(words.map((w) => w.roman).join(" ")).toBe("I am Pranav from Pune");
+  expect(words.map((w) => w.corrected)).toEqual([false, false, true, false, true]);
 });

@@ -129,9 +129,15 @@ function readBeat(ws: TranscriptWord[], offset: number, id: string): Beat {
   if (items.length < 2) items.length = 0;
   // "When that account was empty, I cooked at home." opens like a question and is not one.
   const stated = /\.["'”)]?$/.test(ws.at(-1)!.heard);
+  // The recogniser also ends real questions with a full stop. Their word order still asks.
+  const asks =
+    /^(why|what|how|who|which|when|where) (do|does|did|is|are|was|were|can|could|should|would|will|have|has)\b|^(should|can|could|does|did|are|is|will|would) (i|you|we|they|he|she|it|this|that|there)\b|^how (much|many|long|often)\b.*\b(do|does|did|can|should|will) (i|you|we|they|he|she|it)\b/.test(
+      text,
+    );
   if (
     ws.some((w) => /\?/.test(w.heard + w.roman)) ||
     /^(kya|kyun|kyu|kaise|kaun|kab|kahan|kitn[aei])\b|\b(do|have|can|are) you\b/.test(text) ||
+    asks ||
     (!stated &&
       /^(why|what|how|who|which|when|where|should|can|does|did|are|is|will|would)\b/.test(text)) ||
     (ws.length <= 12 && t.includes("kya"))

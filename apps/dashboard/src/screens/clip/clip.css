@@ -186,6 +186,14 @@
     align-items: baseline;
     max-width: 100%;
   }
+  .clip-words ol .clip-show {
+    margin-left: var(--space-1);
+    text-decoration: underline;
+    font-size: var(--text-sm);
+  }
+  .clip-changes label[hidden] {
+    display: none;
+  }
   .clip-field {
     display: inline-grid;
     min-width: 0;

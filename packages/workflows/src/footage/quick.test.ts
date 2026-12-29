@@ -92,7 +92,7 @@ it("makes the film again with corrected words, without listening again", async (
   expect(heard.words[4]).toMatchObject({ roman: "kidna", confidence: 0 });
 
   const words = DEMO_WORDS.replace("40", "14").replace("sach", "chunav").split(" ");
-  await keepCorrections(folder, "hinglish", words);
+  await keepCorrections(folder, "hinglish", { ...words });
   await clear();
   const again = await run({ language: "hinglish", keep: first.made });
   expect(transcribe).toHaveBeenCalledTimes(1);

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Language, LookId } from "@studio/core";
 import {
+  Changes,
   SPELLINGS_FILE,
   WORDS_FOLDER,
   correctedWords,
@@ -84,13 +85,13 @@ export const words = {
         lines: wordLines(heard.transcript, shown),
       } satisfies Words);
     }),
-  /** Keep the text of every word, in order, and make the film again with it. */
+  /** Keep the words that changed, by their place, and make the film again with them. */
   POST: (request: Request, { params }: Context) =>
     clips.answer(request, async () => {
       const given = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-      const { language, words, remember = [] } = given;
-      if (!Array.isArray(words) || !words.every((w) => typeof w === "string" && w.length <= 100))
-        throw new EditError("Send the text of every word.");
+      const { language, count, changes, remember = [] } = given;
+      const typed = Changes.safeParse(changes);
+      if (!typed.success) throw new EditError("Send each changed word by its place.");
       if (!Array.isArray(remember) || !remember.every((i) => Number.isInteger(i)))
         throw new EditError("Send which words to remember by their place.");
       const clip = await clips.read((await params).id);
@@ -104,15 +105,15 @@ export const words = {
       await clips.again(id, choices, async () => {
         const heard = await readHeard(folder, clip.language);
         if (!heard) throw noWords();
-        if (language !== clip.language || words.length !== heard.transcript.words.length)
+        if (language !== clip.language || count !== heard.transcript.words.length)
           throw new EditError("This clip was edited again meanwhile. Open its words again.", 409);
-        await keepCorrections(folder, clip.language, words as string[]).catch(() => {
+        await keepCorrections(folder, clip.language, typed.data).catch(() => {
           throw new EditError("Each word needs its own text, without a space in it.");
         });
         await learnSpellings(
           join(dirname(folder), SPELLINGS_FILE),
           heard.transcript,
-          words as string[],
+          typed.data,
           remember as number[],
         );
       });

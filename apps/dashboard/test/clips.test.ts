@@ -167,8 +167,11 @@ async function finished() {
   await keepHeard(clips.folderOf(id), "en", { sourceSha256: "a", kept, transcript });
   return id;
 }
-const fix = (id: string, words: string[], more: object = {}) =>
-  fixWords(ask("POST", "/x", JSON.stringify({ language: "en", words, ...more })), at(id));
+const fix = (id: string, changes: object, more: object = {}) =>
+  fixWords(
+    ask("POST", "/x", JSON.stringify({ language: "en", count: 3, changes, ...more })),
+    at(id),
+  );
 const wordsOf = async (id: string) => {
   const answer = (await (await openWords(ask("GET", "/x"), at(id))).json()) as Words;
   return answer.lines.flatMap((l) => l.words.map((w) => w.before + w.text + w.after)).join(" ");
@@ -177,7 +180,7 @@ const wordsOf = async (id: string) => {
 it("makes the film again with corrected words, and keeps them through another look", async () => {
   const id = await finished();
   expect(await wordsOf(id)).toBe("I am Pranov.");
-  expect((await fix(id, ["I", "am", "Pranav."], { remember: [2] })).status).toBe(204);
+  expect((await fix(id, { 2: "Pranav." }, { remember: [2] })).status).toBe(204);
   expect(spawned).toHaveBeenCalledTimes(2);
   // Studio chose the look, so the film stays in it and the choice stays Studio's.
   expect(await clips.read(id)).toMatchObject({ state: "done", look: null, keep: "data" });
@@ -186,15 +189,18 @@ it("makes the film again with corrected words, and keeps them through another lo
   });
   await again(ask("POST", "/x", JSON.stringify({ look: "tape", language: "en" })), at(id));
   expect(await wordsOf(id)).toBe("I am Pranav.");
+  // A tab opened before that sends only its own change.
+  await fix(id, { 0: "We" });
+  expect(await wordsOf(id)).toBe("We am Pranav.");
   expect(await clips.list()).toHaveLength(1);
 });
 
 it("refuses words that do not fit the clip, and starts no edit", async () => {
   const id = await finished();
-  expect((await fix(id, ["I", "am"])).status).toBe(409);
-  expect((await fix(id, ["I", "am", "Pra nav"])).status).toBe(400);
-  expect((await fix(id, ["I", "am", "Pranav."], { language: "hi" })).status).toBe(409);
-  expect((await fix(id, ["I", "am", "Pranav."], { remember: "all" })).status).toBe(400);
+  expect((await fix(id, {}, { count: 2 })).status).toBe(409);
+  expect((await fix(id, { 2: "Pra nav" })).status).toBe(400);
+  expect((await fix(id, { 2: "Pranav." }, { language: "hi" })).status).toBe(409);
+  expect((await fix(id, { 2: "Pranav." }, { remember: "all" })).status).toBe(400);
   expect(await wordsOf(id)).toBe("I am Pranov.");
   expect(spawned).toHaveBeenCalledTimes(1);
 });

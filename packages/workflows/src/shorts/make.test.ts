@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -121,6 +121,13 @@ it("makes three shorts, tells how each is going, and goes on past one that fails
   expect((await readdir(join(dir, "mixed"))).filter((name) => name.startsWith("work-"))).toEqual(
     [],
   );
+
+  // Choices that make nothing at all leave the finished ones where they are.
+  const all = async () => (await readdir(join(dir, "mixed"))).filter((n) => n.endsWith(".mp4"));
+  await expect(run("mixed", [], { look: "tape" }).made).rejects.toThrow("No short could be");
+  expect(await all()).toHaveLength(3);
+  const note = await readFile(join(dir, "mixed", "finished.json"), "utf8");
+  expect(JSON.parse(note)).toEqual(second);
 
   // Fewer of them: the films nothing shows any more are gone.
   const one = await run("mixed", [], { count: 1 }).made;

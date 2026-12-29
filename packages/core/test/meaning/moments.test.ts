@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { TranscriptWord } from "../../src/footage";
-import { chooseMoments, type MomentRequest, type Quiet } from "../../src/meaning";
+import type { Transcript, TranscriptWord } from "../../src/footage";
+import { analyseSpeech, chooseMoments, type MomentRequest, type Quiet } from "../../src/meaning";
 
 const STEP = 400;
 
@@ -206,4 +206,37 @@ it("chooses from three hours of speech in a moment", () => {
   const began = performance.now();
   expect(talk.choose({ count: 10 })).toHaveLength(10);
   expect(performance.now() - began).toBeLessThan(5000);
+});
+
+it("never cuts off a short first or last word that has a longer pause on its other side", () => {
+  const { words } = speak(HABIT);
+  const [first, last] = [words[0]!, words.at(-1)!];
+  // The first word is 250 ms long, and the pause after it is longer than the one before.
+  first.sourceEndMs = (first.sourceStartMs + 250) as typeof first.sourceEndMs;
+  for (const w of words.slice(1)) {
+    w.sourceStartMs = (w.sourceStartMs + 700) as typeof w.sourceStartMs;
+    w.sourceEndMs = (w.sourceEndMs + 700) as typeof w.sourceEndMs;
+  }
+  last.sourceStartMs = (last.sourceEndMs - 250) as typeof last.sourceStartMs;
+  const quiet: Quiet[] = [
+    { sourceStartMs: first.sourceStartMs - 500, sourceEndMs: first.sourceStartMs },
+    { sourceStartMs: first.sourceEndMs, sourceEndMs: words[1]!.sourceStartMs },
+    { sourceStartMs: last.sourceStartMs - 900, sourceEndMs: last.sourceStartMs },
+    { sourceStartMs: last.sourceEndMs, sourceEndMs: last.sourceEndMs + 400 },
+  ];
+  const [moment] = chooseMoments(words, { count: 1, targetMs: 40_000 }, quiet, 120_000);
+  expect(moment!.sourceStartMs).toBeLessThanOrEqual(first.sourceStartMs);
+  expect(moment!.sourceEndMs).toBeGreaterThanOrEqual(last.sourceEndMs);
+});
+
+it.each([
+  ["Why do most people fail in business.", true],
+  ["How much money should I save every month.", true],
+  ["Should I quit my job this year.", true],
+  ["When that account was empty I cooked at home.", false],
+  ["What I learned was simple.", false],
+])("tells a question from a statement when both end in a full stop: %s", (line, asked) => {
+  const { words } = speak(line);
+  const { beats } = analyseSpeech({ words, gaps: [] } as unknown as Transcript);
+  expect(beats[0]!.kinds.includes("question")).toBe(asked);
 });

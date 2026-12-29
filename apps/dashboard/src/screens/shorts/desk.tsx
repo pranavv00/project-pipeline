@@ -305,8 +305,8 @@ function More({
       <Choices asked={asked} onAsk={setAsked} looks={looks} />
       <div className="clip-again">
         <span className="faint">
-          Another language, length or look makes new shorts in place of these. Download the ones you
-          want to keep first.
+          Another language, length or look makes new shorts in place of these, and asking for fewer
+          removes the rest. Download the ones you want to keep first.
         </span>
         <Button onClick={() => setAsked(null)}>Cancel</Button>
         <Button variant="primary" onClick={() => again(asked)}>

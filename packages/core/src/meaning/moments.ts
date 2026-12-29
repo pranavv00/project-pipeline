@@ -271,13 +271,15 @@ function roomAround(
     end = words[last]!.sourceEndMs;
   const before = words[first - 1]?.sourceEndMs ?? 0,
     after = words[last + 1]?.sourceStartMs ?? recordingMs;
-  const near = (at: number, from: number, to: number) =>
+  /** `outside` keeps a rest on the far side of the word, so the word itself is never cut off. */
+  const near = (at: number, from: number, to: number, outside: (middle: number) => boolean) =>
     quiet
       .filter((q) => q.sourceStartMs <= to + 300 && q.sourceEndMs >= from - 300)
+      .filter((q) => outside((q.sourceStartMs + q.sourceEndMs) / 2))
       // Of two silences close by, the longer one is the end of the sentence.
       .sort((a, b) => distance(a, at) - length(a) - distance(b, at) + length(b))[0];
-  const left = near(start, before, start);
-  const right = near(end, end, after);
+  const left = near(start, before, start, (m) => m < (start + words[first]!.sourceEndMs) / 2);
+  const right = near(end, end, after, (m) => m > (words[last]!.sourceStartMs + end) / 2);
   return {
     sourceStartMs: left
       ? Math.max(left.sourceStartMs, left.sourceEndMs - ROOM_MS)

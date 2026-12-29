@@ -146,6 +146,9 @@ function onCutClock(words: SpokenWord[], sourceDurationMs: number, silences: Qui
   );
 }
 
+/** The shorts of the last run that made any. They stand until another run does. */
+const FINISHED = "finished.json";
+
 /** What the plan check says when a look cannot show these words in the time they take. */
 const UNFIT = /^The plan broke|^No plan can be built/;
 /** Looks to try in turn when Studio picks and its first pick does not fit. The last draws words as they are said. */
@@ -276,15 +279,16 @@ export async function makeShorts(
     await changed();
   }
 
-  // Films from earlier choices, which nothing shows any more.
-  const kept = new Set(now.shorts.map((s) => s.id));
-  for (const name of await readdir(folder))
-    if (/^(work-)?short-/.test(name) && !kept.has(name.replace(/\.\w+$/, "")))
-      await rm(join(folder, name), { recursive: true, force: true });
   if (now.shorts.every((s) => s.state === "failed")) {
     const first = now.shorts[0] as Extract<Short, { state: "failed" }>;
     throw new Error("No short could be finished. The first one stopped here: " + first.message);
   }
+  await writeJson(join(folder, FINISHED), now);
+  // Films from earlier choices, which nothing shows any more. A run that made none keeps them all.
+  const kept = new Set(now.shorts.map((s) => s.id));
+  for (const name of await readdir(folder))
+    if (/^(work-)?short-/.test(name) && !kept.has(name.replace(/\.\w+$/, "")))
+      await rm(join(folder, name), { recursive: true, force: true });
   // The note goes first: without it, the sound is written again.
   await rm(join(folder, "voice.json"), { force: true });
   await rm(join(folder, "voice.wav"), { force: true });
