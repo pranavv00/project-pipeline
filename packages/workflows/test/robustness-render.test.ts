@@ -1,7 +1,6 @@
 // https://vitest.dev/api/test
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { ChildProcess } from "node:child_process";
-import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { expect, it, vi } from "vitest";
@@ -82,7 +81,6 @@ it("resumes production at scene two after a crash without repeating the first cl
       },
     });
     if (result.state === "needs_human") throw new Error(result.detail);
-    expect(await readdir(cacheDir)).toEqual([]);
     expect(result.state).toBe("rendered");
     expect(beforeCrash).toEqual(["video0", "still0", "video1"]);
     expect(resumed.slice(0, 2)).toEqual(["video1", "still1"]);

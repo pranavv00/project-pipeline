@@ -30,7 +30,8 @@ export interface Delivery {
 export interface RenderRequest {
   inputs: RenderInput[];
   audioKey: string;
-  feedback?: string;
+  /** Changes when the same plan must be drawn afresh, so a repair never reuses a faulty scene. */
+  redraw?: string;
   prefix: string;
   store: ObjectStore;
   cacheDir?: string;
@@ -69,7 +70,7 @@ export async function renderProduction(
     await normalizeLoudness(mix, sound);
     // Every attempt at videos/<id>/production/... shares the scenes that `retireScenes(id)` drops.
     const owner = sceneOwner(prefix.split("/production/")[0]!.replace(/^videos\//, ""));
-    const fingerprint = await pictureHash();
+    const fingerprint = (await pictureHash()) + (request.redraw ?? "");
     const session = renderer ?? remotionRenderer();
     const deliveries: Delivery[] = [];
     try {

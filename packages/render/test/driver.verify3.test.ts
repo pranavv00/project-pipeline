@@ -124,10 +124,13 @@ it("after a finished render, draws again only the scene a repair changed, in eac
         transitions: false,
       });
     let attempt = 0;
-    async function render(inputs: ReturnType<typeof plan>[], videoId = "v1") {
+    async function render(inputs: ReturnType<typeof plan>[], videoId = "v1", redraw?: string) {
       jobs.length = 0;
       const prefix = `videos/${videoId}/production/${attempt++}`;
-      await renderProduction({ inputs, audioKey: "voice.wav", prefix, store, cacheDir }, renderer);
+      await renderProduction(
+        { inputs, audioKey: "voice.wav", prefix, store, cacheDir, redraw },
+        renderer,
+      );
       return [...jobs];
     }
     const every = (aspect: AspectRatio) =>
@@ -138,6 +141,9 @@ it("after a finished render, draws again only the scene a repair changed, in eac
     // New dimensions reuse nothing.
     expect(await render([plan("16:9")])).toEqual(every("16:9"));
     expect(await render(shapes.map(plan))).toEqual([]);
+    // A send-back that keeps the plan draws everything once more, then resumes from that.
+    expect(await render(shapes.map(plan), "v1", "repair-7")).toEqual(both);
+    expect(await render(shapes.map(plan), "v1", "repair-7")).toEqual([]);
 
     const repaired = shapes.map(plan);
     for (const { scenes } of repaired) scenes[1]!.props = { ...scenes[1]!.props, label: "Fixed" };

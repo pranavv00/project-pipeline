@@ -113,7 +113,6 @@ export function createProductionActivities(
       detail: [sentBack?.detail, note].filter(Boolean).join("\n"),
     };
   }
-  const feedback = async (videoId: VideoId) => (await asked(videoId))?.detail ?? "";
   function producer(ask: Asked | undefined): Runtime["agents"] {
     if (!ask?.detail) return agents;
     const { review, note } = ask;
@@ -372,7 +371,8 @@ export function createProductionActivities(
           inputs,
           store,
           audioKey: voice.audioKey,
-          feedback: await feedback(videoId),
+          // A send-back straight to the render keeps the plan, so the fault is in the picture.
+          redraw: reusePlan ? String(repair?.eventId) : undefined,
           prefix: `videos/${videoId}/production/${repair ? repair.eventId + "/" : ""}${revision}`,
           progress: report,
           cacheDir: options.cacheDir,
