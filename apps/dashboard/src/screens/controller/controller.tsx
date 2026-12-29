@@ -5,6 +5,8 @@ import { runtime } from "../../runtime";
 import { age } from "../../ui/format";
 import { platformName } from "../../ui/icons";
 import { Section, Status } from "../../ui/parts";
+import { failure } from "../../ui/failure";
+import { Technical } from "../../ui/reason";
 import { ScreenHeader } from "../../ui/screen-header";
 import { Snapshot } from "../../ui/shell-client";
 import { WORKER_SILENT_MS, freshnessTone } from "../../ui/tone";
@@ -82,8 +84,9 @@ export async function ControllerScreen({ query }: { query: Query }) {
               <Status tone="attention">
                 {[a.name, a.platform && platformName(a.platform)].filter(Boolean).join(", ")}
                 {a.name || a.platform ? ": " : ""}
-                {a.message}
+                {failure(a.message).said}
               </Status>
+              <Technical text={a.message} />
             </li>
           ))}
         </ul>

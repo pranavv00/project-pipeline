@@ -14,6 +14,7 @@ import type { ActiveState } from "@studio/core";
 import { Platform, platformName } from "../../ui/icons";
 import { Menu, Tooltip, type MenuEntry } from "../../ui/overlays";
 import { Button, cx } from "../../ui/parts";
+import { postHold } from "../../ui/failure";
 import { publicationTone, publicationWords, scoreTone, tone as toneClass } from "../../ui/tone";
 import {
   STAGES,
@@ -172,7 +173,7 @@ export function Posts({
               </span>
             )}
             {(p.status === "held" || p.status === "failed") && p.status_reason && (
-              <span className="post-reason">{p.status_reason}</span>
+              <span className="post-reason">{postHold(p.status_reason)}</span>
             )}
           </li>
         );

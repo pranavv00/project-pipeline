@@ -5,6 +5,8 @@ import { brands as readBrands } from "../../reads";
 import { runtime } from "../../runtime";
 import { age, count, sourceWords, stamp } from "../../ui/format";
 import { EmptyState, Status } from "../../ui/parts";
+import { failure } from "../../ui/failure";
+import { Reason } from "../../ui/reason";
 import { ScreenHeader } from "../../ui/screen-header";
 import { Snapshot } from "../../ui/shell-client";
 import type { Tone } from "../../ui/tone";
@@ -23,9 +25,9 @@ const SOURCE_TONE: Record<string, Tone> = {
 /** Research's day for one brand, as a tone and a few words. */
 function runWords(run: Research["run"]): [Tone, string] {
   if (!run) return ["neutral", "Not run yet today"];
-  if (["done", "completed"].includes(run.status)) return ["done", "Done"];
-  if (run.status === "failed") return ["danger", "Stopped" + (run.stop ? ": " + run.stop : "")];
-  return ["working", "Running"];
+  // A run that stopped early is over too, and is stored as done.
+  if (run.stop) return ["danger", "Stopped early. " + failure(run.stop).said];
+  return run.status === "done" ? ["done", "Done"] : ["working", "Running"];
 }
 
 const RANK = ["approved", "shortlisted", "pending", "rejected"];
@@ -148,7 +150,7 @@ export async function AutopilotScreen({ query }: { query: Query }) {
                 <li key={i.id}>
                   <div>
                     <h3>{i.title}</h3>
-                    {i.reason && <p>{i.reason}</p>}
+                    {i.reason && <Reason text={i.reason} />}
                     <small>
                       {!selected && i.brand.name + " · "}
                       {sourceWords(i.source)}

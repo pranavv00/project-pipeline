@@ -5,6 +5,7 @@ import { autonomy, connectFake, pause } from "../../actions";
 import { oauthReadiness } from "../../oauth";
 import { age, label, stamp } from "../../ui/format";
 import { Platform as PlatformMark, platformName } from "../../ui/icons";
+import { failure } from "../../ui/failure";
 import { Meter, Status } from "../../ui/parts";
 import { SettingForm } from "../../ui/setting-form";
 import type { Tone } from "../../ui/tone";
@@ -28,6 +29,7 @@ const AUTONOMY: Record<AutonomyMode, [string, string]> = {
 
 const REASONS: Record<string, string> = {
   permissions: "It lost permission to post. Connect it again.",
+  auth: "The platform refused its sign-in. Connect it again.",
   expired: "Its sign-in expired. Connect it again.",
   "Paused by operator": "You paused it.",
 };
@@ -48,7 +50,9 @@ export function connection(
       note: c.otherMode ? "A live account holds this place." : undefined,
       broken: false,
     };
-  const note = a.status_reason ? (REASONS[a.status_reason] ?? a.status_reason) : undefined;
+  const note = a.status_reason
+    ? (REASONS[a.status_reason] ?? failure(a.status_reason).said)
+    : undefined;
   if (a.status === "active")
     return {
       tone: "done",

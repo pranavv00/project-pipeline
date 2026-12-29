@@ -1256,6 +1256,14 @@
   .disclosure > summary:hover {
     color: var(--text-strong);
   }
+  .technical code {
+    display: block;
+    max-width: 72ch;
+    margin-top: var(--space-2);
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
   .code-note {
     padding: 1px 5px;
     border-radius: var(--radius-xs);

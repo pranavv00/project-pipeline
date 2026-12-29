@@ -16,6 +16,8 @@ import type { VideoDetail } from "@studio/db";
 import { Platform, platformName } from "../../ui/icons";
 import { Dialog } from "../../ui/overlays";
 import { Kbd, cx } from "../../ui/parts";
+import { failure } from "../../ui/failure";
+import { Reason } from "../../ui/reason";
 import { ScreenHeader } from "../../ui/screen-header";
 import { recent, tone as toneClass } from "../../ui/tone";
 import { useCommands, useLive, type Command } from "../../ui/shell-client";
@@ -570,7 +572,12 @@ function Decision({
         </p>
         <h3 className={cx("decision-title", hero ? "clamp-3" : "clamp-2")}>{c.topic}</h3>
         {/* A held post explains itself in its post line below; a held video says why here. */}
-        {detail && <p className={cx("decision-detail", !hero && "clamp-1")}>{detail}</p>}
+        {detail &&
+          (hero ? (
+            <Reason text={detail} className="decision-detail" />
+          ) : (
+            <p className="decision-detail clamp-1">{failure(detail).said}</p>
+          ))}
         {held && <WordFix card={c} shared={shared} open={hero} />}
         {hero && held && c.held_from === "candidate" && c.verdict_reason && (
           <p className="decision-note">Why the editor picked it: {c.verdict_reason}</p>

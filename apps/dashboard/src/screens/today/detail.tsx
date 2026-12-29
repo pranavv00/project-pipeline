@@ -4,6 +4,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { VideoDetail } from "@studio/db";
 import { Platform, platformName } from "../../ui/icons";
 import { Button, Dot, EmptyState, Skeleton, Status, cx } from "../../ui/parts";
+import { postHold } from "../../ui/failure";
+import { Reason } from "../../ui/reason";
 import { publicationTone, publicationWords, scoreTone, tone as toneClass } from "../../ui/tone";
 import { Actions, MovePost, type Act, type Asking } from "./card";
 import {
@@ -180,7 +182,7 @@ export function DetailPanel({
               <Dot tone="attention" />
               <b>{holdWords(card)}</b>
             </div>
-            {card.state_detail && <p>{holdDetail(card.state_detail)}</p>}
+            {card.state_detail && <Reason text={holdDetail(card.state_detail)} />}
             <WordFix card={card} shared={shared} open />
             <Actions card={card} asking={null} onAct={onAct} onAsk={onAsk} size="md" />
           </div>
@@ -355,7 +357,9 @@ export function DetailPanel({
                             : "Slot " + when(p.slot_at, zone)}
                           {p.slot_reason && " · " + p.slot_reason}
                         </div>
-                        {p.status_reason && <div className="detail-small">{p.status_reason}</div>}
+                        {p.status_reason && (
+                          <div className="detail-small">{postHold(p.status_reason)}</div>
+                        )}
                         {p.first?.stats && (
                           <div className="detail-small figure">
                             {Object.entries(p.first.stats)
@@ -456,7 +460,7 @@ export function DetailPanel({
                       <div className={cx("faint", "detail-small")}>
                         {when(e.at, zone)} · {e.actor}
                       </div>
-                      {e.detail && <div className="detail-small">{e.detail}</div>}
+                      {e.detail && <Reason text={e.detail} className="detail-small" />}
                     </div>
                   </li>
                 ))}
