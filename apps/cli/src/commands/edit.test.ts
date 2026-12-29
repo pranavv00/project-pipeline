@@ -2,9 +2,17 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadConfig, ManualClock, Transcript } from "@studio/core";
-import { getLatestArtifact } from "@studio/db";
-import { createTestDb } from "@studio/db/testing";
+import { loadConfig, ManualClock, Transcript, VideoId } from "@studio/core";
+import {
+  applyVideoEvent,
+  DEMO_BRAND_ID,
+  ensureAccount,
+  getLatestArtifact,
+  listPublications,
+  saveArtifact,
+  setVideoOrigin,
+} from "@studio/db";
+import { createTestDb, createVideoAt } from "@studio/db/testing";
 import { NoWordsHeardError } from "@studio/media";
 import { DiskStore } from "@studio/storage";
 import { createRuntime, type Runtime } from "@studio/workflows";
@@ -160,5 +168,55 @@ describe("edit command", () => {
     expect(holdIndex).toBeGreaterThan(0);
     expect(events[holdIndex]).toEqual({ type: "human_released", to_state: "approved" });
     expect(events[holdIndex - 1]?.to_state).toBe("needs_human");
+  }, 300_000);
+
+  it("takes back a correction, and cancels posts that were held", async () => {
+    const clipPath = join(dir, "back.mp4");
+    await makeClip(clipPath, 14);
+    const opts = {
+      transcriber: placedTranscriber(DEMO_WORDS, join(dir, "back-tr.json")),
+      reelRenderer: patternRenderer,
+      cacheDir: join(dir, "chunks-back"),
+      review: demoOptions,
+    };
+    const first = capture(rt, { brand: "demo", clip: clipPath, own: true, look: "editorial" });
+    expect(await edit(first.ctx, opts)).toBe(1);
+    const videoId = VideoId.parse(first.lines[0]!.replace(/^Video\s+/, "").trim());
+    const words = DEMO_WORDS.split(" ");
+    for (const word of ["Kyaa", "Kiya", "Kyaa"]) {
+      const file = join(dir, "back.txt");
+      await writeFile(file, [word, ...words.slice(1)].join("\n") + "\n");
+      const run = capture(rt, { video: videoId, correct: file });
+      await edit(run.ctx, opts);
+      const row = await getLatestArtifact(rt.db, videoId, "transcript");
+      expect(Transcript.parse(row!.content).words[0]?.roman, run.errors.join("\n")).toBe(word);
+    }
+
+    // The same words on a video whose post was held after it was scheduled.
+    const posted = await createVideoAt(rt.db, "scheduled");
+    await setVideoOrigin(rt.db, posted, "footage");
+    const { content } = (await getLatestArtifact(rt.db, videoId, "transcript"))!;
+    await saveArtifact(rt.db, {
+      videoId: posted,
+      kind: "transcript",
+      content,
+      createdBy: "transcriber",
+    });
+    const account = await ensureAccount(rt.db, DEMO_BRAND_ID, "youtube", "dry_run");
+    await rt.db.query(
+      `INSERT INTO publications(video_id,account_id,platform,idempotency_key,slot_at,mode,status,status_reason)
+       VALUES ($1,$2,'youtube',$3,$4,'dry_run','held','auth')`,
+      [posted, account.id, posted + ":youtube", clock.now()],
+    );
+    await applyVideoEvent(
+      rt.db,
+      posted,
+      { type: "escalated", reason: "stage_failed" },
+      { actor: "publisher", at: clock.now() },
+    );
+    const run = capture(rt, { video: posted, correct: join(dir, "back.txt") });
+    await edit(run.ctx, opts);
+    expect(run.lines.join("\n")).toContain("Released to approved");
+    expect((await listPublications(rt.db, posted)).map((p) => p.status)).toEqual(["cancelled"]);
   }, 300_000);
 });
