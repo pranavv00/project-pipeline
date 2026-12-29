@@ -4,7 +4,7 @@ Studio is an agent-run video studio. For each brand (one YouTube channel paired 
 
 The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.pdf` (the system design).
 
-**Status (2026-12-29):** every milestone is met offline, and nothing has been published to a live service. Pull requests 1 to 127 are merged and none is open. On this day `pnpm check` passed 181 files and 3,713 tests with no expected failures, and `pnpm test:render` passed 18 files and 1,823 tests. The 14-day simulation still shows zero missed and zero doubled posts, with and without faults. The full demo day (`pnpm studio run-day --brand demo --approve-held`) was last recorded on 2026-12-21.
+**Status (2026-12-29):** every milestone is met offline, and nothing has been published to a live service. Pull requests 1 to 127 are merged and none is open. On this day the full suite had 3,785 tests in 188 files and the render suite 1,823 in 18, with no expected failures. Run in parallel parts on a busy computer, two of the first and one of the second hit their time limits, and each passed when run alone. The 14-day simulation still shows zero missed and zero doubled posts, with and without faults. The full demo day (`pnpm studio run-day --brand demo --approve-held`) was last recorded on 2026-12-21.
 
 Since 2026-12-21 Studio has gained footage editing, podcasts, films, agent providers, a desktop shell and workspaces in the database. Each has an entry below. On 2026-12-29 five pull requests landed:
 
