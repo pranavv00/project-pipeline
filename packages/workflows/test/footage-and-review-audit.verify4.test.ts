@@ -444,7 +444,7 @@ describe("verify4 workflows: footage, review checks, style looks, learning, and 
     expect(secondPlan, JSON.stringify(secondPlan)).toMatchObject({ ok: true });
   }, 180_000);
 
-  it("scopes raw and normalised footage storage keys per brand or video", async () => {
+  it("keeps a clip under its own brand's keys and refuses it for another brand", async () => {
     const clipPath = join(dir, "shared.mp4");
     await makeClip(clipPath, 13);
     const demoProfile = (await getBrandBySlug(db, "demo"))!.profile;
@@ -471,16 +471,13 @@ describe("verify4 workflows: footage, review checks, style looks, learning, and 
       own: true,
       topic: "B",
     });
-    expect(a.ok && b.ok).toBe(true);
-    if (!a.ok || !b.ok) return;
-    const clipA = SourceClip.parse(
+    if (!a.ok) throw new Error(a.refusal.detail);
+    expect(b).toMatchObject({ ok: false, refusal: { reason: "other_brand" } });
+    const { original, normalised } = SourceClip.parse(
       (await getLatestArtifact(db, a.videoId, "source_clip"))!.content,
     );
-    const clipB = SourceClip.parse(
-      (await getLatestArtifact(db, b.videoId, "source_clip"))!.content,
-    );
-    expect(clipA.original.storageKey).not.toBe(clipB.original.storageKey);
-    expect(clipA.normalised.storageKey).not.toBe(clipB.normalised.storageKey);
+    expect(original.storageKey).toContain(DEMO_BRAND_ID);
+    expect(normalised.storageKey).toContain(DEMO_BRAND_ID);
   }, 180_000);
 
   it("does not offer topic approval for a footage video held with operator_correction", async () => {
