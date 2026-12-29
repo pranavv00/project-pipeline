@@ -19,10 +19,10 @@ This page is for you and for anyone building on it. The contracts are in `packag
 
 ### Set it up once
 
-The editor listens on your own computer, so it needs a speech model and two free programs. When one is missing, **Your clip** shows what it is instead of the editor, and becomes the editor by itself once everything is there.
+The editor listens on your own computer, so it needs a speech model and two free programs. In the desktop app only the model is missing. When one is missing, **Your clip** shows what it is instead of the editor, and becomes the editor by itself once everything is there.
 
 - **Speech model.** One file of 1.6 GB, downloaded once with **Download it**. Your recordings are never uploaded. **Stop** keeps what has arrived, and **Carry on** gets the rest, also after a lost connection or a restart. Studio checks that the disk has room first. The file must match the SHA-256 in `packages/media/src/transcribe/model.ts` before it takes its place in `.studio/models`.
-- **FFmpeg and whisper.cpp.** The screen names the one that is missing and the line to paste in Terminal: `brew install ffmpeg` or `brew install whisper-cpp` on a Mac.
+- **FFmpeg and whisper.cpp.** The desktop app brings both. Otherwise the screen names the one that is missing and the line to paste in Terminal: `brew install ffmpeg` or `brew install whisper-cpp` on a Mac.
 
 A model you already have is found in `.studio/models`, in `~/.cache/whisper.cpp` or at `WHISPER_MODEL`. Each page view only looks at names and sizes. The digest is checked after a download and before every edit. `STUDIO_MODEL_DIR` moves the folder for the download, and `STUDIO_MODEL_URL` gets the same file from another address, such as a copy on your network.
 
@@ -34,7 +34,7 @@ The finished reel plays on the page. **Download** saves it. **Try another look**
 
 A reel made here belongs to no brand and Studio never posts it. It is cut, drawn and checked like any filmed video, but the independent reviewer does not see it, because you do. When you mention a sensitive subject, the page says so. To send a clip through review and publishing for a brand, use the command below.
 
-Studio keeps its copy in `.studio/clips`. Set `STUDIO_CLIP_DIR` to keep it somewhere else. Like the podcast editor, it works when Studio runs from its source folder.
+Studio keeps its copy in `.studio/clips`. Set `STUDIO_CLIP_DIR` to keep it somewhere else. Like the podcast editor, it works in the desktop app on a Mac and when Studio runs from its source folder. The desktop app keeps `.studio` in its own data folder, `~/Library/Application Support/Studio`.
 
 ### Fix a word it misheard
 

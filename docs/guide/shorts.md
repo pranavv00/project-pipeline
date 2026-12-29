@@ -12,7 +12,7 @@ To carry on with the ones that are missing, press **Try again**. With **Change t
 
 You may get fewer than you asked for. Studio leaves out a stretch that does not stand on its own, and one that says the same thing as a better one.
 
-Studio keeps its copy in `.studio/shorts`. Set `STUDIO_SHORTS_DIR` to keep it somewhere else. The screen needs the same speech model as [Your clip](footage.md#in-the-app). The first time, it says what is missing and can download the model for you. Like Your clip, it works when Studio runs from its source folder.
+Studio keeps its copy in `.studio/shorts`. Set `STUDIO_SHORTS_DIR` to keep it somewhere else. The screen needs the same speech model as [Your clip](footage.md#in-the-app). The first time, it says what is missing and can download the model for you. Like Your clip, it works in the desktop app on a Mac and when Studio runs from its source folder.
 
 ## From the command line
 
@@ -40,4 +40,4 @@ Every look checks that its captions stay up long enough to read, and fast speech
 
 - You cannot correct the words of one short, or move where it starts and ends.
 - It expects one person in the picture. For two people in one wide shot, cut the recording with [Podcast](podcasts.md) first.
-- The packaged desktop app and the hosted Studio do not have it, and say so.
+- The hosted Studio does not have it, and says so.

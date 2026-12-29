@@ -8,7 +8,7 @@ Open **Podcast**, choose the recording, tick that it is yours and press **Edit i
 
 The finished edit plays on the page. The strip under it shows who is on screen when, and pressing a shot plays from there. **Download** saves the film. Removing a podcast deletes Studio's copy and the edit, never your own file.
 
-Set `STUDIO_PODCAST_DIR` to keep the copies somewhere else. The screen works when Studio runs from its source folder. The packaged desktop app and the hosted Studio do not have the editor yet, and say so.
+Set `STUDIO_PODCAST_DIR` to keep the copies somewhere else. The screen works in the desktop app on a Mac and when Studio runs from its source folder. The hosted Studio does not have the editor, and says so.
 
 ## From the command line
 

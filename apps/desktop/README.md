@@ -13,7 +13,8 @@ pnpm -C apps/desktop/shell test:temporal
 ```
 
 The package command downloads checksummed tools on the builder and writes to
-`apps/desktop/out/release`. Open Studio there. The Temporal tests need the staged
+`apps/desktop/out/release`. It also compiles whisper.cpp, so the builder needs a C++ compiler: the
+Xcode command line tools on a Mac. The CMake it uses is downloaded into `apps/desktop/out`. Open Studio there. The Temporal tests need the staged
 runtime and binaries. They use temporary data folders and real Temporal servers.
 The runtime test substitutes a Node IPC channel for Electron's parent port.
 
@@ -35,6 +36,26 @@ over IPC. This checkout lacks the workspace key provider that consumes them.
 Publishing stays in dry run. The first-run screen reports shell key presence without
 copying values into the core. Until the providers catalog is included, the fallback
 checks Claude Code and Codex. Installing Studio does not install or sign in to agent CLIs.
+
+## The editors
+
+Your clip, Shorts and Podcast work in the packaged macOS app with nothing else installed. It needs
+macOS 13.3 or later. The first time, Your clip and Shorts offer the speech model as a download, and
+Podcast fetches its own three small models.
+
+- Their code runs from inside the app, which `runtime.mjs` names in `STUDIO_CODE_DIR`. Recordings,
+  edits and the speech model go to `.studio` in the profile. Nothing is written inside the app.
+- Each edit is a process of its own, started with Electron's binary as Node. It needs the
+  [RunAsNode fuse](https://www.electronjs.org/docs/latest/tutorial/fuses#runasnode), which is on by
+  default. An edit goes on when Studio quits, and Studio finds it again when it opens.
+- FFmpeg and FFprobe 9.1 are GPL version 3 builds, from Martin Riedl for macOS and from BtbN for
+  Linux. Whoever gives the app to others must also offer their source. The ffmpeg-static 6.0 build
+  that came before for Apple Silicon could not run the editors, and it says itself that it is "not
+  legally redistributable". Windows keeps ffmpeg-static.
+- whisper-cli comes from the whisper.cpp 1.9.6 source as one file that uses only what macOS has. Its
+  MIT licence is beside it.
+- Linux gets the same parts, but nobody has built or tried it there. The editors do not run on
+  Windows.
 
 ## Distribution
 
@@ -68,22 +89,15 @@ and [electron-updater](https://www.electron.build/docs/features/auto-update).
 
 ## Download size
 
-The unsigned macOS arm64 ZIP for 0.1.0 measured **437.7 MiB** (about 1.3 GiB unpacked).
-Summing compressed member sizes gives 146.8 MiB of Studio, Next, worker and dependencies,
-112.0 MiB of Electron, 91.8 MiB of headless Chrome, 35.5 MiB of FFmpeg and FFprobe,
-32.5 MiB of Temporal and 19.1 MiB of ZIP headers and directory records.
+The unsigned macOS arm64 ZIP for 0.1.0 measured **546.1 MiB** on 29 December 2026 (about 1.5 GiB
+unpacked). Summing compressed member sizes gives 226.1 MiB of Studio, Next, worker and dependencies,
+120.8 MiB of Electron, 91.8 MiB of headless Chrome, 52.9 MiB of FFmpeg and FFprobe, 32.5 MiB of
+Temporal, 1.9 MiB of whisper-cli and 20.2 MiB of ZIP headers and directory records. The speech
+model, 1.6 GB, is not in it.
 
-| Native target | Download budget in MiB | Evidence |
-| --- | ---: | --- |
-| macOS arm64 ZIP | 437.7 | Local unsigned build |
-| macOS x64 ZIP | ~462 | Estimate |
-| Windows x64 NSIS | ~519 | Estimate |
-| Linux x64 AppImage | ~486 | Estimate |
-
-Estimates add the difference in compressed upstream binaries to the measured ZIP.
-They assume the same runtime and archive overhead. Native dependencies, signatures,
-NSIS and squashfs compression will change those numbers. The build prints actual
-artifact sizes on each host. Inputs came from [Electron 45.8.2](https://github.com/electron/electron/releases/tag/v45.8.2),
+The other targets have not been built since the editors came in. The build prints actual artifact
+sizes on each host. Inputs came from [Electron 45.8.2](https://github.com/electron/electron/releases/tag/v45.8.2),
 [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) 159.0.8154.112,
-[FFmpeg and FFprobe](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1)
+[FFmpeg and FFprobe 9.1](https://ffmpeg.martin-riedl.de/),
+[whisper.cpp 1.9.6](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6)
 and [Temporal CLI 1.11.0](https://github.com/temporalio/cli/releases/tag/v1.11.0).
