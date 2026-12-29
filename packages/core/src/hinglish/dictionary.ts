@@ -1,6 +1,6 @@
 // kinoedits roman.py dictionaries, in lookup order. Underscores represent spaces.
 const hindi = `
-रोज़=roz रोज़ाना=rozaana प्रतिशत=pratishat रूपे=rupaye रूपये=rupaye रूपए=rupaye सिर्व=sirf
+हफते=hafte रोज़=roz रोज़ाना=rozaana प्रतिशत=pratishat रूपये=rupaye रूपए=rupaye सिर्व=sirf
 नहीं=nahi नही=nahi है=hai हैं=hain हैँ=hain हूँ=hoon हो=ho था=tha थी=thi थे=the थीं=thi
 क्या=kya क्यों=kyun क्यूँ=kyun क्यो=kyun क्योंकि=kyunki क्यूंकि=kyunki क्योंकी=kyunki क्यूँकी=kyunki
 मैं=main में=mein मे=mein मुझे=mujhe मुझको=mujhko मुझसे=mujhse मुझपे=mujhpe मेरा=mera मेरी=meri मेरे=mere
@@ -83,7 +83,7 @@ const hindi = `
 चाय=chai गाड़ी=gaadi रास्ता=raasta रास्ते=raaste
 `;
 const whisperFixes = `
-गंटे=ghante गंटा=ghanta
+खलत=galat गंटे=ghante गंटा=ghanta
 `;
 const loans = `
 जॉब=job जॉब्स=jobs कैलकुलेटर=calculator इन्वेंशन=invention इनवेंशन=invention

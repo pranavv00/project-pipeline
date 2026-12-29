@@ -331,10 +331,26 @@ function restsAfter(words: readonly TranscriptWord[], quiet: readonly Quiet[]) {
     cost: number;
     before: Match | null;
   }
+  /**
+   * The word said just before this rest, when the next word starts right where the rest ends. Only
+   * a hint, because times that drift can meet by chance.
+   */
+  const saidBefore = (rest: Quiet, from: number) => {
+    const next = words.findIndex(
+      (w, i) => i > from && Math.abs(w.sourceStartMs - rest.sourceEndMs) < SLIP_MS,
+    );
+    const word = words[next - 1];
+    return word &&
+      rest.sourceStartMs > word.sourceStartMs &&
+      rest.sourceStartMs < word.sourceEndMs + SLIP_MS
+      ? next - 1
+      : -1;
+  };
   let open: Match[] = [{ word: -1, rest: null, drift: 0, cost: 0, before: null }];
   let from = 0;
   for (const rest of quiet) {
     while (from < words.length && words[from]!.sourceEndMs < rest.sourceStartMs - DRIFT_MS) from++;
+    const hinted = saidBefore(rest, from);
     const next = new Map<number, Match>();
     const add = (match: Match) => {
       const same = next.get(match.word);
@@ -346,7 +362,7 @@ function restsAfter(words: readonly TranscriptWord[], quiet: readonly Quiet[]) {
       const said = words[word]!;
       const drift = rest.sourceStartMs - said.sourceEndMs;
       if (drift < -DRIFT_MS) break;
-      const mark = isStop(said) ? 0 : /[,;:]$/.test(said.heard) ? 150 : 500;
+      const mark = isStop(said) ? 0 : /[,;:]$/.test(said.heard) ? 150 : word === hinted ? 250 : 500;
       for (const before of open)
         if (before.word < word) {
           const change = before.rest ? Math.abs(drift - before.drift) : 0;

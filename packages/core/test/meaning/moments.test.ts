@@ -395,3 +395,9 @@ it("cuts in the right pause when the recogniser's times drift", () => {
     ["Within 3 months I had saved.", 68978, 72637],
   ]);
 });
+
+it("keeps a short opening word that is followed by a hesitation", () => {
+  // No pause after "anyway.", and one after "Why": the first is the full stop, the second is not.
+  const talk = speak(CHAT, HABIT.replace("Why do", "Why / do"), "|", CHAT);
+  expect(talk.choose({ count: 1 })[0]!.text).toMatch(/^Why do most people/);
+});
