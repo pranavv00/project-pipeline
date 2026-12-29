@@ -177,7 +177,8 @@ function Remake({
       <Choices asked={asked} onAsk={setAsked} looks={looks} />
       <div className="clip-again">
         <span className="faint">
-          {!failed && "The new edit replaces this one. Download it first to keep it."}
+          {!failed &&
+            "Once it is finished, the new edit replaces this one. Download this one to keep both."}
         </span>
         <Button onClick={() => setAsked(null)}>Cancel</Button>
         <Button variant="primary" onClick={() => again(asked)}>

@@ -272,6 +272,11 @@ export function EditDesk<E extends Any>({
                   )}
                 </div>
               </div>
+              {p.state === "done" && p.problem && (
+                <Status tone="danger">
+                  Making it again did not work, so this is the film from before. {p.problem}
+                </Status>
+              )}
               {p.state === "working" && <Steps item={p} steps={steps} />}
               {p.state === "working" && progress?.(p)}
               {p.state === "failed" && failed?.(p, (choices) => void act(p, "POST", choices))}

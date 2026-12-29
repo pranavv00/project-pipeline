@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Transcript, type CutList } from "@studio/core";
 import { keepHeard } from "@studio/workflows/clip-words";
-import { POST as again, PUT } from "../src/app/api/clip/[id]/route";
+import { GET as play, POST as again, PUT } from "../src/app/api/clip/[id]/route";
 import { POST as create } from "../src/app/api/clip/route";
 import { GET as openWords, POST as fixWords } from "../src/app/api/clip/[id]/words/route";
 import {
@@ -46,7 +46,9 @@ const STAND_IN = `
   const [, folder] = process.argv.slice(1);
   const fs = require("node:fs");
   const { look } = JSON.parse(fs.readFileSync(folder + "/clip.json"));
-  fs.writeFileSync(folder + "/n", JSON.stringify({ state: "done", made: look ?? "data", durationMs: 1, removedMs: 0, sensitive: [] }));
+  const failed = { state: "failed", message: "Too fast to read." };
+  if (look !== "chat") fs.writeFileSync(folder + "/edit.mp4", String(look));
+  fs.writeFileSync(folder + "/n", JSON.stringify(look === "chat" ? failed : { state: "done", made: look ?? "data", durationMs: 1, removedMs: 0, sensitive: [] }));
   fs.renameSync(folder + "/n", folder + "/status.json");
 `;
 
@@ -111,6 +113,27 @@ it("edits a clip in the look asked for, then again in another", async () => {
   const { env } = spawned.mock.calls[0]![1] as { env: Record<string, string> };
   expect(env).toMatchObject({ WHISPER_MODEL: join(home, "model.bin") });
   expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
+});
+
+it("keeps the film it has when making it again fails", async () => {
+  const { id } = (await (await begin({ look: "tape", language: "en" })).json()) as { id: string };
+  await PUT(ask("PUT", `/api/clip/${id}?from=0`, new Uint8Array(video)), at(id));
+  const remake = (look: string) =>
+    again(ask("POST", "/x", JSON.stringify({ look, language: "hi" })), at(id));
+  const film = async () => (await play(ask("GET", "/api/clip/" + id), at(id))).text();
+  // Failing twice must not lose it either.
+  for (let i = 0; i < 2; i++) {
+    expect((await remake("chat")).status).toBe(204);
+    expect(await clips.list()).toMatchObject([
+      { state: "done", made: "tape", look: "tape", language: "en", problem: "Too fast to read." },
+    ]);
+    expect(await film()).toBe("tape");
+  }
+  await remake("kinetic");
+  const [now] = await clips.list();
+  expect(now).toMatchObject({ state: "done", made: "kinetic" });
+  expect(now).not.toHaveProperty("problem");
+  expect(await film()).toBe("kinetic");
 });
 
 it("refuses a look or a language it does not know before copying anything", async () => {

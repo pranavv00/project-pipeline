@@ -4,10 +4,12 @@ import "./shorts.css";
 import { LOOKS, type LookId } from "@studio/core";
 import { runtime } from "../../runtime";
 import { shorts as store } from "../../shorts";
+import { setup } from "../../speech";
 import { label } from "../../ui/format";
 import { Banner } from "../../ui/parts";
 import { ScreenHeader } from "../../ui/screen-header";
 import { Snapshot } from "../../ui/shell-client";
+import { ClipSetup } from "../clip/setup";
 import { ShortsDesk } from "./desk";
 
 /**
@@ -16,8 +18,9 @@ import { ShortsDesk } from "./desk";
  */
 export async function ShortsScreen() {
   const now = (await runtime()).clock.now();
-  const why = store.unavailable();
-  const recordings = why ? [] : await store.list();
+  const why = store.barred();
+  const needs = !why && store.unavailable() ? await setup() : null;
+  const recordings = why || needs ? [] : await store.list();
   const working = recordings.some((r) => r.state === "working");
   return (
     <div className="screen podcast">
@@ -26,7 +29,9 @@ export async function ShortsScreen() {
         name="Shorts"
         path="/shorts"
         brands={[]}
-        title={working ? "Making your shorts" : "Shorts from a long video"}
+        title={
+          working ? "Making your shorts" : needs ? "Set up shorts" : "Shorts from a long video"
+        }
       >
         {working
           ? "You can leave this page. Each short plays here as soon as it is finished."
@@ -34,6 +39,8 @@ export async function ShortsScreen() {
       </ScreenHeader>
       {why ? (
         <Banner tone="neutral">{why}</Banner>
+      ) : needs ? (
+        <ClipSetup first={needs} />
       ) : (
         <ShortsDesk
           recordings={recordings}

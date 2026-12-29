@@ -1,10 +1,9 @@
-import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { Language, LookId, type ShortsProgress } from "@studio/core";
-import { directories, EditError, editStore, root, type Edit } from "./edits";
+import { directories, EditError, editStore, type Edit } from "./edits";
 import { sendFilm } from "./range";
+import { missingTools, speechModel } from "./speech";
 
 /** The most shorts and the longest ones a run may be asked for. The job checks the same. */
 const COUNTS = [3, 5, 10];
@@ -19,14 +18,6 @@ export interface Asked {
 }
 /** A long recording, and every short made from it so far. */
 export type Recording = Edit<Asked, object> & { progress: ShortsProgress | null };
-
-const MODEL = "ggml-large-v3-turbo.bin";
-const speechModel = () =>
-  [
-    process.env.WHISPER_MODEL,
-    join(homedir(), ".cache/whisper.cpp", MODEL),
-    join(root(), ".studio/models", MODEL),
-  ].find((file) => file && existsSync(file));
 
 /** What a run makes. It outlives the run, so a stopped one carries on and keeps its shorts. */
 const MADE = "shorts";
@@ -55,9 +46,9 @@ const store = editStore<Asked, object>({
     };
   },
   missing: () =>
-    speechModel()
+    speechModel() && !missingTools().length
       ? null
-      : `Studio listens with a speech model that is not on this computer yet. Put ${MODEL} in Studio's .studio/models folder.`,
+      : "Shorts are not set up on this computer yet. Open Shorts to finish that.",
   remakes: true,
   keeps: [MADE],
 });
@@ -72,6 +63,7 @@ async function progressOf(id: string) {
 type Context = { params: Promise<{ id: string }> };
 
 export const shorts = {
+  barred: store.barred,
   unavailable: store.unavailable,
   all: store.all,
   one: {

@@ -33,12 +33,20 @@ interface Source {
 }
 type Status<Done> =
   | { state: "working"; step: number; startedAt: string; pid?: number }
-  | ({ state: "done" } & Done)
+  /** `problem` is why the last try at making it again failed. The film here is the one before it. */
+  | ({ state: "done"; problem?: string } & Done)
   | { state: "failed"; message: string };
 /** One recording and its edit: what was asked for, then where the edit is. */
 export type Edit<Asked, Done> = { id: string } & Source &
   Asked &
   ({ state: "uploading"; received: number } | Status<Done>);
+
+/** The film an edit made again would replace, and what was asked for it. It returns if that fails. */
+const LAST = { film: "last.mp4", note: "last.json" };
+interface Last<Asked, Done> {
+  about: Source & Asked;
+  status: { state: "done" } & Done;
+}
 
 /** One of the editors that runs on this computer. */
 interface Editor<Asked> {
@@ -195,7 +203,15 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   const isEdit = async (pid: number | undefined, folder: string) =>
     (await groupOf(pid, folder)).some((line) => line.includes(job()));
 
+  /** One recording as it stands. When making it again failed, its last film is still the answer. */
   async function read(id: string): Promise<Edit<Asked, Done>> {
+    const now = await standing(id);
+    if (now.state !== "failed") return now;
+    const last = await readJson<Last<Asked, Done>>(join(folderOf(id), LAST.note));
+    return last ? { id, ...last.about, ...last.status, problem: now.message } : now;
+  }
+
+  async function standing(id: string): Promise<Edit<Asked, Done>> {
     const folder = folderOf(id);
     const about = await readJson<Source & Asked>(join(folder, record));
     if (about === undefined) throw new EditError("No such " + editor.noun, 404);
@@ -307,6 +323,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
       if (!edit.size || (await held(folderOf(id))) !== edit.size)
         throw new EditError("The recording is not complete. Remove it and add it again.", 409);
       await before?.();
+      if (edit.state === "done" && !edit.problem) await setAside(folderOf(id));
       if (input) {
         const { name, size, modified, createdAt } = edit;
         const asked = editor.asked(input as Record<string, unknown>);
@@ -317,6 +334,17 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     });
   }
 
+  /** Keep the finished film until the next one is finished too. An editor of many films has none. */
+  async function setAside(folder: string) {
+    const about = await readJson<Source & Asked>(join(folder, record));
+    const status = await readJson<Status<Done>>(join(folder, "status.json"));
+    if (!about || status?.state !== "done" || !existsSync(join(folder, "edit.mp4"))) return;
+    // The note goes first and comes last, so it never names a film that is not its own.
+    await rm(join(folder, LAST.note), { force: true });
+    await rename(join(folder, "edit.mp4"), join(folder, LAST.film));
+    await writeJson(join(folder, LAST.note), { about, status } satisfies Last<Asked, Done>);
+  }
+
   /** Start the edit and wait until its process is on record. Call it only inside a turn. */
   async function start(id: string) {
     const folder = folderOf(id);
@@ -324,7 +352,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     await stop(folder);
     // An earlier run may have left its working files.
     for (const name of await readdir(folder))
-      if (!["source", record, ...(editor.keeps ?? [])].includes(name))
+      if (!["source", record, ...Object.values(LAST), ...(editor.keeps ?? [])].includes(name))
         await rm(join(folder, name), { recursive: true, force: true });
     const startedAt = new Date().toISOString();
     await writeJson(statusFile, { state: "working", step: 0, startedAt } satisfies Status<Done>);
@@ -371,7 +399,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   async function film(id: string) {
     const edit = await read(id);
     if (edit.state !== "done") throw new EditError("The edit is not ready.", 404);
-    const file = join(folderOf(id), "edit.mp4");
+    const file = join(folderOf(id), edit.problem ? LAST.film : "edit.mp4");
     return { file, size: (await stat(file)).size, name: edit.name };
   }
 
