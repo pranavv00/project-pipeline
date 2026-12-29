@@ -128,6 +128,7 @@ You can move a booked post to an earlier or later slot from its details. You can
 | A | Autopilot (`/autopilot`) | Today’s ideas with verdicts and reasons, then what each source read and which did not answer |
 | R | Results (`/results`) | Every post with its views and its multiple of the channel’s usual, the best first |
 | Y | Your clip (`/clip`) | Turn a clip you filmed into a reel. See [footage](footage.md) |
+| H | Shorts (`/shorts`) | Turn one long recording into several shorts. See [shorts](shorts.md) |
 | P | Podcast (`/podcast`) | Cut one wide recording of two people. See [podcasts](podcasts.md) |
 | B | Brain (`/brain`) | Lessons and the evidence behind them, then search or open linked notes |
 | S | Styles (`/styles`) | A sample of every format with how it is built, then the ten looks for your own footage. Samples use illustrative content. |

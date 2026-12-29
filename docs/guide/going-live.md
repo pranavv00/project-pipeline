@@ -77,8 +77,8 @@ The Business Discovery and hashtag path needs its own Facebook authorization. Th
 | Embeddings | `EMBEDDINGS_PROVIDER=fake` or `voyage` with `VOYAGE_API_KEY` |
 | Alerts | `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` together enable external delivery, including from a dry-run worker. |
 | Footage and podcasts | `WHISPER_MODEL` also names the speech model for your own clips. `PODCAST_MODELS` moves the podcast editor’s models from `~/.cache/studio/podcast`. |
-| Surface | `STUDIO_SURFACE=desktop` or `hosted`. The clip and podcast editors refuse to run on `hosted`. |
-| Local paths | `STUDIO_EMBEDDED_DIR` and `STUDIO_OBJECT_DIR` set the shared CLI, worker and dashboard paths relative to the Studio root. `STUDIO_PODCAST_DIR` and `STUDIO_CLIP_DIR` set where the dashboard keeps podcast recordings, your own clips and their edits. `REMOTION_BROWSER_EXECUTABLE` chooses the renderer browser. |
+| Surface | `STUDIO_SURFACE=desktop` or `hosted`. The clip, shorts and podcast editors refuse to run on `hosted`. |
+| Local paths | `STUDIO_EMBEDDED_DIR` and `STUDIO_OBJECT_DIR` set the shared CLI, worker and dashboard paths relative to the Studio root. `STUDIO_PODCAST_DIR`, `STUDIO_CLIP_DIR` and `STUDIO_SHORTS_DIR` set where the dashboard keeps podcast recordings, your own clips, long recordings and what is made from them. `REMOTION_BROWSER_EXECUTABLE` chooses the renderer browser. |
 | Test connections | `STUDIO_TEST_DATABASE_URL` and `STUDIO_TEST_S3_ENDPOINT` belong to integration tests. |
 
 Collector installation downloads a model, pinned wheels and browser binaries for Apple Silicon and CPython 3.15. It does not enable collection. X and LinkedIn use absolute paths in `X_BURNER_SESSION` and `LINKEDIN_BURNER_SESSION` to owner-only files outside the repository. Use separate disposable research accounts and profiles. Never supply a publishing session. Instagram reel collection stays disabled. Public video analysis keeps a format card and removes temporary media. Read the [collector notes](../../collectors/README.md) before opting in.

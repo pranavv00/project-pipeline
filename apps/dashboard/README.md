@@ -40,6 +40,7 @@ Each screen opens with its answer as the heading and puts the one thing to do fi
 | `/today` (also `/`) | The next decision, with its video, then the rest grouped by reason. The day's posting times, work in progress and posts open below.                               |
 | `/autopilot`        | Today's ideas, best first, with the editor's verdict. Items it only read say Not picked. A source that did not answer is named; the counts per source open below. |
 | `/results`          | How many posts beat their channel's usual, the best ones first, then every post as a wall of covers with views and its multiple.                                  |
+| `/shorts`           | Upload one long recording of yourself and get several shorts, best first, each with where it sits and why it was picked.                                          |
 | `/podcast`          | Upload one wide recording of two people, watch the edit being made, play it and jump to any cut.                                                                  |
 | `/brain`            | The newest lesson per brand and platform, with the evidence behind it on demand, then the notes the agents read.                                                  |
 | `/styles`           | A gallery of every format. Press one to play its sample and read how it is built. The looks for your own footage follow.                                          |
