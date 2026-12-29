@@ -3,6 +3,7 @@ import type { Clock } from "@studio/core";
 import { recordAgentRun, type AgentRunStatus, type Db, type Queryable } from "@studio/db";
 import { z } from "zod";
 import { lockBudgets, overBudgetReason } from "./budget";
+import { jsonBlock } from "./prompt";
 import {
   AgentOutputError,
   AgentUnavailableError,
@@ -25,8 +26,14 @@ export type Attempt =
   /** The attempt hit its own spend cap. */
   | { kind: "over_budget"; message: string; usage: AgentUsage; model?: string };
 
-/** Asks the agent once. `feedback` says what was wrong with the previous answer. */
-export type Ask = (feedback: string | undefined) => Promise<Attempt>;
+/** Why the previous answer was refused, and the answer itself when there was one. */
+export interface Rejection {
+  problem: string;
+  answer?: unknown;
+}
+
+/** Asks the agent once. `rejected` is the previous answer, for the agent to repair. */
+export type Ask = (rejected: Rejection | undefined) => Promise<Attempt>;
 
 export interface AttemptDeps {
   db: Db;
@@ -95,7 +102,7 @@ export async function runAttempts<T>(
 
   let usage = NO_USAGE;
   let durationMs = 0;
-  let feedback: string | undefined;
+  let rejected: Rejection | undefined;
 
   async function runOne(
     tx: Queryable,
@@ -105,6 +112,7 @@ export async function runAttempts<T>(
     // then surface expected failures outside the transaction so their logs survive.
     await lockBudgets(tx, request.scope);
     const startedAt = deps.clock.now();
+    const feedback = rejected?.problem;
     const reason = await overBudgetReason(tx, deps.budget, request.scope, startedAt);
     if (reason) {
       await log(tx, attempt, "over_budget", { error: reason, startedAt, feedback });
@@ -114,7 +122,7 @@ export async function runAttempts<T>(
     const t0 = performance.now();
     let result: Attempt;
     try {
-      result = await ask(feedback);
+      result = await ask(rejected);
     } catch (err) {
       result = { kind: "unavailable", message: errorMessage(err), usage: NO_USAGE, cause: err };
     }
@@ -138,20 +146,21 @@ export async function runAttempts<T>(
       return new OverBudgetError(request.role, request.scope, result.message);
     }
     if (result.kind === "invalid") {
-      feedback = result.problem;
-      await log(tx, attempt, "schema_error", { ...common, error: feedback });
+      rejected = { problem: result.problem };
+      await log(tx, attempt, "schema_error", { ...common, error: result.problem });
       return undefined;
     }
 
     const parsed = request.schema.safeParse(result.raw);
     if (!parsed.success) {
-      feedback = `The answer did not match the required JSON schema:\n${z.prettifyError(parsed.error)}`;
-      await log(tx, attempt, "schema_error", { ...common, output: result.raw, error: feedback });
+      const problem = `The answer did not match the required JSON schema:\n${z.prettifyError(parsed.error)}`;
+      rejected = { problem, answer: result.raw };
+      await log(tx, attempt, "schema_error", { ...common, output: result.raw, error: problem });
       return undefined;
     }
     const problem = request.check?.(parsed.data);
     if (problem) {
-      feedback = problem;
+      rejected = { problem, answer: result.raw };
       await log(tx, attempt, "schema_error", { ...common, output: result.raw, error: problem });
       return undefined;
     }
@@ -165,7 +174,7 @@ export async function runAttempts<T>(
     if (result instanceof Error) throw result;
     if (result) return result;
   }
-  throw new AgentOutputError(request.role, MAX_ATTEMPTS, feedback ?? "no valid answer");
+  throw new AgentOutputError(request.role, MAX_ATTEMPTS, rejected?.problem ?? "no valid answer");
 }
 
 /** Extract a message from any thrown value. */
@@ -173,7 +182,12 @@ export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The note added to the prompt when a previous answer was rejected. */
-export function retryNote(feedback: string): string {
-  return `Your previous answer was rejected. Give the whole answer again with this fixed:\n${feedback}`;
+/** The note added to the prompt when a previous answer was rejected, so the retry repairs it. */
+export function retryNote({ problem, answer }: Rejection): string {
+  if (answer === undefined)
+    return `Your previous answer was rejected. Give the whole answer again with this fixed:\n${problem}`;
+  return `Your previous answer was rejected. It is below. Repair it rather than starting over: fix the problem, keep everything else, and look something up again only if the fix needs it. Then give the whole answer.
+Problem:
+${problem}
+${jsonBlock("your previous answer", answer)}`;
 }

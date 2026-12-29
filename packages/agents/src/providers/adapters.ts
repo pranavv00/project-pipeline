@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { z } from "zod";
-import { NO_USAGE, retryNote, type Attempt } from "../runner/attempts";
+import { NO_USAGE, retryNote, type Attempt, type Rejection } from "../runner/attempts";
 import { createLiveRunner, type LiveRunnerOptions } from "../runner/sdk-runner";
 import type { AgentRequest, AgentUsage } from "../runner/types";
 import { descriptors, presets, type Enabled } from "./catalog";
@@ -180,7 +180,7 @@ export async function askProvider<T>(
   p: Instance,
   request: AgentRequest<T>,
   options: Options,
-  feedback?: string,
+  rejected?: Rejection,
 ): Promise<Attempt> {
   const limits = {
     env: options.env ?? process.env,
@@ -213,7 +213,7 @@ export async function askProvider<T>(
         effort: p.effort === "none" ? undefined : p.effort,
         env: { PATH: limits.env.PATH, ANTHROPIC_API_KEY: key },
       });
-      const result = await sdk.ask(request, feedback);
+      const result = await sdk.ask(request, rejected);
       if (result.kind === "unavailable") {
         if (/timed out/i.test(result.message))
           return failed("timed_out", "SDK timed out.", result.usage);
@@ -229,7 +229,7 @@ export async function askProvider<T>(
       cli?.enabled === true && cli.format === "events",
     );
     const prompt =
-      (feedback ? request.prompt + "\n\n" + retryNote(feedback) : request.prompt) + note;
+      (rejected ? request.prompt + "\n\n" + retryNote(rejected) : request.prompt) + note;
     const estimate = {
       inputTokens: Math.ceil((prompt.length + request.system.length + schema.length) / 4),
       outputTokens: 0,
