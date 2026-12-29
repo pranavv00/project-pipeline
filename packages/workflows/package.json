@@ -11,6 +11,7 @@
     "./quick-edit": "./src/footage/quick.ts",
     "./clip-words": "./src/footage/words.ts",
     "./speech-model": "./src/footage/speech-model.ts",
+    "./shorts": "./src/shorts/make.ts",
     "./footage-testing": "./src/footage/fixture.ts",
     "./operator": "./src/publishing/operator.ts",
     "./review-demo": "./src/review/demo.ts",

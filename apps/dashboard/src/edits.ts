@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import {
   mkdir,
   open,
@@ -13,13 +13,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { loadConfig } from "@studio/core";
 import { studioDirectories } from "@studio/storage";
 import { authorize } from "./access";
-import { videoAnswer } from "./range";
+import { sendFilm } from "./range";
 
 /** Next hands a route at most 10 MB of a request that passed the proxy. */
 const PIECE = 8 * 1024 * 1024;
@@ -44,7 +43,7 @@ export type Edit<Asked, Done> = { id: string } & Source &
 /** One of the editors that runs on this computer. */
 interface Editor<Asked> {
   /** Its one word, which also names each recording's record: podcast.json. */
-  noun: "podcast" | "clip";
+  noun: "podcast" | "clip" | "shorts";
   /** The program that edits one folder, from Studio's root, and another file it cannot run without. */
   job: string;
   needs: string;
@@ -390,17 +389,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     GET: (request: Request, { params }: Context) =>
       answer(request, async () => {
         const { file, size, name } = await film((await params).id);
-        const part = videoAnswer(request, size);
-        if (part instanceof Response) return part;
-        if (new URL(request.url).searchParams.has("download")) {
-          const title = name.replace(/\.[^.]*$/, "") + "-edit.mp4";
-          part.headers.set(
-            "Content-Disposition",
-            "attachment; filename*=UTF-8''" + encodeURIComponent(title).replace(/['()*]/g, escape),
-          );
-        }
-        const stream = createReadStream(file, { start: part.start, end: part.end });
-        return new Response(Readable.toWeb(stream) as ReadableStream, part);
+        return sendFilm(request, file, size, name.replace(/\.[^.]*$/, "") + "-edit.mp4");
       }),
     /** One piece of the recording, starting at the byte named by ?from=. */
     PUT: (request: Request, { params }: Context) =>

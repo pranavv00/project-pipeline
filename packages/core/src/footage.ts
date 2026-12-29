@@ -1080,7 +1080,7 @@ export type CraftReport = z.infer<typeof CraftReport>;
 // Seams between the pure steps, so each is built and tested on its own
 
 /** Reads a transcript for meaning: beats and hook candidates. Pure. */
-export type AnalyseSpeech = (transcript: Transcript) => SpeechAnalysis;
+export type AnalyseSpeech = (transcript: Pick<Transcript, "words">) => SpeechAnalysis;
 
 /** Groups transcript words into captions for a look's rules. Pure. */
 export type GroupCaptions = (transcript: Transcript, rules: CaptionRules) => CaptionTrack;

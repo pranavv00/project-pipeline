@@ -15,6 +15,7 @@ const SCREENS = [
   "today",
   "autopilot",
   "clip",
+  "shorts",
   "podcast",
   "brain",
   "styles",

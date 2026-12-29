@@ -151,7 +151,7 @@ Git-ignored. Holds only local state:
 | `.studio/objects/` | Local object storage (above) |
 | `.studio/collectors/` | Installed model, browser, virtual environment and frame reader |
 | `.studio/scenes/` | Render cache: one `.mp4` and one `.png` per finished scene, named by a hash of everything that affects it. This is what lets a failed render resume. A short’s finished scenes are kept, so a repair draws only what changed. A scene no render has used for 7 days is deleted when the next render starts. A film’s scenes are deleted once it passes its frame check. Removing the cache forces a fresh render. |
-| `.studio/clips/`, `.studio/podcasts/` | The copies and edits made on Your clip and Podcast |
+| `.studio/clips/`, `.studio/shorts/`, `.studio/podcasts/` | The copies and edits made on Your clip, Shorts and Podcast |
 | `.studio/kokoro/`, `.studio/models/` | The Kokoro voice model, and a place for the speech model footage needs |
 | `.studio/providers.json` | Agent provider instances and routes, without keys |
 
@@ -184,4 +184,4 @@ cp -R .studio ../studio-backup-$(date +%F)
 
 Exit 0. No output.
 
-To start over without deleting work, use a separate checkout with no `.env` or `.studio`. The next CLI operation migrates and seeds it. Removing `.studio` loses the embedded database, local objects, scene cache, clips, podcasts, downloaded models, provider settings, collectors and dry-run notes. Stopping Compose normally preserves volumes. Volume deletion and restoring a backup were not run for this guide.
+To start over without deleting work, use a separate checkout with no `.env` or `.studio`. The next CLI operation migrates and seeds it. Removing `.studio` loses the embedded database, local objects, scene cache, clips, shorts, podcasts, downloaded models, provider settings, collectors and dry-run notes. Stopping Compose normally preserves volumes. Volume deletion and restoring a backup were not run for this guide.

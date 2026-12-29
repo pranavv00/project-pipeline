@@ -8,7 +8,7 @@ Checked on 29 December 2026 against `041da94`. The research, inbox, simulation, 
 
 - **Research** read 57 items from 11 recorded sources, 55 official and two licensed. One repeat was dropped. The editor approved four of ten shortlisted topics and rejected six. Repeating the day returned its stored decisions.
 - **Production and review** have topic-specific recordings for all four demo ideas. The writer stops for an unrecorded topic. The packager can fall back to the script. On 21 December the reviewer blocked a planted 90% claim and passed the 50% correction, and four videos reached `measured` with five confirmed dry-run posts. Three YouTube bookings missed their freshness deadlines and remained held. That full day was not run again for this check.
-- **Your own footage** becomes a captioned reel in one of ten looks, from [the Your clip screen or `pnpm studio edit`](docs/guide/footage.md). [Podcasts](docs/guide/podcasts.md) and [films](docs/guide/films.md) have their own commands. Podcasts also have a screen. No clip, podcast or film was rendered for this check.
+- **Your own footage** becomes a captioned reel in one of ten looks, from [the Your clip screen or `pnpm studio edit`](docs/guide/footage.md). One long recording becomes [several shorts](docs/guide/shorts.md), from the Shorts screen or `pnpm studio shorts`. [Podcasts](docs/guide/podcasts.md) and [films](docs/guide/films.md) have their own commands. Podcasts also have a screen. No clip, podcast or film was rendered for this check.
 - **Publishing and measurement** use simulated platforms and a clock that advances through 24 hours, 72 hours and seven days. Both 14-day simulations finished with 14 posts per platform, no misses and no duplicates. The fault run recovered four Instagram holds.
 - **Operations** include brand creation, daily schedules, a shared publishing pause, review decisions, a Results screen, reports and alert delivery. On 29 December `pnpm check` passed 181 files and 3,713 tests with no expected failures. `pnpm test:render` passed 18 files and 1,823 tests.
 - **Simulation boundaries** include recorded agent answers, synthetic and captured research responses, lexical embeddings, timed tones and fake platform responses. FFmpeg, the renderer, files and database writes are real when running production.
@@ -131,6 +131,7 @@ Usage:
   pnpm studio film-proof --fixture <path> [--benchmark]                                                                                                                                     Render and mix one documentary chapter with the offline voice.
   pnpm studio edit --brand <slug> --clip <file> --own [--look <name>] [--topic "<text>"] [--language hinglish|hi|en] [--length <seconds>] | edit --video <id> [--words | --correct <file>]  Edit a clip you filmed into a reviewed reel.
   pnpm studio podcast --clip <file> --own [--out <file.mp4>]                                                                                                                                Cut one wide recording of two people so the picture shows whoever is talking.
+  pnpm studio shorts <file> --own [--count <1-10>] [--length <20-90>] [--language hinglish|hi|en] [--look <name>] [--out <folder>]                                                          Turn one long recording of yourself into several finished vertical shorts, best first.
   pnpm studio review --video <id>                                                                                                                                                           Package and independently review a rendered video.
   pnpm studio review-demo                                                                                                                                                                   Block a planted pricing error and review the correction offline.
   pnpm studio score-demo                                                                                                                                                                    Render and meter seven original scores and a four-chapter suite.
@@ -184,9 +185,10 @@ See [troubleshooting](docs/guide/troubleshooting.md) for the evidence, recovery 
 
 - [Operating](docs/guide/operating.md) covers commands, holds, alerts and schedules.
 - [Footage](docs/guide/footage.md) covers turning a clip you filmed into a reel, in the app or from the command line.
+- [Shorts](docs/guide/shorts.md) covers turning one long recording of you into several finished shorts.
 - [Podcasts](docs/guide/podcasts.md) covers cutting one wide recording so the picture follows whoever talks.
 - [Films](docs/guide/films.md) covers documentaries told in chapters, how to resume one, and what they cost.
-- [Dashboard](docs/guide/dashboard.md) covers sign-in, decisions and the nine screens.
+- [Dashboard](docs/guide/dashboard.md) covers sign-in, decisions and the ten screens.
 - [How it works](docs/guide/how-it-works.md) traces the 12 states, agents and delivery.
 - [Going live](docs/guide/going-live.md) covers settings, grants, rotation and unverified paths.
 - [Brands](docs/guide/brands.md) shows a working JSON example and the five library styles.
@@ -213,4 +215,4 @@ See [troubleshooting](docs/guide/troubleshooting.md) for the evidence, recovery 
 | `docs/`              | `BRIEF.md` (the spec), audits, research, worker briefs, this guide                                                                                                |
 | `.claude/skills/`    | Video-editing skills for agents: a router, one for each footage look and ten craft guides                                                                         |
 | `scripts/`           | `ci.sh` (the gate), `land-pr.sh` and `pr-unit.sh` (landing work as pull requests), `worker.sh` and `status.sh` (running workers)                                  |
-| `.studio/`           | Local state, git-ignored: embedded database, object files, render cache, your clips and podcasts, agent provider settings, collectors and dry-run notes           |
+| `.studio/`           | Local state, git-ignored: embedded database, object files, render cache, your clips, shorts and podcasts, agent provider settings, collectors and dry-run notes   |

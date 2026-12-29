@@ -316,6 +316,7 @@ export function studioDirectories(env: Record<string, string | undefined>, root:
     objectDir: resolve(root, env.STUDIO_OBJECT_DIR || ".studio/objects"),
     podcastDir: resolve(root, env.STUDIO_PODCAST_DIR || ".studio/podcasts"),
     clipDir: resolve(root, env.STUDIO_CLIP_DIR || ".studio/clips"),
+    shortsDir: resolve(root, env.STUDIO_SHORTS_DIR || ".studio/shorts"),
   };
 }
 
