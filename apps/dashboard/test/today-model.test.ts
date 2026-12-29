@@ -15,6 +15,7 @@ import {
   slotLabel,
   stateWords,
   totals,
+  wordCommands,
   type Card,
 } from "../src/screens/today/model";
 import { recent } from "../src/ui/tone";
@@ -255,4 +256,25 @@ it("never says work starts while the worker is off", () => {
   expect(makingWords(made, false, now)).toBe("Waiting for the worker to start");
   // The command line can be making it without the worker.
   expect(makingWords({ ...made, progress_at: now }, false, now)).toBe("Checking the release notes");
+});
+
+it("gives a clip held over its words the commands that correct them, once", () => {
+  const id = "0b7f1c52-0000-4000-8000-000000000001";
+  const held = card({
+    id,
+    filmed: true,
+    held_from: "approved",
+    hold_reason: "operator_correction",
+    state_detail: `The reviewer sent your words back: the price is wrong. Only you can fix this. See the words with pnpm studio edit --video ${id} --words, then correct them with pnpm studio edit --video ${id} --correct <file>.`,
+  });
+  expect(wordCommands(held)).toEqual({
+    list: `pnpm studio edit --video ${id} --words | cut -f2 > words.txt`,
+    correct: `pnpm studio edit --video ${id} --correct words.txt`,
+  });
+  expect(holdDetail(held.state_detail)).toBe(
+    "The reviewer sent your words back: the price is wrong.",
+  );
+  // New words cannot make a clip suit the brand, and nobody's words are in a written video.
+  expect(wordCommands({ ...held, held_from: "candidate" })).toBeUndefined();
+  expect(wordCommands({ ...held, filmed: false })).toBeUndefined();
 });

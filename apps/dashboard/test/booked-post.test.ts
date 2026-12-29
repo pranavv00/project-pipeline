@@ -42,6 +42,7 @@ function panel(over: Partial<Card>, posts = [post("youtube", "scheduled")]) {
       card,
       detail,
       now,
+      shared: false,
       onClose: vi.fn(),
       onAct: vi.fn(),
       onAsk: vi.fn(),

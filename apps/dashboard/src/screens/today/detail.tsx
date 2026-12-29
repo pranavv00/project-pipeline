@@ -19,6 +19,7 @@ import {
   stateWords,
   type Card,
 } from "./model";
+import { WordFix } from "./word-fix";
 
 interface ScriptShape {
   workingTitle?: string;
@@ -112,6 +113,7 @@ export function DetailPanel({
   card,
   detail,
   now,
+  shared,
   onClose,
   onAct,
   onAsk,
@@ -119,6 +121,7 @@ export function DetailPanel({
   card: Card | undefined;
   detail: VideoDetail | null;
   now: Date;
+  shared: boolean;
   onClose: () => void;
   onAct: (c: Card, act: Act) => void;
   onAsk: (c: Card, form: Asking | null) => void;
@@ -178,6 +181,7 @@ export function DetailPanel({
               <b>{holdWords(card)}</b>
             </div>
             {card.state_detail && <p>{holdDetail(card.state_detail)}</p>}
+            <WordFix card={card} shared={shared} open />
             <Actions card={card} asking={null} onAct={onAct} onAsk={onAsk} size="md" />
           </div>
         )}

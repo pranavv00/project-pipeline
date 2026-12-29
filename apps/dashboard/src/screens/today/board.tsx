@@ -48,6 +48,7 @@ import {
 } from "./model";
 import { slotDay, slotSummary, type SlotGroup } from "./slots";
 import { useDecisions } from "./use-decisions";
+import { WordFix } from "./word-fix";
 import { WorkerNotice } from "./worker-notice";
 
 export interface TodayProps {
@@ -84,6 +85,7 @@ const SHORTCUTS: [string[], string][] = [
 type Shared = {
   /** The worker is running, so a decision starts work at once. */
   working: boolean;
+  shared: boolean;
   drafts: Drafts;
   asking: { id: string; form: Asking } | null;
   onAct: (c: Card, act: Act) => void;
@@ -386,6 +388,7 @@ export function TodayBoard(props: TodayProps) {
   const slots = useMemo(() => slotSummary(props.groups, now), [props.groups, now]);
   const shared: Shared = {
     working,
+    shared: props.shared,
     drafts,
     asking,
     onAct: run,
@@ -477,6 +480,7 @@ export function TodayBoard(props: TodayProps) {
           card={open}
           detail={props.detail && props.detail.video.id === openId ? props.detail : null}
           now={now}
+          shared={props.shared}
           onClose={closeCard}
           onAct={run}
           onAsk={(c, form) => {
@@ -522,6 +526,7 @@ function Decision({
   tabbable,
   flash,
   working,
+  shared,
   drafts,
   asking,
   onAct,
@@ -566,6 +571,7 @@ function Decision({
         <h3 className={cx("decision-title", hero ? "clamp-3" : "clamp-2")}>{c.topic}</h3>
         {/* A held post explains itself in its post line below; a held video says why here. */}
         {detail && <p className={cx("decision-detail", !hero && "clamp-1")}>{detail}</p>}
+        {held && <WordFix card={c} shared={shared} open={hero} />}
         {hero && held && c.held_from === "candidate" && c.verdict_reason && (
           <p className="decision-note">Why the editor picked it: {c.verdict_reason}</p>
         )}

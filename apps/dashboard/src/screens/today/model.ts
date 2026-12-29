@@ -154,7 +154,9 @@ export function holdDetail(detail: string | null) {
   if (!detail) return "";
   const said = detail
     .replace(/^(facts|originality|policy|brand[_ ]fit|quality|sameness):\s*/i, "")
-    .replace(/^Sensitive topic, so it needs you\.\s*/i, "");
+    .replace(/^Sensitive topic, so it needs you\.\s*/i, "")
+    // The card shows these commands on their own, ready to copy.
+    .replace(/\s*Only you can fix this\. See the words with pnpm .*$/s, "");
   return said ? said.charAt(0).toUpperCase() + said.slice(1) : "";
 }
 
@@ -213,6 +215,10 @@ function outcome(c: Parameters<typeof consequence>[0]) {
     return c.held_from === "candidate"
       ? "Approve it and the writer starts. You see the finished video before anything posts."
       : "Approve it and it takes the next free slot on each platform.";
+  if (c.filmed && c.hold_reason === "operator_correction")
+    return c.held_from === "candidate"
+      ? "Bring another clip, or reject this one with a reason."
+      : "Correct the words and the reel is made again, or reject it with a reason.";
   if (needsChange(c))
     return "Say what to change and it is made again. Another review judges the video as it is.";
   if (c.targets.includes("packaged"))
@@ -229,6 +235,21 @@ export function changeTargets(c: Pick<Card, "state" | "held_from" | "targets" | 
   // An idea has nothing made yet to change, and no agent reads a note about a filmed clip.
   if (c.state !== "needs_human" || c.held_from === "candidate" || c.filmed) return [];
   return (["scripted", "approved"] as const).filter((t) => c.targets.includes(t));
+}
+
+/**
+ * How to correct the words of a filmed clip the reviewer sent back, or undefined for any other
+ * hold. Nothing in the app changes a transcript, so these are the commands that do. A clip that
+ * does not suit the brand goes back to being an idea, and no new words would help it.
+ */
+export function wordCommands(c: Pick<Card, "id" | "filmed" | "hold_reason" | "held_from">) {
+  if (!c.filmed || c.hold_reason !== "operator_correction" || c.held_from === "candidate")
+    return undefined;
+  const edit = "studio edit --video " + c.id;
+  return {
+    list: `pnpm ${edit} --words | cut -f2 > words.txt`,
+    correct: `pnpm ${edit} --correct words.txt`,
+  };
 }
 
 /** What the board's six stages look like for a video being made. */
