@@ -1,9 +1,15 @@
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { cp, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  MIN_WORD_CONFIDENCE,
+  SLACK_MS,
   chooseMoments,
+  moveShort,
+  titleIn,
   type Language,
   type LookId,
+  type Moment,
   type Quiet,
   type Short,
   type ShortsProgress,
@@ -23,6 +29,23 @@ import {
 } from "@studio/media";
 import type { FootageOptions } from "../footage/activities";
 import { quickEdit } from "../footage/quick";
+import { WORDS_FOLDER, correctedWords, type Spellings } from "../footage/words";
+import {
+  FINISHED,
+  choicesOf,
+  edgesOf,
+  filmOf,
+  heardFile,
+  nameOf,
+  readJson,
+  readShorts,
+  recordOf,
+  wordsOf,
+  type Heard,
+  type Only,
+} from "./kept";
+
+export { filmOf };
 
 export interface ShortsRequest {
   /** How many to make at most. */
@@ -32,13 +55,12 @@ export interface ShortsRequest {
   language: Language;
   /** Left out, each short gets the look its own words ask for. */
   look?: LookId;
+  /** Names to write right the first time. */
+  spellings?: Spellings;
 }
 
 /** 0 listening, 1 choosing, 2 making the shorts. */
 export type ShortsStep = 0 | 1 | 2;
-
-/** Room for the silence kept at both ends and the recogniser's error, so a short keeps its limit. */
-const SLACK_MS = 600;
 
 /**
  * How much is heard at once. Whisper writes at most 220 tokens an answer and drops what comes after.
@@ -46,31 +68,16 @@ const SLACK_MS = 600;
  */
 const PART_MS: Record<Language, number> = { en: 21_000, hi: 10_000, hinglish: 10_000 };
 
-interface Heard {
-  words: TranscriptWord[];
-  /** Every silence long enough to cut in without clipping a word. */
-  quiet: Quiet[];
-}
 export interface ShortsOptions extends FootageOptions {
   /** Hears the whole recording once. Defaults to whisper.cpp with the model at WHISPER_MODEL. */
   listener?: Listener;
 }
 
-async function readJson<T>(file: string): Promise<T | null> {
-  try {
-    return JSON.parse(await readFile(file, "utf8")) as T;
-  } catch {
-    return null;
-  }
-}
 /** A crash leaves the file whole or absent, never half written. */
 async function writeJson(file: string, value: object) {
   await writeFile(file + ".next", JSON.stringify(value));
   await rename(file + ".next", file);
 }
-
-/** Films and working files of one short, named by everything that decides what it looks like. */
-export const filmOf = (folder: string, id: string) => join(folder, id + ".mp4");
 
 function explain(error: unknown) {
   if (error instanceof Error && "cmd" in error)
@@ -89,7 +96,7 @@ async function listen(
 ): Promise<Heard> {
   const dir = join(folder, "listen-" + language);
   await mkdir(dir, { recursive: true });
-  const done = await readJson<Heard>(join(dir, "heard.json"));
+  const done = await readJson<Heard>(heardFile(folder, language));
   if (done) return done;
 
   const wav = join(folder, "voice.wav");
@@ -116,7 +123,7 @@ async function listen(
     await onHeard(part.sourceEndMs);
   }
   const all = { words: onCutClock(words, durationMs, quiet), quiet };
-  await writeJson(join(dir, "heard.json"), all);
+  await writeJson(heardFile(folder, language), all);
   return all;
 }
 
@@ -146,38 +153,36 @@ function onCutClock(words: SpokenWord[], sourceDurationMs: number, silences: Qui
   );
 }
 
-/** The shorts of the last run that made any. They stand until another run does. */
-const FINISHED = "finished.json";
-
 /** What the plan check says when a look cannot show these words in the time they take. */
 const UNFIT = /^The plan broke|^No plan can be built/;
 /** Looks to try in turn when Studio picks and its first pick does not fit. The last draws words as they are said. */
 const FITS_MORE: LookId[] = ["minimal", "kinetic"];
 
+/** What one short is made with. `keep` is the look Studio picked for it before. */
+type Choices = Pick<ShortsRequest, "language" | "look" | "spellings"> & {
+  keep?: LookId;
+  startMs: number;
+};
+
 /** The same edit as Your clip. A look that does not fit is replaced only when Studio picked it. */
 async function edit(
   clip: string,
   work: string,
-  { language, look }: ShortsRequest,
+  film: string,
+  { look, ...request }: Choices,
   options: FootageOptions,
 ) {
   const looks = look ? [look] : [undefined, ...FITS_MORE];
   for (const [i, look] of looks.entries()) {
-    const film = join(work, `film-${i}.mp4`);
     try {
-      const folder = join(work, String(i));
-      await mkdir(folder);
-      return {
+      return await quickEdit(
+        clip,
+        work,
         film,
-        ...(await quickEdit(
-          clip,
-          folder,
-          film,
-          { language, ...(look && { look }) },
-          undefined,
-          options,
-        )),
-      };
+        { ...request, ...(look && { look }) },
+        undefined,
+        options,
+      );
     } catch (error) {
       if (!(error instanceof Error && UNFIT.test(error.message))) throw error;
       if (i === looks.length - 1)
@@ -187,9 +192,101 @@ async function edit(
             : error.message,
           { cause: error },
         );
+      // Each look starts from an empty studio. What was heard stays, so no look listens again.
+      for (const name of ["db", "objects", "chunks"])
+        await rm(join(work, name), { recursive: true, force: true });
     }
   }
   throw new Error("No look was tried.");
+}
+
+type Made = Extract<Short, { state: "done" }>;
+
+/**
+ * Cut one short out of the recording and edit it. Its record is written last and names its film, so
+ * a crash before that leaves the short as it was. `before` is the short it replaces, whose words
+ * are used again.
+ */
+async function make(
+  file: string,
+  folder: string,
+  { id, sourceStartMs, sourceEndMs, lengthMs, title, score, reason }: Moment & { id: string },
+  choices: Omit<Choices, "startMs">,
+  options: FootageOptions,
+  before?: Made,
+): Promise<Made> {
+  const work = join(folder, "work-" + id);
+  try {
+    await rm(work, { recursive: true, force: true });
+    await mkdir(work);
+    const words = before && wordsOf(folder, before);
+    // Shorts from before Studio kept their words have none.
+    if (words && existsSync(words)) await cp(words, work, { recursive: true });
+    const clip = join(work, "clip.mp4"),
+      film = join(work, "film.mp4");
+    await extractMoment(file, { sourceStartMs, sourceEndMs }, clip);
+    const { made, durationMs, sensitive } = await edit(
+      clip,
+      work,
+      film,
+      { ...choices, startMs: sourceStartMs },
+      options,
+    );
+    const said = (await correctedWords(work, choices.language))?.words.filter(
+      (w) => w.corrected || w.confidence >= MIN_WORD_CONFIDENCE,
+    );
+    const done: Made = {
+      ...{ id, sourceStartMs, sourceEndMs, lengthMs, score, reason },
+      title: titleIn(said ?? []) ?? title,
+      ...{ state: "done", made, durationMs, sensitive },
+      ...(before && { take: (before.take ?? 0) + 1 }),
+    };
+    const kept = wordsOf(folder, done);
+    await rm(kept, { recursive: true, force: true });
+    await mkdir(kept);
+    await rename(join(work, WORDS_FOLDER), join(kept, WORDS_FOLDER));
+    await rename(film, filmOf(folder, done));
+    await writeJson(recordOf(folder, id), done);
+    return done;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Make one finished short again, with the words as they are corrected now and with other edges if
+ * any are asked for. The film before it stays until the new one is finished, and no other short is
+ * touched.
+ */
+export async function remakeShort(
+  file: string,
+  folder: string,
+  { short: id, edges }: Only,
+  options: FootageOptions & { spellings?: Spellings } = {},
+): Promise<Short> {
+  const short = (await readShorts(folder))?.shorts.find((s) => s.id === id);
+  if (short?.state !== "done") throw new Error("That short is not on the list.");
+  const near = edges && (await edgesOf(folder, short));
+  const moved = edges ? near && moveShort(short, near, edges) : short;
+  if (!moved)
+    throw new Error("A short starts and ends on a whole sentence, 5 to 90 seconds apart.");
+  const { spellings, ...rest } = options;
+  const { language, look } = choicesOf(id);
+  try {
+    const done = await make(
+      file,
+      folder,
+      moved,
+      { language, spellings, ...(look ? { look } : { keep: short.made as LookId }) },
+      { transcriber: new SentenceListener(), ...rest },
+      short,
+    );
+    await rm(filmOf(folder, short), { force: true });
+    await rm(wordsOf(folder, short), { recursive: true, force: true });
+    return done;
+  } catch (error) {
+    throw new Error(explain(error), { cause: error });
+  }
 }
 
 /**
@@ -245,8 +342,9 @@ export async function makeShorts(
       const id = ["short", moment.sourceStartMs, moment.sourceEndMs, language, look ?? "auto"].join(
         "-",
       );
-      const made = await readJson<Extract<Short, { state: "done" }>>(join(folder, id + ".json"));
-      return { ...(made ?? { state: "waiting" }), ...moment, id };
+      // The record comes last: a short that was moved by hand stays where it was put.
+      const made = await readJson<Partial<Moment> & Omit<Made, keyof Moment>>(recordOf(folder, id));
+      return { ...moment, ...(made ?? { state: "waiting" }), id };
     }),
   );
 
@@ -254,27 +352,18 @@ export async function makeShorts(
   await changed();
   for (const [i, short] of now.shorts.entries()) {
     if (short.state === "done") continue;
-    const { id } = short;
-    const work = join(folder, "work-" + id);
     now.shorts[i] = { ...short, state: "working" };
     await changed();
     try {
-      await rm(work, { recursive: true, force: true });
-      await mkdir(work);
-      const clip = join(work, "clip.mp4");
-      await extractMoment(file, short, clip);
-      const { film, made, durationMs, sensitive } = await edit(clip, work, request, {
-        transcriber: hearing,
-        ...options,
-      });
-      await rename(film, filmOf(folder, id));
-      const done = { state: "done" as const, made, durationMs, sensitive };
-      await writeJson(join(folder, id + ".json"), done);
-      now.shorts[i] = { ...short, ...done };
+      now.shorts[i] = await make(
+        file,
+        folder,
+        short,
+        { language, look, spellings: request.spellings },
+        { transcriber: hearing, ...options },
+      );
     } catch (error) {
       now.shorts[i] = { ...short, state: "failed", message: explain(error) };
-    } finally {
-      await rm(work, { recursive: true, force: true });
     }
     await changed();
   }
@@ -285,9 +374,9 @@ export async function makeShorts(
   }
   await writeJson(join(folder, FINISHED), now);
   // Films from earlier choices, which nothing shows any more. A run that made none keeps them all.
-  const kept = new Set(now.shorts.map((s) => s.id));
+  const kept = new Set(now.shorts.flatMap((s) => [s.id + ".json", nameOf(s), nameOf(s) + ".mp4"]));
   for (const name of await readdir(folder))
-    if (/^(work-)?short-/.test(name) && !kept.has(name.replace(/\.\w+$/, "")))
+    if (/^(work-)?short-/.test(name) && !kept.has(name))
       await rm(join(folder, name), { recursive: true, force: true });
   // The note goes first: without it, the sound is written again.
   await rm(join(folder, "voice.json"), { force: true });

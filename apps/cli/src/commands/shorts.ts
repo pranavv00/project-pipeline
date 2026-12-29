@@ -106,7 +106,7 @@ export async function shorts(
             else if (short.state === "failed") out(`Failed ${place}: ${short.message}`);
             else {
               const film = join(folder, nameOf(short, i + 1));
-              await copyFile(filmOf(working, short.id), film);
+              await copyFile(filmOf(working, short), film);
               out(`Done ${place}: ${short.title}`);
               out(
                 `  ${where} in the recording, ${clock(short.durationMs)} long, ${short.made} look`,
