@@ -23,7 +23,7 @@ vi.mock("../src/runtime", () => ({ runtime: (scope: string) => runtime(scope) })
 vi.mock("../src/reads", () => ({
   brands: () => [brand, { ...brand, slug: "other", name: "Other" }],
 }));
-vi.mock("../src/ui/shell-client", () => ({ Snapshot: () => null, UpdatedAgo: () => null }));
+vi.mock("../src/ui/shell-client", () => ({ Snapshot: () => null, useLive: () => ({}) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@studio/db", async (importOriginal) => ({
   ...(await importOriginal<typeof Database>()),

@@ -8,6 +8,7 @@ import { ScreenHeader } from "../../ui/screen-header";
 import { age, count, stamp } from "../../ui/format";
 import { platformName } from "../../ui/icons";
 import { Section } from "../../ui/parts";
+import { SettingForm } from "../../ui/setting-form";
 import { Snapshot } from "../../ui/shell-client";
 import { readResults, type Results } from "./read";
 
@@ -151,7 +152,18 @@ function Winners({ rows, now }: { rows: Row[]; now: Date }) {
 
 function SlotSwitch({ group: { brand, enabled } }: { group: Results }) {
   return (
-    <form action={resultSlots} className="result-setting">
+    <SettingForm
+      action={resultSlots}
+      className="result-setting"
+      saved={{
+        on: brand.name + ": results pick the posting times",
+        off: brand.name + ": posting times stay as you set them",
+      }}
+      undo={{
+        action: resultSlots,
+        fields: { brand: brand.id, slots: enabled ? "on" : "off" },
+      }}
+    >
       <input type="hidden" name="brand" value={brand.id} />
       <button
         type="submit"
@@ -164,7 +176,7 @@ function SlotSwitch({ group: { brand, enabled } }: { group: Results }) {
         <span aria-hidden="true" />
         {brand.name}
       </button>
-    </form>
+    </SettingForm>
   );
 }
 

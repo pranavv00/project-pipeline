@@ -16,7 +16,7 @@ import {
 } from "react";
 import { switchPublishing } from "../actions";
 import { chord } from "./chord";
-import { ask, type Connection } from "./connection";
+import { ask, failureWords, type Connection } from "./connection";
 import { Dialog, DialogClose, ToastProvider, TooltipProvider, since, useToast } from "./overlays";
 import { Banner, Button, CountBadge, Dot, Kbd } from "./parts";
 import { SCREENS, screenOf } from "./screens";
@@ -232,12 +232,25 @@ export function KillSwitch({ paused }: { paused: boolean }) {
   const [confirm, setConfirm] = useState(false);
   const [pending, start] = useTransition();
   const toast = useToast();
+  const { check } = useLive();
   const submit = useCallback(
     (intent: "pause" | "resume") =>
       start(async () => {
         const data = new FormData();
         data.set("intent", intent);
-        await switchPublishing(data);
+        try {
+          await switchPublishing(data);
+        } catch {
+          toast({
+            tone: "danger",
+            title:
+              intent === "pause"
+                ? "Publishing is not confirmed as paused"
+                : "Publishing is not confirmed as resumed",
+            body: failureWords(await check()),
+          });
+          return;
+        }
         setConfirm(false);
         toast(
           intent === "pause"
@@ -253,7 +266,7 @@ export function KillSwitch({ paused }: { paused: boolean }) {
               },
         );
       }),
-    [toast],
+    [toast, check],
   );
   if (!paused)
     return (
