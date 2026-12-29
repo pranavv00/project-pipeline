@@ -157,7 +157,7 @@ export async function runAttempts<T>(
     }
 
     await log(tx, attempt, "ok", { ...common, output: parsed.data });
-    return { output: parsed.data, usage, durationMs, attempts: attempt };
+    return { output: parsed.data, usage, durationMs, attempts: attempt, model: result.model };
   }
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {

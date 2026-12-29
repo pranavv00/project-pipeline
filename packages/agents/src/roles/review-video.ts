@@ -61,12 +61,18 @@ export function reviewerFixtureKey({
 
 // The runner opens a fresh session with structured output and no tools.
 // https://code.claude.com/docs/en/agent-sdk/structured-outputs
+export interface Reviewed {
+  answer: ReviewAnswer;
+  /** The model that reviewed. */
+  model?: string;
+}
+
 /** Only public copy, source evidence and the pixels viewers see cross this boundary. */
 export async function reviewVideo(
   runner: AgentRunner,
   videoId: VideoId,
   input: ReviewerInput,
-): Promise<ReviewAnswer> {
+): Promise<Reviewed> {
   const parsed = ReviewerInput.parse(input);
   const { video, package: pkg } = parsed;
   const { thumbnails, ...copy } = pkg;
@@ -87,7 +93,7 @@ export async function reviewVideo(
         package: { ...copy, thumbnails: thumbnails.map((t) => t.text) },
         sources: parsed.sources,
       };
-  const { output } = await runner.run({
+  const { output, model } = await runner.run({
     role: "reviewer",
     tools: "none",
     scope: { videoId },
@@ -97,5 +103,5 @@ export async function reviewVideo(
     images: [...video.frames, ...thumbnails.map((t) => t.path)],
     prompt: dataBlock("review", JSON.stringify(payload)),
   });
-  return ReviewAnswer.parse(output);
+  return { answer: ReviewAnswer.parse(output), model };
 }

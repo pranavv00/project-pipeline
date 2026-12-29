@@ -21,6 +21,7 @@ import {
   AgentUnavailableError,
   createLiveRunner,
   createOfflineRunner,
+  DEFAULT_MODEL,
   fixtureKeyFor,
   OverBudgetError,
   type AgentRequest,
@@ -425,7 +426,7 @@ describe("live runner", () => {
       [result({ structured_output: { score: 5 } })],
     );
     const out = await createLiveRunner({ db, query }).run(request({ fixtureKey: "live-retry" }));
-    expect(out).toMatchObject({ output: { score: 5 }, attempts: 2 });
+    expect(out).toMatchObject({ output: { score: 5 }, attempts: 2, model: DEFAULT_MODEL });
     expect(String(calls[1]!.prompt)).toContain("previous answer was rejected");
     const { rows } = await db.query<{
       status: string;

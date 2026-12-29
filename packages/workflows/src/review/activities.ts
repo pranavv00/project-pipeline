@@ -6,7 +6,6 @@ import { z } from "zod";
 import {
   AgentOutputError,
   AgentUnavailableError,
-  DEFAULT_MODEL,
   OverBudgetError,
   draftPackage,
   reviewVideo,
@@ -174,6 +173,9 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       run: (request) => agents.run({ ...request, scope: { ...request.scope, ...scope } }),
     };
   }
+  // Never "fixture" for a live review, since that word marks a recorded one.
+  const reviewedBy = (model: string | undefined) =>
+    agents.mode === "fixture" ? "fixture" : (model ?? "unknown model");
   // A live writer cites real pages. Recorded scripts cite recorded ones.
   const readSource = options.readSource ?? (agents.mode === "live" ? livePages : offlineSources);
   const thumbnails = options.thumbnails ?? renderThumbnails;
@@ -276,7 +278,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           return { text: p.thumbnails[i]!, path };
         }),
       );
-      const answer = await reviewVideo(forBrand(video.brandId), videoId, {
+      const { answer, model } = await reviewVideo(forBrand(video.brandId), videoId, {
         origin: "footage",
         video: { frames, captions: data.captions, onScreen: data.onScreen },
         package: {
@@ -310,7 +312,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         answer: checked,
         packageHash: packageHash(pkg.content),
         sensitive,
-        reviewer: agents.mode === "fixture" ? "fixture" : DEFAULT_MODEL,
+        reviewer: reviewedBy(model),
       };
     }
     const sources = [];
@@ -328,7 +330,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         return { text: p.thumbnails[i]!, path };
       }),
     );
-    const answer = await reviewVideo(forBrand(video.brandId, data.script), videoId, {
+    const { answer, model } = await reviewVideo(forBrand(video.brandId, data.script), videoId, {
       video: { frames, captions: data.captions, onScreen: data.onScreen },
       package: {
         title,
@@ -376,7 +378,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       answer: checked,
       packageHash: packageHash(pkg.content),
       sensitive,
-      reviewer: agents.mode === "fixture" ? "fixture" : DEFAULT_MODEL,
+      reviewer: reviewedBy(model),
     };
   }
   return {

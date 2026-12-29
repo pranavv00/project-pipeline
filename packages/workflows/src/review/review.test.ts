@@ -342,6 +342,18 @@ it("never reuses a previous pass if a second opinion is unavailable", async () =
   ).rejects.toThrow(/no review/);
 });
 
+it("records the model that reviewed a live video", async () => {
+  const id = await rendered();
+  const { agents, ...rest } = reviewer();
+  const live: Runtime["agents"] = {
+    mode: "live",
+    run: async (request) => ({ ...(await agents.run(request)), model: "gemini-3-pro" }),
+  };
+  await runReview({ ...rest, agents: live }, id, { ...fixture, readSource: offlineSources });
+  const [review] = await listReviews(rt.db, id);
+  expect(review).toMatchObject({ verdict: "pass", reviewer: "gemini-3-pro" });
+});
+
 it("holds a missing source and never substitutes a fixture reviewer in live mode", async () => {
   const id = await rendered();
   expect(
