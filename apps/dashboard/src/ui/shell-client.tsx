@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import { switchPublishing } from "../actions";
+import { chord } from "./chord";
 import { Dialog, DialogClose, ToastProvider, TooltipProvider, since, useToast } from "./overlays";
 import { Banner, Button, CountBadge, Dot, Kbd } from "./parts";
 import { SCREENS, screenOf } from "./screens";
@@ -395,6 +396,7 @@ export function CommandProvider({
   const [version, setVersion] = useState(0);
   const [mounted, setMounted] = useState(false);
   const [openSignal, setOpenSignal] = useState(0);
+  const [jumping, setJumping] = useState(false);
 
   const register = useCallback((key: string, list: Command[]) => {
     store.current.set(key, list);
@@ -459,37 +461,49 @@ export function CommandProvider({
     setOpenSignal((n) => n + 1);
   }, []);
 
+  // On the window's capture phase, before any card or screen hears the key: an owned key stops here.
   useEffect(() => {
-    let g = 0;
+    let pending = false;
+    const wait = (on: boolean) => {
+      pending = on;
+      setJumping(on);
+    };
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        wait(false);
         open();
         return;
       }
-      const t = e.target as HTMLElement;
-      if (
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        t.closest("input, textarea, select, [contenteditable], [role=dialog]")
-      )
-        return;
-      if (e.key === "g") {
-        g = Date.now();
-        return;
+      const next = chord(
+        pending,
+        {
+          key: e.key,
+          repeat: e.repeat,
+          modified: e.metaKey || e.ctrlKey || e.altKey,
+          typing: !!(e.target as HTMLElement).closest?.(
+            "input, textarea, select, [contenteditable], dialog, [role=dialog], [role=menu]",
+          ),
+        },
+        SCREENS,
+      );
+      if (next.owned) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
       }
-      if (Date.now() - g < 900) {
-        const s = SCREENS.find((x) => x.jump === e.key);
-        g = 0;
-        if (s) {
-          e.preventDefault();
-          router.push("/" + s.key);
-        }
-      }
+      if (next.pending !== pending) wait(next.pending);
+      if (next.go) router.push("/" + next.go.key);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    // A click or another window is a change of mind.
+    const cancel = () => wait(false);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", cancel, true);
+    window.addEventListener("blur", cancel);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", cancel, true);
+      window.removeEventListener("blur", cancel);
+    };
   }, [open, router]);
 
   // Fetch the palette's code when the browser has nothing else to do.
@@ -510,6 +524,18 @@ export function CommandProvider({
   return (
     <CommandContext.Provider value={value}>
       {children}
+      <div role="status">
+        {jumping && (
+          <p className="jump-hint">
+            Go to{" "}
+            {SCREENS.map((s) => (
+              <span key={s.key}>
+                <Kbd>{s.jump.toUpperCase()}</Kbd> {s.title}
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
       {mounted && <Palette commands={value.list()} openSignal={openSignal} />}
     </CommandContext.Provider>
   );
