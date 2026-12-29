@@ -34,6 +34,11 @@ export interface MomentRequest {
 
 /** Shorter than this, a stretch is a remark and not yet a short. */
 export const MIN_MOMENT_MS = 15_000;
+/** What a person may ask for when they move an edge. The 90 seconds leave room for SLACK_MS. */
+export const SHORT_MIN_MS = 5_000;
+/** Room for the silence kept at both ends and the recogniser's error, so a short keeps its limit. */
+export const SLACK_MS = 600;
+export const SHORT_MAX_MS = 90_000 - SLACK_MS;
 /** The weakest opening signal in scoreHooks, a one-line instruction, scores this. */
 const STRONG = 0.8;
 /** With the pauses cut, words this far apart mean speech nobody could make out, or music. */
@@ -98,6 +103,12 @@ function titleOf(words: TranscriptWord[]) {
     title += (title && " ") + roman;
   }
   return title.replace(/[.,;:]$/, "");
+}
+
+/** The title of a clip by its own words. */
+export function titleIn(words: TranscriptWord[]) {
+  const opening = analyseSpeech({ words }).beats[0]?.words;
+  return opening && titleOf(words.slice(opening.first, opening.last + 1));
 }
 
 const OPENINGS: Record<string, string> = {
@@ -302,6 +313,70 @@ function roomAround(
       : Math.min(recordingMs, end + ROOM_MS, Math.round((end + after) / 2)),
   };
 }
+
+/** One sentence of a recording. `source` times are where a short that starts or ends on it is cut. */
+export interface Sentence extends Quiet {
+  text: string;
+  /** Its words on the clock with the pauses cut. */
+  cutStartMs: number;
+  cutEndMs: number;
+}
+/** The sentences a short can be moved to, with the places of the ones it starts and ends on now. */
+export interface Edges {
+  sentences: Sentence[];
+  first: number;
+  last: number;
+}
+
+/** Every sentence near enough to a short to start or end it. */
+export function edgesAround(
+  heard: readonly TranscriptWord[],
+  quiet: readonly Quiet[],
+  recordingMs: number,
+  short: Quiet,
+): Edges | null {
+  const inside = heard.filter(
+    (w) => w.sourceEndMs > short.sourceStartMs && w.sourceStartMs < short.sourceEndMs,
+  );
+  if (!inside.length) return null;
+  const from = inside[0]!.cutStartMs - SHORT_MAX_MS,
+    to = inside.at(-1)!.cutEndMs + SHORT_MAX_MS;
+  const words = closeSentences(heard, pausesAfter(heard, quiet));
+  const sentences: Sentence[] = [];
+  let first = 0;
+  words.forEach((word, last) => {
+    if (!isStop(word) && last < words.length - 1) return;
+    const said = words.slice(first, last + 1);
+    const { cutStartMs } = said[0]!,
+      { cutEndMs } = word;
+    if (cutEndMs >= from && cutStartMs <= to)
+      sentences.push({
+        ...roomAround(words, first, last, quiet, recordingMs),
+        text: said.map((w) => w.roman).join(" "),
+        cutStartMs,
+        cutEndMs,
+      });
+    first = last + 1;
+  });
+  const nearest = (edge: keyof Quiet) => {
+    const off = sentences.map((s) => Math.abs(s[edge] - short[edge]));
+    return off.indexOf(Math.min(...off));
+  };
+  return { sentences, first: nearest("sourceStartMs"), last: nearest("sourceEndMs") };
+}
+
+/** The short with other edges, or null when they are not sentence edges or it would not fit. */
+export function moveShort<S extends Moment>(short: S, { sentences }: Edges, to: Quiet): S | null {
+  const first = sentences.find((s) => s.sourceStartMs === to.sourceStartMs),
+    last = sentences.find((s) => s.sourceEndMs === to.sourceEndMs);
+  if (!first || !last) return null;
+  const lengthMs = last.cutEndMs - first.cutStartMs;
+  if (lengthMs < SHORT_MIN_MS || lengthMs > SHORT_MAX_MS) return null;
+  const { sourceStartMs, sourceEndMs } = to;
+  const reason = "You chose where it starts and ends.";
+  return { ...short, sourceStartMs, sourceEndMs, lengthMs, reason };
+}
+
 const middle = (q: Quiet) => (q.sourceStartMs + q.sourceEndMs) / 2;
 const length = (q: Quiet) => q.sourceEndMs - q.sourceStartMs;
 const distance = (q: Quiet, at: number) => Math.max(0, q.sourceStartMs - at, at - q.sourceEndMs);
@@ -317,6 +392,10 @@ export type Short = Moment & { id: string } & (
         made: string;
         /** Subjects to think about before posting it. */
         sensitive: string[];
+        /** How many times it was made again. Each time has a film and words of its own. */
+        take?: number;
+        /** Why the last try at making it again failed. The film is the one before it. */
+        problem?: string;
       }
     | { state: "failed"; message: string }
   );

@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
 import type { Transcript, TranscriptWord } from "../../src/footage";
-import { analyseSpeech, chooseMoments, type MomentRequest, type Quiet } from "../../src/meaning";
+import {
+  analyseSpeech,
+  chooseMoments,
+  edgesAround,
+  moveShort,
+  type MomentRequest,
+  type Quiet,
+} from "../../src/meaning";
 
 const STEP = 400;
 
@@ -39,7 +46,7 @@ function speak(...lines: string[]) {
         .map((w) => w.heard)
         .join(" "),
     }));
-  return { choose, quiet, words };
+  return { choose, quiet, words, recordingMs: source };
 }
 
 const HABIT =
@@ -261,4 +268,61 @@ it("does not take the rest inside a long spoken number for the start or end of i
     ]);
   expect(cut(inside)).toEqual(cut([]));
   expect(cut([])).toHaveLength(1);
+});
+
+/** The words cut out by these edges, and whether an edge falls inside a word. */
+function said({ words }: ReturnType<typeof speak>, { sourceStartMs, sourceEndMs }: Quiet) {
+  const inside = (ms: number) => words.some((w) => w.sourceStartMs < ms && ms < w.sourceEndMs);
+  expect([inside(sourceStartMs), inside(sourceEndMs)]).toEqual([false, false]);
+  return words
+    .filter((w) => w.sourceStartMs >= sourceStartMs && w.sourceEndMs <= sourceEndMs)
+    .map((w) => w.heard)
+    .join(" ");
+}
+
+it("moves a short's edges by whole sentences and never into a word", () => {
+  const talk = speak(CHAT, "|", HABIT, "|", CHAT);
+  const [short] = talk.choose();
+  const near = edgesAround(talk.words, talk.quiet, talk.recordingMs, short!)!;
+  const { sentences, first, last } = near;
+  expect(sentences[first]!.text).toMatch(/^Why do most people .*week\?$/);
+  expect(sentences[last]!.text).toMatch(/^They read .*day\.$/);
+  const moved = (from: number, to: number) =>
+    moveShort(short!, near, {
+      sourceStartMs: sentences[from]!.sourceStartMs,
+      sourceEndMs: sentences[to]!.sourceEndMs,
+    })!;
+  const [opening, ...rest] = HABIT.split(/(?<=[.?]) /);
+  expect(said(talk, moved(first + 1, last))).toBe(rest.join(" "));
+  expect(said(talk, moved(first, last - 1))).toBe([opening, ...rest.slice(0, -1)].join(" "));
+  expect(said(talk, moved(first - 1, last))).toBe("And then it was fine anyway. " + HABIT);
+  expect(said(talk, moved(first, last + 1))).toBe(
+    HABIT + " Um and the train was late so we waited there.",
+  );
+  // The sentences are found again from the edges it was moved to.
+  const again = edgesAround(talk.words, talk.quiet, talk.recordingMs, moved(first + 1, last - 1))!;
+  expect(again.sentences[again.first]!.text).toBe(sentences[first + 1]!.text);
+  expect(again.sentences[again.last]!.text).toBe(sentences[last - 1]!.text);
+});
+
+it("refuses edges that make a short too short or too long, or that are no sentence's", () => {
+  const talk = speak(CHAT, "|", HABIT, "|", ...Array<string>(6).fill(MONEY + " |"));
+  const [short] = talk.choose();
+  const near = edgesAround(talk.words, talk.quiet, talk.recordingMs, short!)!;
+  const { sentences } = near;
+  const lengths = new Set<boolean>();
+  for (const [i, from] of sentences.entries())
+    for (const to of sentences.slice(i)) {
+      const lengthMs = to.cutEndMs - from.cutStartMs;
+      const edges = { sourceStartMs: from.sourceStartMs, sourceEndMs: to.sourceEndMs };
+      const fits = lengthMs >= 5000 && lengthMs <= 89_400;
+      lengths.add(fits);
+      expect(moveShort(short!, near, edges)?.lengthMs).toBe(fits ? lengthMs : undefined);
+    }
+  expect(lengths).toEqual(new Set([true, false]));
+  const { sourceStartMs, sourceEndMs } = short!;
+  expect(moveShort(short!, near, { sourceStartMs: sourceStartMs + 7, sourceEndMs })).toBeNull();
+  expect(
+    moveShort(short!, near, { sourceStartMs: sourceEndMs, sourceEndMs: sourceStartMs }),
+  ).toBeNull();
 });
