@@ -35,22 +35,26 @@ Set `DASHBOARD_PASSPHRASE` to a long, unique secret in `.env` and restart. It is
 
 Each screen opens with its answer as the heading and puts the one thing to do first. Detail opens on demand.
 
-| Route               | What it is for                                                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `/today` (also `/`) | The next decision, with its video, then the rest grouped by reason. The day's posting times, work in progress and posts open below. |
-| `/autopilot`        | Today's ideas, best first, with the editor's verdict. A source that did not answer is named; the counts per source open below.      |
-| `/results`          | How many posts beat their channel's usual, the best ones first, then every post as a wall of covers with views and its multiple.    |
-| `/podcast`          | Upload one wide recording of two people, watch the edit being made, play it and jump to any cut.                                    |
-| `/brain`            | The newest lesson per brand and platform, with the evidence behind it on demand, then the notes the agents read.                    |
-| `/styles`           | A gallery of every format. Press one to play its sample and read how it is built. The looks for your own footage follow.            |
-| `/controller`       | Whether publishing runs. A channel that stopped comes first, then each brand's next posts and how much runs without you.            |
-| `/accounts`         | Connect, bring back and pause each brand's YouTube channel and Instagram account, and what the platforms still allow today.         |
+| Route               | What it is for                                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/today` (also `/`) | The next decision, with its video, then the rest grouped by reason. The day's posting times, work in progress and posts open below.                               |
+| `/autopilot`        | Today's ideas, best first, with the editor's verdict. Items it only read say Not picked. A source that did not answer is named; the counts per source open below. |
+| `/results`          | How many posts beat their channel's usual, the best ones first, then every post as a wall of covers with views and its multiple.                                  |
+| `/podcast`          | Upload one wide recording of two people, watch the edit being made, play it and jump to any cut.                                                                  |
+| `/brain`            | The newest lesson per brand and platform, with the evidence behind it on demand, then the notes the agents read.                                                  |
+| `/styles`           | A gallery of every format. Press one to play its sample and read how it is built. The looks for your own footage follow.                                          |
+| `/controller`       | Whether publishing runs. A channel that stopped comes first, then each brand's next posts and how much runs without you.                                          |
+| `/accounts`         | Connect, bring back and pause each brand's YouTube channel and Instagram account, and what the platforms still allow today.                                       |
 
 Pick a brand in the header to narrow every screen to it; the choice stays in the URL.
 
 ## Decisions
 
 Approve, reject and release go through `decideVideo` and `operatorActions` in `packages/workflows/src/publishing/operator.ts`, the same functions as `pnpm studio approve | reject | release | inbox`. A dashboard decision writes the same rows: an operator sign-off review against the reviewed package, an `operator` event in `video_events`, and publication changes. A rejection needs a reason, kept on the video. Before deciding, the server checks that the hold revision and package on your screen are still current, in the same transaction; if not, nothing changes and you are asked to refresh. Autonomy writes `brands.autonomy_mode` and the kill switch writes the `publishing_paused` flag, the same values `pnpm studio autonomy` and `pnpm studio kill-switch` set.
+
+A decision starts work only while the worker runs. When its last heartbeat is older than 30 minutes, Today says so, says how to start it, and says that a decision is saved and waiting. If the sign-in ends, a decision stays on the page and is sent once you have signed in again in another tab. A half-written reason is kept in the browser tab until it is sent.
+
+A booked post moves to an earlier or later slot from its details. It cannot be taken off the schedule here, because the worker books a reviewed video again within a minute.
 
 ## Connecting real accounts
 
