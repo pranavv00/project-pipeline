@@ -490,11 +490,29 @@ export function createProductionActivities(
   async function stagesFor(videoId: VideoId): Promise<typeof film> {
     return (await context(videoId)).style.spec.format === "film" ? film : short;
   }
+  /**
+   * The operator released a sensitive_topic hold into writing. Approving an idea held for anything
+   * else says nothing about its subject, and a video sent back since then needs a new yes.
+   */
+  async function sensitiveApproved(videoId: VideoId) {
+    const { rows } = await db.query(
+      `SELECT 1 FROM video_events r
+        WHERE video_id=$1 AND to_state='approved' AND event->>'type'='human_released'
+          AND id > (SELECT coalesce(max(id),0) FROM video_events
+                     WHERE video_id=$1 AND to_state='approved' AND event->>'type'<>'human_released')
+          AND (SELECT event->>'reason' FROM video_events
+                WHERE video_id=$1 AND id<r.id ORDER BY id DESC LIMIT 1)='sensitive_topic'
+        LIMIT 1`,
+      [videoId],
+    );
+    return rows.length > 0;
+  }
   return {
     ...short,
     async write(input) {
       const { video } = await context(input.videoId);
-      if (!reuseScript && (video.sensitive || detectSensitive(video.topic, video.angle).length))
+      const sensitive = video.sensitive || detectSensitive(video.topic, video.angle).length > 0;
+      if (!reuseScript && sensitive && !(await sensitiveApproved(input.videoId)))
         return {
           ok: false,
           reason: "sensitive_topic",

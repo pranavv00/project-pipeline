@@ -14,7 +14,7 @@ import {
   getVideoProgress,
   listArtifacts,
 } from "@studio/db";
-import { createTestDb } from "@studio/db/testing";
+import { createTestDb, recordTestReview } from "@studio/db/testing";
 import {
   AgentOutputError,
   OverBudgetError,
@@ -25,6 +25,7 @@ import { DiskStore } from "@studio/storage";
 import { temporary } from "@studio/media/ffmpeg";
 import type { RenderRequest } from "@studio/render/driver";
 import { createRuntime, type Runtime } from "../runtime";
+import { decideVideo } from "../publishing/operator";
 import { runProduction } from "./local";
 import { createProductionActivities } from "./activities";
 
@@ -73,6 +74,20 @@ async function driver({ inputs, prefix, store }: RenderRequest) {
       return { video, stills };
     }),
   );
+}
+
+/** The test driver writes placeholder stills, so answer the frame check without reading them. */
+function passFrames(run: Runtime["agents"]["run"]): Runtime["agents"]["run"] {
+  return (request) => {
+    if (request.role !== "vision_check") return run(request);
+    const scenes = Array.from(request.prompt.matchAll(/"sceneId":"(S\d+)"/g), ([, sceneId]) => ({
+      sceneId,
+      ok: true,
+      issues: [],
+    }));
+    const aspect = request.prompt.startsWith("Aspect 9:16") ? "9:16" : "16:9";
+    return run({ ...request, offline: () => request.schema.parse({ aspect, scenes }) });
+  };
 }
 
 it("replays even a repaired production without new artifacts, events, progress, agent runs or uploads", async () => {
@@ -200,5 +215,32 @@ it("takes the next approved video once and holds it after repeated driver failur
     const video = await getVideo(rt.db, videoId);
     expect(video?.stateDetail).toContain("Encoder stalled");
     expect((await getVideoProgress(rt.db, videoId))?.activity).toBe(video?.stateDetail);
+  });
+});
+
+it("makes a sensitive topic once the operator approves it, and asks again after a send-back", async () => {
+  await testRuntime(async (rt) => {
+    const options = { brandSlug: "demo", driver };
+    const held = await runProduction(rt, { ...options, topic: "Election results" });
+    expect(held).toMatchObject({ state: "needs_human", reason: "sensitive_topic" });
+    const { videoId } = held;
+    rt.agents.run = passFrames(rt.agents.run.bind(rt.agents));
+    await decideVideo(rt.db, videoId, { type: "approve" }, rt.clock.now());
+    // A later hold for another reason does not take the yes back.
+    const hold = { type: "escalated", reason: "budget_exceeded" } as const;
+    await applyVideoEvent(rt.db, videoId, hold, { actor: "test", at: rt.clock.now() });
+    await decideVideo(rt.db, videoId, { type: "release", to: "approved" }, rt.clock.now());
+    expect(await runProduction(rt, { ...options, videoId })).toMatchObject({
+      state: "rendered",
+    });
+    expect((await getVideo(rt.db, videoId))?.sensitive).toBe(true);
+    const opts = { actor: "test", at: rt.clock.now() };
+    await applyVideoEvent(rt.db, videoId, { type: "package_built" }, opts);
+    await recordTestReview(rt.db, videoId);
+    await applyVideoEvent(rt.db, videoId, { type: "review_sent_back", to: "writer" }, opts);
+    expect(await runProduction(rt, { ...options, videoId })).toMatchObject({
+      state: "needs_human",
+      reason: "sensitive_topic",
+    });
   });
 });
