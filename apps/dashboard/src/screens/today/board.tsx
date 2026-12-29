@@ -31,6 +31,7 @@ import {
 } from "./card";
 import { Cover } from "./cover";
 import { DetailPanel } from "./detail";
+import { draftKey, keepDraft, readDrafts, type Drafts } from "./drafts";
 import {
   actionLabel,
   changeTargets,
@@ -83,8 +84,7 @@ const SHORTCUTS: [string[], string][] = [
 type Shared = {
   /** The worker is running, so a decision starts work at once. */
   working: boolean;
-  /** What was typed so far, by video and form. */
-  drafts: Record<string, string>;
+  drafts: Drafts;
   asking: { id: string; form: Asking } | null;
   onAct: (c: Card, act: Act) => void;
   onOpen: (c: Card) => void;
@@ -93,6 +93,8 @@ type Shared = {
   onAsk: (c: Card, form: Asking | null) => void;
   onDraft: (key: string, text: string) => void;
 };
+
+const tab = () => sessionStorage;
 
 /**
  * Today, built around one job: decide what is waiting. The next decision fills the screen with its
@@ -104,12 +106,21 @@ export function TodayBoard(props: TodayProps) {
   const router = useRouter();
   const live = useLive();
   const refusedRef = useRef<(c: Card) => void>(() => {});
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Drafts>({});
+  // After the first paint, which must match the server's.
+  useEffect(() => setDrafts((typed) => ({ ...readDrafts(tab), ...typed })), []);
+  const setDraft = useCallback((key: string, text: string) => {
+    keepDraft(tab, key, text);
+    setDrafts((all) => ({ ...all, [key]: text }));
+  }, []);
   const working = recent(live.heartbeat, live.now);
   const { cards, run: decideCard } = useDecisions(props.initial, working, {
     onRefused: (c) => refusedRef.current(c),
     // Only now: Undo or a refusal must find the words where they were typed.
-    onSaved: (c) => setDrafts(({ [c.id + ":reject"]: _, [c.id + ":change"]: __, ...rest }) => rest),
+    onSaved: (c) => {
+      setDraft(draftKey(c.id, "reject"), "");
+      setDraft(draftKey(c.id, "change"), "");
+    },
   });
   const lanes = useMemo(() => group(cards), [cards]);
   const sum = useMemo(() => totals(cards), [cards]);
@@ -385,7 +396,7 @@ export function TodayBoard(props: TodayProps) {
       setAsking(form && { id: c.id, form });
       if (!form) focusDecision(c.id);
     },
-    onDraft: (key, text) => setDrafts((all) => ({ ...all, [key]: text })),
+    onDraft: setDraft,
   };
   const current = focusId && queue.some((c) => c.id === focusId) ? focusId : queue[0]?.id;
 
@@ -592,10 +603,10 @@ function Decision({
             {form && (
               <Form
                 card={c}
-                reason={drafts[c.id + ":" + form] ?? ""}
+                reason={drafts[draftKey(c.id, form)] ?? ""}
                 onAct={onAct}
                 onAsk={onAsk}
-                onReason={(_, text) => onDraft(c.id + ":" + form, text)}
+                onReason={(_, text) => onDraft(draftKey(c.id, form), text)}
               />
             )}
           </>
