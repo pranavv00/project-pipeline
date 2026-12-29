@@ -34,7 +34,8 @@ export interface PlanChapterInput {
 const TASK = `Your task: draw one chapter of a documentary. Use only the listed parts and their exact props. Cover each whole line once, in order, starting with S1, usually one scene per line.
 Draw what the line says, literally. If it says a machine adds, show the machine adding; if it names a person, show their card; if it gives a year, move through time. Reach for plain type only when nothing can be drawn. Use at least three kinds of part in a chapter of more than six scenes, never the same part three times running, and respect each part's limit per chapter. A part needs the seconds its limits give, so join short lines or pick a quicker part.
 Where a part lists actions, anchor them to the exact word that triggers them, so the picture moves when the voice says it. A scene longer than 6 seconds needs an anchor or a split.
-Write short on-screen copy in the script language. Show only numbers, years and names that the chapter's lines or claims give. Text in quotation marks must be one of the script's own quotes.`;
+Write short on-screen copy in the script language. Show only numbers, years and names that the chapter's lines or claims give. Text in quotation marks must be one of the script's own quotes.
+Review feedback, when given, lists what was wrong with an earlier version. Fix every problem that touches these lines.`;
 
 /** A plan with one scene is a repair. Whole chapters go through ScenePlan. */
 const Repair = z.object({ scenes: z.array(ScenePlan.shape.scenes.element).length(1) });

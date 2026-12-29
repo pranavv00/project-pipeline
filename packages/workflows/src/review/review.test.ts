@@ -84,6 +84,31 @@ it.each([
     { sendBackTo: to, minScore: 2, verdict: "send_back" },
   ]);
 });
+it("tells the packager why its last package was sent back, and only for the same renders", async () => {
+  const id = await rendered();
+  const prompts: string[] = [];
+  const review = (low?: ReviewCheck) => {
+    const { agents, ...rest } = reviewer(low);
+    const spy: Runtime["agents"] = {
+      mode: agents.mode,
+      run: (request) => {
+        if (request.role === "packager") prompts.push(request.prompt);
+        return agents.run(request);
+      },
+    };
+    return runReview({ ...rest, agents: spy }, id, fixture);
+  };
+  await review("policy");
+  await review("facts");
+  expect(await getVideo(rt.db, id)).toMatchObject({ state: "approved" });
+  await demoRender(rt, id, 50);
+  await review();
+  const [first, second, third] = prompts;
+  expect(first).not.toContain("Repair policy");
+  expect(second).toContain("Repair policy");
+  expect(second!.replace(/<data [\s\S]*?<\/data>/g, "")).not.toContain("Repair policy");
+  expect(third).toBe(first);
+});
 it("stops after exactly three reworks", async () => {
   const id = await rendered();
   for (let i = 1; i <= 3; i++)
@@ -119,6 +144,22 @@ it.each([
   expect(await listReviews(rt.db, id)).toMatchObject([
     { packageArtifactId: pkg!.id, verdict: "pass" },
   ]);
+});
+it("holds a video whose sensitive words are only on screen", async () => {
+  const id = await rendered();
+  const plan = (await getLatestArtifact(rt.db, id, "scene_plan"))!;
+  const { scenes, ...rest } = plan.content as { scenes: { props: object }[] };
+  scenes[0]!.props = { headline: "Election results tonight" };
+  await saveArtifact(rt.db, {
+    videoId: id,
+    kind: "scene_plan",
+    content: { ...rest, scenes },
+    createdBy: "test",
+  });
+  expect(await runReview(reviewer(), id, fixture)).toMatchObject({
+    state: "needs_human",
+    hold: "sensitive_topic",
+  });
 });
 it("samples real frames, blocks a bad figure, and accepts the corrected version", async () => {
   const id = await rendered("automatic", false, 90);
@@ -299,6 +340,18 @@ it("never reuses a previous pass if a second opinion is unavailable", async () =
   await expect(
     applyVideoEvent(rt.db, id, { type: "human_released", to: "reviewed" }, opts),
   ).rejects.toThrow(/no review/);
+});
+
+it("records the model that reviewed a live video", async () => {
+  const id = await rendered();
+  const { agents, ...rest } = reviewer();
+  const live: Runtime["agents"] = {
+    mode: "live",
+    run: async (request) => ({ ...(await agents.run(request)), model: "gemini-3-pro" }),
+  };
+  await runReview({ ...rest, agents: live }, id, { ...fixture, readSource: offlineSources });
+  const [review] = await listReviews(rt.db, id);
+  expect(review).toMatchObject({ verdict: "pass", reviewer: "gemini-3-pro" });
 });
 
 it("holds a missing source and never substitutes a fixture reviewer in live mode", async () => {

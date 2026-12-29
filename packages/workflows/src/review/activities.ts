@@ -6,7 +6,6 @@ import { z } from "zod";
 import {
   AgentOutputError,
   AgentUnavailableError,
-  DEFAULT_MODEL,
   OverBudgetError,
   draftPackage,
   reviewVideo,
@@ -74,6 +73,14 @@ export interface ReviewOptions {
   readSource?: SourceReader;
   thumbnails?: typeof renderThumbnails;
   inspect?: typeof inspectMedia;
+}
+
+/** Why the reviewer sent the last package back, when it packaged these same renders. */
+async function packageComplaint(db: Queryable, videoId: VideoId, signature: string) {
+  const review = (await listReviews(db, videoId)).at(-1);
+  if (review?.sendBackTo !== "packager") return undefined;
+  const pkg = await getLatestArtifact(db, videoId, "package");
+  return pkg?.meta.signature === signature ? review.summary : undefined;
 }
 
 async function latestEvent(db: Queryable, videoId: VideoId) {
@@ -166,6 +173,9 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       run: (request) => agents.run({ ...request, scope: { ...request.scope, ...scope } }),
     };
   }
+  // Never "fixture" for a live review, since that word marks a recorded one.
+  const reviewedBy = (model: string | undefined) =>
+    agents.mode === "fixture" ? "fixture" : (model ?? "unknown model");
   // A live writer cites real pages. Recorded scripts cite recorded ones.
   const readSource = options.readSource ?? (agents.mode === "live" ? livePages : offlineSources);
   const thumbnails = options.thumbnails ?? renderThumbnails;
@@ -268,7 +278,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           return { text: p.thumbnails[i]!, path };
         }),
       );
-      const answer = await reviewVideo(forBrand(video.brandId), videoId, {
+      const { answer, model } = await reviewVideo(forBrand(video.brandId), videoId, {
         origin: "footage",
         video: { frames, captions: data.captions, onScreen: data.onScreen },
         package: {
@@ -290,6 +300,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           video.topic,
           data.transcript,
           ...data.captions,
+          ...data.onScreen,
           title,
           description,
           caption,
@@ -301,7 +312,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         answer: checked,
         packageHash: packageHash(pkg.content),
         sensitive,
-        reviewer: agents.mode === "fixture" ? "fixture" : DEFAULT_MODEL,
+        reviewer: reviewedBy(model),
       };
     }
     const sources = [];
@@ -319,7 +330,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
         return { text: p.thumbnails[i]!, path };
       }),
     );
-    const answer = await reviewVideo(forBrand(video.brandId, data.script), videoId, {
+    const { answer, model } = await reviewVideo(forBrand(video.brandId, data.script), videoId, {
       video: { frames, captions: data.captions, onScreen: data.onScreen },
       package: {
         title,
@@ -355,6 +366,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       detectSensitive(
         video.topic,
         ...data.captions,
+        ...data.onScreen,
         title,
         description,
         caption,
@@ -366,7 +378,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       answer: checked,
       packageHash: packageHash(pkg.content),
       sensitive,
-      reviewer: agents.mode === "fixture" ? "fixture" : DEFAULT_MODEL,
+      reviewer: reviewedBy(model),
     };
   }
   return {
@@ -423,6 +435,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           videoId,
           data.origin === "footage" ? data.narration : data.script,
           brand.name,
+          await packageComplaint(db, videoId, data.signature),
         );
         // A generated video's covers use the look its scenes were planned with.
         const planned = (await getLatestArtifact(db, videoId, "scene_plan"))?.meta.tokens;

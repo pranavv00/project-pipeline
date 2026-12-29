@@ -26,3 +26,16 @@ export interface ProductionActivities {
 export type ProductionResult =
   | ({ state: "rendered"; files: RenderedVideo[] } & ProductionInput)
   | ({ state: "needs_human" } & Hold);
+
+/** What is still asked of a video since it was last made. */
+export interface Asked {
+  /** The first attempt that could act on all of it. */
+  attempt: number;
+  sentBack: boolean;
+  /** What the review that sent it back said. A model wrote it, so agents read it as data. */
+  review: string;
+  /** The operator's latest note, which agents follow. */
+  note: string;
+  /** Both together, for finding the chapters and scenes they name. */
+  detail: string;
+}

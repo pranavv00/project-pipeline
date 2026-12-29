@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
+import type { AgentRunner } from "@studio/agents";
 import type { Cutaway } from "@studio/core";
 import { ffmpeg } from "@studio/media/ffmpeg";
 import { counterProgressAtMs } from "@studio/render/reel";
@@ -32,7 +33,15 @@ export function beatFrameTimes(
   });
 }
 
-/** Write one PNG per frame time from a video file; width null keeps the full size. */
+/** Long side of a frame sent to the frame check. A model is paid by the pixel and reads captions well at this size. */
+const CHECK_FRAME_SIZE = 960;
+
+/** The size to shrink frame-check stills to. The offline check measures the render itself, so it gets the full size. */
+export function checkFrameSize(agents: Pick<AgentRunner, "mode">): number | null {
+  return agents.mode === "live" ? CHECK_FRAME_SIZE : null;
+}
+
+/** Write one PNG per frame time from a video or a still; width null keeps the full size. */
 export async function extractFrames(
   file: string,
   frames: readonly BeatFrame[],

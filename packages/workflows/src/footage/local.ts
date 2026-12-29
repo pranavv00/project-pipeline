@@ -5,6 +5,7 @@ import {
   EditPlan,
   SourceClip,
   detectSensitive,
+  type BrandId,
   type Language,
   type LookId,
   type IntakeRefusal,
@@ -51,6 +52,25 @@ export interface FootageRequest {
 export type IntakeResult =
   { ok: true; videoId: VideoId; created: boolean } | { ok: false; refusal: IntakeRefusal };
 
+/** Refuse a clip that another brand in this workspace already has. The same video never goes to two brands. */
+async function heldElsewhere(
+  db: Queryable,
+  brandId: BrandId,
+  sha256: string,
+): Promise<IntakeRefusal | undefined> {
+  const { rows } = await db.query<{ name: string }>(
+    `SELECT b.name FROM artifacts a JOIN videos v ON v.id=a.video_id JOIN brands b ON b.id=v.brand_id
+      WHERE a.kind='source_clip' AND a.content->'original'->>'sha256'=$1 AND b.id<>$2
+        AND b.workspace_id=(SELECT workspace_id FROM brands WHERE id=$2) LIMIT 1`,
+    [sha256, brandId],
+  );
+  if (!rows[0]) return undefined;
+  return {
+    reason: "other_brand",
+    detail: `${rows[0].name} already has this clip. One clip never becomes a video for two brands, so film a new one for this brand.`,
+  };
+}
+
 /** Check, normalise and store a clip, then open its video as approved. The same file twice is one video. */
 export async function startFootage(rt: Runtime, request: FootageRequest): Promise<IntakeResult> {
   if (!request.own) {
@@ -74,6 +94,8 @@ export async function startFootage(rt: Runtime, request: FootageRequest): Promis
   const key = `footage:intake:${brand.id}:${sha}`;
   const existing = await findVideoByEventKey(db, key);
   if (existing) return { ok: true, videoId: existing, created: false };
+  const taken = await heldElsewhere(db, brand.id, sha);
+  if (taken) return { ok: false, refusal: taken };
 
   const ext = extname(request.file).toLowerCase() || ".bin";
   const storageKey = `footage/${brand.id}/${sha}/original${ext}`;
@@ -106,9 +128,12 @@ export async function startFootage(rt: Runtime, request: FootageRequest): Promis
   });
   const topic = request.topic?.trim() || basename(request.file, extname(request.file));
 
-  const saved = await queueTransaction(db, async (tx) => {
+  return queueTransaction(db, async (tx): Promise<IntakeResult> => {
     const again = await findVideoByEventKey(tx, key);
-    if (again) return { videoId: again, created: false };
+    if (again) return { ok: true, videoId: again, created: false };
+    // Another brand may have brought the same clip while this one was being normalised.
+    const taken = await heldElsewhere(tx, brand.id, sha);
+    if (taken) return { ok: false, refusal: taken };
     const opened = await createVideo(
       tx,
       { brandId: brand.id, topic, sensitive: detectSensitive(topic).length > 0 },
@@ -130,9 +155,8 @@ export async function startFootage(rt: Runtime, request: FootageRequest): Promis
       { type: "topic_approved" },
       { actor: "operator", idempotencyKey: key, at },
     );
-    return { videoId: opened.videoId, created: true };
+    return { ok: true, videoId: opened.videoId, created: true };
   });
-  return { ok: true, ...saved };
 }
 
 /** Run a video's pipeline from its state to reviewed or a hold. Schedules nothing. */

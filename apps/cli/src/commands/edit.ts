@@ -1,16 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { Language, Transcript, VideoId, correctTranscript, type LookId } from "@studio/core";
-import {
-  applyVideoEvent,
-  getLatestArtifact,
-  getVideo,
-  getVideoOrigin,
-  saveArtifact,
-} from "@studio/db";
+import { getLatestArtifact, getVideo, getVideoOrigin, saveArtifact } from "@studio/db";
 import {
   IMPLEMENTED_REEL_LOOKS,
   checkStorage,
+  decideVideo,
   failure,
   footageSummary,
   runFootage,
@@ -97,13 +92,15 @@ export async function edit(
           content: next,
           meta: { ...row.meta, corrected: true },
           createdBy: "operator",
-          idempotencyKey: "footage:correction:" + sha,
+          // Going back to earlier words is a new correction, so the key names the words it replaces.
+          idempotencyKey: `footage:correction:${row.id}:${sha}`,
         });
-        await applyVideoEvent(
+        await decideVideo(
           rt.db,
           videoId,
-          { type: "human_released", to: "approved" },
-          { actor: "operator", at: rt.clock.now() },
+          { type: "release", to: "approved" },
+          rt.clock.now(),
+          rt.config.publishMode,
         );
         const changed = next.words.filter((w, i) => w.roman !== prev.words[i]!.roman).length;
         out(`Corrected ${changed} words. Released to approved.`);

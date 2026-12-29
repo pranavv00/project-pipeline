@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ManualClock, SourceClip } from "@studio/core";
-import { DEMO_BRAND_ID, getLatestArtifact, getVideo, getVideoOrigin } from "@studio/db";
+import {
+  DEMO_BRAND_ID,
+  getBrandBySlug,
+  getLatestArtifact,
+  getVideo,
+  getVideoOrigin,
+} from "@studio/db";
 import { createTestDb } from "@studio/db/testing";
 import { temporary } from "@studio/media/ffmpeg";
 import { DiskStore } from "@studio/storage";
@@ -65,6 +71,35 @@ describe("footage intake and routing", () => {
       [first.videoId],
     );
     expect(events.map((e) => e.type)).toEqual(["created", "topic_approved"]);
+  }, 180_000);
+
+  it("intake refuses a clip that another brand has, even when both bring it at once", async () => {
+    const demo = (await getBrandBySlug(rt.db, "demo"))!;
+    await rt.db.query(
+      `INSERT INTO brands(slug,name,language,profile)
+       SELECT 'second','Second Channel',language,profile FROM brands WHERE id=$1`,
+      [DEMO_BRAND_ID],
+    );
+    const bring = (brandSlug: string, file: string) =>
+      startFootage(rt, { brandSlug, file, own: true });
+    const count = async () =>
+      Number((await rt.db.query<{ c: string }>("SELECT count(*) AS c FROM videos")).rows[0]!.c);
+
+    const clipPath = join(dir, "two-brands.mp4");
+    await makeClip(clipPath, 14);
+    expect((await bring("demo", clipPath)).ok).toBe(true);
+    const before = await count();
+    expect(await bring("second", clipPath)).toMatchObject({
+      ok: false,
+      refusal: { reason: "other_brand", detail: expect.stringContaining(demo.name) as string },
+    });
+    expect(await count()).toBe(before);
+
+    const racePath = join(dir, "race.mp4");
+    await makeClip(racePath, 15);
+    const both = await Promise.all([bring("demo", racePath), bring("second", racePath)]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(await count()).toBe(before + 1);
   }, 180_000);
 
   it("intake refuses a URL, a folder and a missing declaration before making a video", async () => {

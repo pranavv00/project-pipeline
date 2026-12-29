@@ -59,7 +59,7 @@ export function routedRunner(
           clock: options.clock ?? systemClock,
         },
         request,
-        (feedback) => askProvider(p, request, { ...options, query }, feedback),
+        (rejected) => askProvider(p, request, { ...options, query }, rejected),
       );
     },
   };

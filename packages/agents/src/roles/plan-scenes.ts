@@ -16,7 +16,7 @@ import {
 import type { Brand, Style } from "@studio/db";
 import { z } from "zod";
 import type { BrainNote } from "../brain/brain";
-import { dataBlock, systemPrompt } from "../runner/prompt";
+import { dataBlock, operatorNote, systemPrompt } from "../runner/prompt";
 import type { AgentRequest, AgentRunner } from "../runner/types";
 import { describeBrand, roleNotes } from "./shared";
 
@@ -28,12 +28,14 @@ export interface PlanScenesInput {
   style: Style;
   script: Script;
   problems?: readonly (ScenePlanProblem | FrameCheck["scenes"][number] | string)[];
+  /** What the operator asked to change. */
+  operatorNote?: string;
   scope?: AgentRequest<unknown>["scope"];
   notes?: readonly BrainNote[];
 }
 
 const TASK = `Your task: plan the visuals from the narration. Use only the listed components and their exact props. Write short on-screen copy in the script language. Cover each whole line once, in order, starting with S1. Vary components with the content, never the same component three times running. Finish with exactly one end_card.
-Only show chart values and stats from claim figures, in their original units. Credit chart sources. Fix any previous problems.`;
+Only show chart values and stats from claim figures, in their original units. Credit chart sources. Previous problems, when given, are what a review or the frame check found in an earlier version. Fix every one.`;
 
 /** Chart values and stats must be claim figures in their own units. */
 export function checkPlan(
@@ -99,6 +101,7 @@ export async function planScenes(runner: AgentRunner, input: PlanScenesInput): P
     partCatalog(style.spec.components),
     dataBlock("script", JSON.stringify(script)),
     dataBlock("previous problems", JSON.stringify(problems ?? [])),
+    ...operatorNote(input.operatorNote),
   ].join("\n\n");
   const { output } = await runner.run({
     role: "scene_planner",
@@ -108,7 +111,9 @@ export async function planScenes(runner: AgentRunner, input: PlanScenesInput): P
     tools: "none",
     scope: input.scope ?? { brandId: brand.id },
     fixtureKey: createHash("sha256")
-      .update(JSON.stringify([brand.slug, script, problems ?? []]))
+      .update(
+        JSON.stringify([brand.slug, script, problems ?? [], ...operatorNote(input.operatorNote)]),
+      )
       .digest("hex")
       .slice(0, 20),
     offline: () => offlinePlan(input),
@@ -200,7 +205,7 @@ export function choices(line: ScriptLine, script: Pick<Script, "sources">): Visu
 }
 
 /** Prefer visual evidence and rotate general-purpose layouts for plain narration. */
-export function offlinePlan({ script, style, problems }: PlanScenesInput): ScenePlan {
+export function offlinePlan({ script, style, problems, operatorNote }: PlanScenesInput): ScenePlan {
   const scenes: Scene[] = [];
   for (const [index, line] of script.lines.entries()) {
     const id = `S${index + 1}`;
@@ -208,9 +213,11 @@ export function offlinePlan({ script, style, problems }: PlanScenesInput): Scene
       style.spec.components.includes(v.component),
     );
     const previous = scenes.at(-1)?.component;
-    const repair = problems?.some(
-      (p) => typeof p === "string" || (!("ok" in p && p.ok) && (!p.sceneId || p.sceneId === id)),
-    );
+    const repair =
+      !!operatorNote ||
+      problems?.some(
+        (p) => typeof p === "string" || (!("ok" in p && p.ok) && (!p.sceneId || p.sceneId === id)),
+      );
     if (repair && options.length > 1) {
       // Large kinetic type is what breaks long words, so a repaired scene leaves it.
       const calmer = options.filter((v) => v.component !== "kinetic_captions");

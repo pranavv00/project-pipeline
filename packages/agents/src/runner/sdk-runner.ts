@@ -11,7 +11,14 @@ import {
 import { systemClock, type Clock } from "@studio/core";
 import type { Db } from "@studio/db";
 import { z } from "zod";
-import { errorMessage, NO_USAGE, retryNote, runAttempts, type Attempt } from "./attempts";
+import {
+  errorMessage,
+  NO_USAGE,
+  retryNote,
+  runAttempts,
+  type Attempt,
+  type Rejection,
+} from "./attempts";
 import {
   DEFAULT_BUDGET,
   type AgentRequest,
@@ -58,7 +65,7 @@ export const DEFAULT_MODEL = "claude-opus-5-6";
 /** Runs agents through the Claude Agent SDK. Each attempt is one fresh, single-shot query. */
 export function createLiveRunner(
   options: LiveRunnerOptions,
-): AgentRunner & { ask: <T>(request: AgentRequest<T>, feedback?: string) => Promise<Attempt> } {
+): AgentRunner & { ask: <T>(request: AgentRequest<T>, rejected?: Rejection) => Promise<Attempt> } {
   const model = options.model ?? DEFAULT_MODEL;
   const deps = {
     db: options.db,
@@ -67,8 +74,11 @@ export function createLiveRunner(
     mode: "live" as const,
   };
 
-  async function ask<T>(request: AgentRequest<T>, feedback: string | undefined): Promise<Attempt> {
-    const text = feedback ? `${request.prompt}\n\n${retryNote(feedback)}` : request.prompt;
+  async function ask<T>(
+    request: AgentRequest<T>,
+    rejected: Rejection | undefined,
+  ): Promise<Attempt> {
+    const text = rejected ? `${request.prompt}\n\n${retryNote(rejected)}` : request.prompt;
     const prompt = request.images?.length ? withImages(text, request.images) : text;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), options.timeoutMs ?? 5 * 60_000);
@@ -103,7 +113,7 @@ export function createLiveRunner(
   return {
     ask,
     mode: "live",
-    run: (request) => runAttempts(deps, request, (feedback) => ask(request, feedback)),
+    run: (request) => runAttempts(deps, request, (rejected) => ask(request, rejected)),
   };
 }
 

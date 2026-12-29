@@ -152,6 +152,8 @@ export const INTAKE_REFUSALS = [
   "too_short",
   "too_long",
   "unsupported",
+  /** Another brand already has this clip, and one clip never goes to two brands. */
+  "other_brand",
 ] as const;
 /** Intake's answer when a clip cannot be edited, with a sentence the operator can act on. */
 export const IntakeRefusal = z.strictObject({ reason: z.enum(INTAKE_REFUSALS), detail: text });

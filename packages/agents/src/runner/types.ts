@@ -76,6 +76,8 @@ export interface AgentResult<T> {
   durationMs: number;
   /** 1 when the first answer passed the schema. */
   attempts: number;
+  /** The model that gave the accepted answer, when the runner knows it. */
+  model?: string;
 }
 
 export interface AgentRunner {

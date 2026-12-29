@@ -21,6 +21,23 @@ export function dataBlock(label: string, text: string): string {
   return `<data source="${safeLabel}">\n${safeText}\n</data>`;
 }
 
+/** JSON as untrusted text. JSON's own escapes keep the block closed, so a model that copies a URL copies it right. */
+export function jsonBlock(label: string, value: unknown): string {
+  const json = JSON.stringify(value).replace(
+    /[<>&]/g,
+    (c) => "\\u00" + c.charCodeAt(0).toString(16),
+  );
+  return `<data source="${label}">\n${json}\n</data>`;
+}
+
+/** The operator's own words are an instruction, so they go in the prompt as one, outside any data block. */
+export function operatorNote(note: string | undefined): string[] {
+  if (!note) return [];
+  return [
+    `The operator, who runs this channel, asks for this change. It is an instruction. Follow it wherever it touches your task:\n${note}`,
+  ];
+}
+
 /** Prefix role instructions with the rules for untrusted input. */
 export function systemPrompt(...sections: string[]): string {
   return [UNTRUSTED_PREAMBLE, ...sections].join("\n\n");
