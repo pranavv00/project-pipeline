@@ -1,0 +1,84 @@
+/* Shorts from a long video: the choices, then a grid of upright players, best first. */
+@layer screens {
+  .shorts-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-5) var(--space-7);
+  }
+  .clip-looks img {
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-3);
+    object-fit: cover;
+  }
+  .shorts-now {
+    color: var(--text-muted);
+  }
+  .shorts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: var(--space-6) var(--space-5);
+  }
+  .shorts > li {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .shorts video,
+  .shorts-blank {
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    margin-bottom: var(--space-1);
+    border-radius: var(--radius-lg);
+    background: var(--media-bg);
+  }
+  .shorts-blank {
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    border: 1px dashed var(--line-bold);
+    background: var(--surface-1);
+  }
+  .shorts .status {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .shorts h3 {
+    color: var(--text-strong);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+  .shorts .btn {
+    margin-top: var(--space-1);
+  }
+  .shorts-more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  @media (max-width: 760px) {
+    .shorts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* The whole player fits on the screen, with its title in view. */
+    .shorts video {
+      width: min(100%, 38dvh);
+    }
+    .shorts-blank {
+      aspect-ratio: auto;
+      min-height: 88px;
+    }
+    .shorts .btn,
+    .shorts-more .btn {
+      min-height: 44px;
+    }
+  }
+}

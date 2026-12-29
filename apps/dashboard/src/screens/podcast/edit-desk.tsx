@@ -25,8 +25,21 @@ type Any = Edit<object, object>;
 /** Edit this one again, with other choices if the editor takes any. */
 export type Again = (choices?: object) => void;
 
+/** What each desk calls the recording, what is made from it, and making it. */
+const WORDS = {
+  podcast: { item: "podcast", made: "its edit", start: "Edit it", busy: "Editing", run: "edit" },
+  clip: { item: "clip", made: "its edit", start: "Edit it", busy: "Editing", run: "edit" },
+  shorts: {
+    item: "recording",
+    made: "the shorts made from it",
+    start: "Make the shorts",
+    busy: "Making the shorts",
+    run: "run",
+  },
+};
+
 /**
- * One place to put a recording, then every recording with its edit. Both editors on this computer
+ * One place to put a recording, then every recording with its edit. The editors on this computer
  * use it: the copy, its progress, and starting, stopping and removing an edit are the same.
  */
 export function EditDesk<E extends Any>({
@@ -37,10 +50,11 @@ export function EditDesk<E extends Any>({
   choices,
   options,
   summary,
+  working: progress,
   failed,
   finished,
 }: {
-  noun: "podcast" | "clip";
+  noun: keyof typeof WORDS;
   items: E[];
   /** What the editor does, in the order it reports. */
   steps: string[];
@@ -51,6 +65,8 @@ export function EditDesk<E extends Any>({
   options?: ReactNode;
   /** One line about a finished edit. */
   summary: (item: Done<E>) => string;
+  /** For an edit that is running, below its steps. */
+  working?: (item: E) => ReactNode;
   /** For a failed edit, in place of a plain second try. */
   failed?: (item: E, again: Again) => ReactNode;
   finished: (item: Done<E>, first: boolean, again: Again) => ReactNode;
@@ -209,7 +225,7 @@ export function EditDesk<E extends Any>({
                 recorded this, or own every right in it
               </label>
               <Button type="submit" variant="primary" disabled={!own}>
-                Edit it
+                {WORDS[noun].start}
               </Button>
             </div>
           )}
@@ -227,7 +243,11 @@ export function EditDesk<E extends Any>({
               <div className="podcast-head">
                 <div>
                   <h2>{p.name}</h2>
-                  <State item={p} summary={p.state === "done" ? summary(p as Done<E>) : ""} />
+                  <State
+                    item={p}
+                    busy={WORDS[noun].busy}
+                    summary={p.state === "done" ? summary(p as Done<E>) : ""}
+                  />
                 </div>
                 <div className="podcast-actions">
                   {p.state === "failed" && !failed && (
@@ -240,7 +260,8 @@ export function EditDesk<E extends Any>({
                       Try again
                     </Button>
                   )}
-                  {p.state === "done" && (
+                  {/* Each short has its own. */}
+                  {p.state === "done" && noun !== "shorts" && (
                     <a className="btn" href={`${api}/${p.id}?download`} download>
                       <Download aria-hidden="true" />
                       Download
@@ -252,6 +273,7 @@ export function EditDesk<E extends Any>({
                 </div>
               </div>
               {p.state === "working" && <Steps item={p} steps={steps} />}
+              {p.state === "working" && progress?.(p)}
               {p.state === "failed" && failed?.(p, (choices) => void act(p, "POST", choices))}
               {p.state === "done" &&
                 finished(p as Done<E>, p.id === first, (choices) => void act(p, "POST", choices))}
@@ -283,9 +305,9 @@ function Bar({ share, label }: { share: number; label: string }) {
   );
 }
 
-function State({ item: p, summary }: { item: Any; summary: string }) {
+function State({ item: p, busy, summary }: { item: Any; busy: string; summary: string }) {
   if (p.state === "failed") return <Status tone="danger">{p.message}</Status>;
-  if (p.state === "working") return <Status tone="working">Editing</Status>;
+  if (p.state === "working") return <Status tone="working">{busy}</Status>;
   if (p.state === "uploading")
     return (
       <Status tone="pending">
@@ -317,14 +339,23 @@ function Steps({ item: p, steps }: { item: Extract<Any, { state: "working" }>; s
   );
 }
 
-function Remove({ item: p, noun, onRemove }: { item: Any; noun: string; onRemove: () => void }) {
+function Remove({
+  item: p,
+  noun,
+  onRemove,
+}: {
+  item: Any;
+  noun: keyof typeof WORDS;
+  onRemove: () => void;
+}) {
+  const { item, made, run } = WORDS[noun];
   const working = p.state === "working";
   return (
     <Dialog
-      title={working ? "Stop and remove?" : `Remove this ${noun}?`}
+      title={working ? "Stop and remove?" : `Remove this ${item}?`}
       description={
-        (working ? "The edit stops now. " : "") +
-        "Studio's copy of the recording and its edit are deleted. Your own file stays where it is. This cannot be undone."
+        (working ? `The ${run} stops now. ` : "") +
+        `Studio's copy of the recording and ${made} are deleted. Your own file stays where it is. This cannot be undone.`
       }
       trigger={
         <Button variant="ghost" icon={Trash2} iconOnly>

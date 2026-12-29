@@ -7,6 +7,7 @@ import {
   Palette,
   PlugZap,
   Radar,
+  Scissors,
   ShieldCheck,
 } from "lucide-react";
 
@@ -39,6 +40,13 @@ export const SCREENS = [
     icon: Clapperboard,
     jump: "y",
     about: "Turn a clip you filmed into a reel with captions and graphics",
+  },
+  {
+    key: "shorts",
+    title: "Shorts",
+    icon: Scissors,
+    jump: "h",
+    about: "Turn one long recording of you into several finished shorts",
   },
   {
     key: "podcast",
