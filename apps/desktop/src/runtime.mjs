@@ -45,6 +45,8 @@ export async function start({ keys, STUDIO_SHELL_TOKEN }, Socket, port) {
   // Dashboard runtime resolves its brain root two levels above cwd.
   const cwd = join(dir, "apps/dashboard");
   await mkdir(cwd, { recursive: true });
+  // Its editors start programs from here, and keep their work two levels above cwd.
+  process.env.STUDIO_CODE_DIR = join(import.meta.dirname, "../..");
   const { rt, lite } = await open();
   globalThis.studioDb = Promise.resolve(rt.db);
   const socket = new Socket({ db: lite, host: "127.0.0.1", port, maxConnections: 10 });

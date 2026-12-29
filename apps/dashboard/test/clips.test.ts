@@ -1,9 +1,11 @@
 import type * as ChildProcess from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Transcript, type CutList } from "@studio/core";
 import { keepHeard } from "@studio/workflows/clip-words";
@@ -113,6 +115,29 @@ it("edits a clip in the look asked for, then again in another", async () => {
   const { env } = spawned.mock.calls[0]![1] as { env: Record<string, string> };
   expect(env).toMatchObject({ WHISPER_MODEL: join(home, "model.bin") });
   expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
+});
+
+it("runs the desktop app's own code and keeps the clips in the data folder", async () => {
+  vi.spyOn(process, "cwd").mockReturnValue(join(home, "apps/dashboard"));
+  vi.stubEnv("STUDIO_CLIP_DIR", undefined);
+  expect(clips.unavailable()).toContain("does not include the clip editor");
+  const code = join(import.meta.dirname, "../../..");
+  vi.stubEnv("STUDIO_CODE_DIR", code);
+  vi.stubEnv("REMOTION_BROWSER_EXECUTABLE", "/Studio.app/chrome");
+  expect(clips.unavailable()).toBeNull();
+  const { id } = (await (await begin({ look: "tape", language: "en" })).json()) as { id: string };
+  await PUT(ask("PUT", `/api/clip/${id}?from=0`, new Uint8Array(video)), at(id));
+  expect(await clips.list()).toMatchObject([{ id, state: "done" }]);
+  const [args, options] = spawned.mock.calls[0]! as [string[], object];
+  expect(existsSync(fileURLToPath(args[1]!))).toBe(true);
+  expect(args.slice(2)).toEqual([
+    join(code, "packages/workflows/src/footage/job.ts"),
+    join(home, ".studio/clips", id),
+  ]);
+  expect(options).toMatchObject({
+    cwd: home,
+    env: { REMOTION_BROWSER_EXECUTABLE: "/Studio.app/chrome" },
+  });
 });
 
 it("keeps the film it has when making it again fails", async () => {

@@ -55,6 +55,8 @@ function dependency(link) {
       "fixtures",
       "migrations",
       "package.json",
+      // Part of the fingerprint that tells one drawn scene from another.
+      "remotion-renderer.patch",
     ]) {
       const path = join(folder, name);
       if (existsSync(path)) copy(path, target(path));
@@ -85,12 +87,16 @@ const triple = {
   win32: "x86_64-pc-windows-msvc",
   linux: "x86_64-unknown-linux-gnu",
 }[process.platform];
-for (const platform of globSync(
-  "node_modules/.pnpm/@temporalio+core-bridge*/node_modules/@temporalio/core-bridge/releases/*",
-  { cwd: runtime },
-)) {
-  if (basename(platform) !== triple) rmSync(join(runtime, platform), { recursive: true });
-}
+// Both packages carry their native code for every system.
+for (const [builds, ours] of [
+  ["@temporalio+core-bridge*/node_modules/@temporalio/core-bridge/releases/*", triple],
+  [
+    "onnxruntime-node*/node_modules/onnxruntime-node/bin/napi-v3/*/*",
+    join(process.platform, process.arch),
+  ],
+])
+  for (const build of globSync("node_modules/.pnpm/" + builds, { cwd: runtime }))
+    if (!build.endsWith(ours)) rmSync(join(runtime, build), { recursive: true });
 copy(join(root, "tsconfig.base.json"), join(runtime, "tsconfig.base.json"));
 copy(
   join(import.meta.dirname, "../src/runtime.mjs"),
@@ -125,13 +131,12 @@ if (existsSync(join(runtime, "packages/agents/src/providers/settings.ts"))) {
     "pathToFileURL(process.env.STUDIO_PROVIDERS_FILE)",
   );
 }
-for (const file of ["renderer", "reel"]) {
-  relocate(
-    "render/src/driver/" + file + ".ts",
-    '["--import", "tsx"]',
-    '["--import", import.meta.resolve("tsx")]',
-  );
-}
+for (const file of [
+  "render/src/driver/renderer.ts",
+  "render/src/driver/reel.ts",
+  "media/src/podcast/listen.ts",
+])
+  relocate(file, '["--import", "tsx"', '["--import", import.meta.resolve("tsx")');
 
 // next.config.mjs externalizes these modules by absolute filename on the build host.
 const driver = createRequire(join(root, "packages/db/package.json"));
@@ -153,4 +158,9 @@ process.env.STUDIO_PROVIDERS_FILE = join(runtime, "providers.json");
 process.env.STUDIO_BRAIN_DIR = join(runtime, "brain");
 await import(pathToFileURL(join(runtime, "register.mjs")));
 await import(pathToFileURL(join(runtime, "packages/workflows/desktop.mjs")));
+// A render reads these files by name, so no import would miss one.
+const { pictureHash } = await import(
+  pathToFileURL(join(runtime, "packages/render/src/driver/checkpoint.ts"))
+);
+await pictureHash();
 console.log("Staged standalone dashboard and", visited.size, "runtime dependencies");

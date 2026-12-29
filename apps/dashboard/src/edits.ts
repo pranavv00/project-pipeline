@@ -14,6 +14,7 @@ import {
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { loadConfig } from "@studio/core";
 import { studioDirectories } from "@studio/storage";
@@ -78,7 +79,10 @@ export class EditError extends Error {
   }
 }
 
+/** Where Studio keeps what it makes. */
 export const root = () => resolve(process.cwd(), "../..");
+/** Where Studio's own code is. The desktop app's is inside the app, where nothing may be written. */
+const code = () => process.env.STUDIO_CODE_DIR || root();
 export const directories = () => studioDirectories(process.env, root());
 
 const shared = globalThis as typeof globalThis & { studioEdits?: Map<string, Promise<unknown>> };
@@ -108,6 +112,9 @@ async function groupOf(pid: number | undefined, folder: string) {
   });
   return stdout.split("\n").filter((line) => parseInt(line, 10) === pid && line.includes(folder));
 }
+/** Paths and switches the editors' programs need inside the desktop app. None is a key. */
+const DESKTOP = ["REMOTION_BROWSER_EXECUTABLE", "STUDIO_BRAIN_DIR", "STUDIO_PROVIDERS_FILE"];
+
 /** End the edit on record and every program it started, including ones that outlived it. */
 async function stop(folder: string) {
   const status = await readJson<Status<object>>(join(folder, "status.json"));
@@ -152,7 +159,7 @@ function isVideo(head: Buffer) {
 /** Everything one editor needs from the server: its recordings on disk, and the routes to them. */
 export function editStore<Asked extends object, Done extends object>(editor: Editor<Asked>) {
   const record = editor.noun + ".json";
-  const job = () => join(root(), editor.job);
+  const job = () => join(code(), editor.job);
 
   /** Why this server can never edit here, whatever is put on this computer. */
   function barred() {
@@ -162,8 +169,8 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     // Finding and stopping an edit relies on ps and process groups.
     if (process.platform === "win32")
       return `The ${editor.noun} editor does not run on Windows yet.`;
-    // A packaged build can carry the job without the editor it runs.
-    if (!existsSync(job()) || !existsSync(join(root(), editor.needs)))
+    // A server built without the desktop app's staging can carry the job without its editor.
+    if (!existsSync(job()) || !existsSync(join(code(), editor.needs)))
       return `This build does not include the ${editor.noun} editor. Start Studio from its source folder.`;
     return null;
   }
@@ -201,7 +208,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   }
 
   const isEdit = async (pid: number | undefined, folder: string) =>
-    (await groupOf(pid, folder)).some((line) => line.includes(job()));
+    (await groupOf(pid, folder)).some((line) => line.includes(editor.job));
 
   /** One recording as it stands. When making it again failed, its last film is still the answer. */
   async function read(id: string): Promise<Edit<Asked, Done>> {
@@ -363,10 +370,14 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     await mkdir(join(folder, "tmp"), { mode: 0o700 });
     // The edit needs no key or address, so it gets none of this server's environment.
     const env: Record<string, string | undefined> = { TMPDIR: join(folder, "tmp") };
-    for (const key of ["PATH", "HOME", "LANG"]) env[key] = process.env[key];
+    for (const key of ["PATH", "HOME", "LANG", ...DESKTOP]) env[key] = process.env[key];
     Object.assign(env, editor.env());
+    // https://www.electronjs.org/docs/latest/api/environment-variables#electron_run_as_node
+    if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
+    // By its full path, because the desktop app has no node_modules in its data folder.
+    const tsx = pathToFileURL(join(code(), "node_modules/tsx/dist/loader.mjs")).href;
     // Its own process group, so removing the recording also stops the FFmpeg it runs.
-    const child = spawn(process.execPath, ["--import", "tsx", job(), folder], {
+    const child = spawn(process.execPath, ["--import", tsx, job(), folder], {
       cwd: root(),
       detached: true,
       stdio: "ignore",
