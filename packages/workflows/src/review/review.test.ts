@@ -120,6 +120,22 @@ it.each([
     { packageArtifactId: pkg!.id, verdict: "pass" },
   ]);
 });
+it("holds a video whose sensitive words are only on screen", async () => {
+  const id = await rendered();
+  const plan = (await getLatestArtifact(rt.db, id, "scene_plan"))!;
+  const { scenes, ...rest } = plan.content as { scenes: { props: object }[] };
+  scenes[0]!.props = { headline: "Election results tonight" };
+  await saveArtifact(rt.db, {
+    videoId: id,
+    kind: "scene_plan",
+    content: { ...rest, scenes },
+    createdBy: "test",
+  });
+  expect(await runReview(reviewer(), id, fixture)).toMatchObject({
+    state: "needs_human",
+    hold: "sensitive_topic",
+  });
+});
 it("samples real frames, blocks a bad figure, and accepts the corrected version", async () => {
   const id = await rendered("automatic", false, 90);
   const blocked = await runReview(rt, id, demoOptions);

@@ -17,9 +17,17 @@ import { createTestDb, recordTestReview } from "@studio/db/testing";
 import { DiskStore } from "@studio/storage";
 import { unspokenNumber } from "../review/checks";
 import { demoOptions, demoRender } from "../review/demo";
-import { lastOrders } from "../review/inputs";
+import { footageProduction, lastOrders } from "../review/inputs";
 import { runReview } from "../review/activities";
 import { createRuntime } from "../runtime";
+import { createFootageActivities } from "./activities";
+import {
+  approvedClip,
+  makeClip,
+  patternRenderer,
+  placedTranscriber,
+  scriptedReviewer,
+} from "./fixture";
 
 const validPackage = {
   title: "40 lakh rupaye",
@@ -109,6 +117,47 @@ describe("footage packaging and review", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("holds a filmed video whose sensitive words only read as such on screen", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "footage-sensitive-"));
+    const db = await createTestDb();
+    try {
+      const clock = new ManualClock("2026-12-21T00:00:00Z");
+      await db.query("UPDATE brands SET autonomy_mode='automatic' WHERE id=$1", [DEMO_BRAND_ID]);
+      const rt = await createRuntime(
+        {},
+        { db, clock, store: new DiskStore(dir), agents: scriptedReviewer(db, clock, [undefined]) },
+      );
+      const file = join(dir, "clip.mp4");
+      await makeClip(file, 16);
+      const videoId = await approvedClip(rt, file, { look: "marker" });
+      // The pause in "lose: weight" hides the phrase in speech. The card draws it without the colon.
+      const said =
+        "Kya aap jaante hain ki sabse bada sawaal kya hai? Yeh baat maine khud dekhi hai doston. Pehle lose: weight karna tha, ab roz subah chalna hai. Yahi sach hai, aur yahi sabse badi baat hai. Aap bhi try karo.";
+      const acts = createFootageActivities(rt, {
+        transcriber: placedTranscriber(said, join(dir, "words.json")),
+        reelRenderer: patternRenderer,
+        cacheDir: join(dir, "chunks"),
+      });
+      expect(await acts.prepare({ videoId, checkSensitive: true })).toEqual({ ok: true });
+      expect(await acts.plan({ videoId, revision: 0, feedback: null })).toEqual({ ok: true });
+      expect((await acts.render({ videoId, revision: 0, feedback: null })).ok).toBe(true);
+      await applyVideoEvent(
+        db,
+        videoId,
+        { type: "render_completed" },
+        { actor: "test", at: clock.now() },
+      );
+      expect((await footageProduction(db, videoId))?.onScreen.join("\n")).toContain("lose weight");
+      expect(await runReview(rt, videoId, demoOptions)).toMatchObject({
+        state: "needs_human",
+        hold: "sensitive_topic",
+      });
+    } finally {
+      await db.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
 
   it("a generated reviewer input with no sources is still refused", () => {
     expect(

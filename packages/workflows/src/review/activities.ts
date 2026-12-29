@@ -290,6 +290,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           video.topic,
           data.transcript,
           ...data.captions,
+          ...data.onScreen,
           title,
           description,
           caption,
@@ -355,6 +356,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       detectSensitive(
         video.topic,
         ...data.captions,
+        ...data.onScreen,
         title,
         description,
         caption,
