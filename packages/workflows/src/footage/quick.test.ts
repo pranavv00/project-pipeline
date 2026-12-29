@@ -1,10 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { Transcript, type EditPlan } from "@studio/core";
 import { ffmpeg } from "@studio/media/ffmpeg";
 import { DEMO_WORDS, makeClip, patternRenderer, placedTranscriber } from "./fixture";
 import { quickEdit } from "./quick";
+import { correctedWords, keepCorrections, readHeard } from "./words";
 
 let dir: string;
 beforeAll(async () => {
@@ -45,3 +47,70 @@ it("says what a look needs when the speech does not have it", async () => {
     "Kya aap jaante hain kitna paisa bacha hai? Bahut saara rupaya. Yahi sach hai, aur yahi sabse bada sawaal hai.";
   await expect(edit("unfit", words, "data")).rejects.toThrow("The data look needs a number");
 }, 180_000);
+
+it("makes the film again with corrected words, without listening again", async () => {
+  const folder = join(dir, "fixed");
+  const listener = placedTranscriber(DEMO_WORDS, join(dir, "fixed.json"));
+  // The fifth word was too unclear to show, as whisper.cpp reports one.
+  const transcribe = vi.fn(async (input: Parameters<typeof listener.transcribe>[0]) => {
+    const heard = await listener.transcribe(input);
+    const { cutStartMs, cutEndMs } = heard.words[4]!;
+    return Transcript.parse({
+      ...heard,
+      words: heard.words.filter((_, i) => i !== 4),
+      gaps: [{ cutStartMs, cutEndMs, why: "low_confidence", detail: "kidna" }],
+    });
+  });
+  const plans: EditPlan[] = [];
+  const run = (request: Parameters<typeof quickEdit>[3]) =>
+    quickEdit(join(dir, "clip.mp4"), folder, join(dir, "fixed.mp4"), request, undefined, {
+      transcriber: { transcribe },
+      reelRenderer: () => {
+        const pattern = patternRenderer();
+        return {
+          ...pattern,
+          run: (job) => {
+            if (job.kind === "beat") plans.push(job.plan);
+            return pattern.run(job);
+          },
+        };
+      },
+    });
+  const clear = () =>
+    Promise.all(["db", "objects"].map((name) => rm(join(folder, name), { recursive: true })));
+  const captions = () => {
+    const { captions, transcript } = plans.at(-1)!;
+    return captions.groups
+      .flatMap((g) => transcript.words.slice(g.words.first, g.words.last + 1))
+      .map((w) => w.roman)
+      .join(" ");
+  };
+
+  const first = await run({ language: "hinglish" });
+  expect(captions()).toBe(DEMO_WORDS.replace("kitna ", ""));
+  const heard = (await readHeard(folder, "hinglish"))!.transcript;
+  expect(heard.words[4]).toMatchObject({ roman: "kidna", confidence: 0 });
+
+  const words = DEMO_WORDS.replace("40", "14").replace("sach", "chunav").split(" ");
+  await keepCorrections(folder, "hinglish", words);
+  await clear();
+  const again = await run({ language: "hinglish", keep: first.made });
+  expect(transcribe).toHaveBeenCalledTimes(1);
+  expect(captions()).toBe(words.join(" "));
+  // The figure on screen and the note about the subject read the corrected words too.
+  expect(plans.at(-1)!.beats.flatMap((b) => b.numbers)).toMatchObject([{ value: 1_400_000 }]);
+  expect(first.sensitive).toEqual([]);
+  expect(again).toMatchObject({ made: first.made, sensitive: ["election"] });
+  const times = (t: Transcript) => t.words.map((w) => [w.cutStartMs, w.cutEndMs]);
+  expect(times(plans.at(-1)!.transcript)).toEqual(times(heard));
+
+  // Another look keeps them. Another language is heard afresh and leaves them where they are.
+  await clear();
+  await run({ language: "hinglish", look: "minimal" });
+  expect(captions()).toBe(words.join(" "));
+  await clear();
+  await run({ language: "en", spellings: { sawaal: "Sawal" } });
+  expect(transcribe).toHaveBeenCalledTimes(2);
+  expect(captions()).toContain("bada Sawal hai.");
+  expect((await correctedWords(folder, "hinglish"))!.words[4]!.roman).toBe("kitna");
+}, 300_000);
