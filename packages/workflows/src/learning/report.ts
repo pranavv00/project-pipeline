@@ -135,7 +135,7 @@ export async function weeklyReport(
   const now = rt.clock.now();
   const { grew, dropped, totals } = comparison(
     await confirmedPosts(rt.db, scope, now),
-    (await observations(rt.db, scope, "24h")).filter(onCheckpoint),
+    (await observations(rt.db, scope, "24h")).filter((r) => r.captured <= now && onCheckpoint(r)),
     brand,
     start,
   );

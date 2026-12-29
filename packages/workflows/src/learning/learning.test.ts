@@ -254,6 +254,29 @@ it.each(["quota", "auth"])(
   },
 );
 
+it("counts no views from a reading that has not happened yet", async () => {
+  const s = await setup();
+  try {
+    await publish(s.db, 0);
+    await publish(s.db, 1);
+    for (const day of [1, 2]) {
+      s.clock.set(new Date(first + day * DAY));
+      await s.tick();
+    }
+    // Read back at a moment before the second post and its reading.
+    s.clock.set(new Date(first + DAY - HOUR));
+    expect(await weeklyReport(s.rt, "demo", undefined, s.root)).toContain(
+      "youtube — 1 post, views unavailable",
+    );
+    s.clock.set(new Date(first + DAY));
+    expect(await weeklyReport(s.rt, "demo", undefined, s.root)).toContain(
+      "youtube — 2 posts, 100 views across 1 post",
+    );
+  } finally {
+    await s.close();
+  }
+});
+
 it("never backfills a missed age or compares late counters with on-time samples", async () => {
   const s = await setup();
   try {
