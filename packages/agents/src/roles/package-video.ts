@@ -47,12 +47,16 @@ export async function packageVideo(
   return (await draftPackage(runner, videoId, script, brandName)).draft;
 }
 
-/** Like `packageVideo`, but also says whether the draft is the offline fallback. */
+/**
+ * Like `packageVideo`, but also says whether the draft is the offline fallback.
+ * `review` is why the last package of this same video was sent back.
+ */
 export async function draftPackage(
   runner: AgentRunner,
   videoId: VideoId,
   script: Narration,
   brandName?: string,
+  review?: string,
 ): Promise<PackagerResult> {
   const { language, workingTitle, lines } = script;
   const narration = lines.map((l) => l.text).join("\n");
@@ -65,9 +69,12 @@ export async function draftPackage(
     schema: PackageDraft,
     fixtureKey: fixtureKeyFor(language + " " + workingTitle),
     system: systemPrompt(
-      `Write native ${language} copy for this finished narration. Give ten distinct titles of at most 59 characters, scoring each 1–100 for clarity, specificity and appeal. No clickbait, unsupported promises, or invented numbers. Give a short summary, tags, hashtags with # and three distinct thumbnail headlines of at most four words each. Do not include URLs.`,
+      `Write native ${language} copy for this finished narration. Give ten distinct titles of at most 59 characters, scoring each 1–100 for clarity, specificity and appeal. No clickbait, unsupported promises, or invented numbers. Give a short summary, tags, hashtags with # and three distinct thumbnail headlines of at most four words each. Do not include URLs. Review feedback, when given, says why the last package was sent back. Fix every problem it lists.`,
     ),
-    prompt: dataBlock("narration", narration),
+    prompt: [
+      dataBlock("narration", narration),
+      ...(review ? [dataBlock("review feedback", review)] : []),
+    ].join("\n\n"),
     offline: () => {
       fallback = true;
       return offlinePackage(script);

@@ -76,6 +76,14 @@ export interface ReviewOptions {
   inspect?: typeof inspectMedia;
 }
 
+/** Why the reviewer sent the last package back, when it packaged these same renders. */
+async function packageComplaint(db: Queryable, videoId: VideoId, signature: string) {
+  const review = (await listReviews(db, videoId)).at(-1);
+  if (review?.sendBackTo !== "packager") return undefined;
+  const pkg = await getLatestArtifact(db, videoId, "package");
+  return pkg?.meta.signature === signature ? review.summary : undefined;
+}
+
 async function latestEvent(db: Queryable, videoId: VideoId) {
   const { rows } = await db.query<{ id: number }>(
     "SELECT id FROM video_events WHERE video_id=$1 ORDER BY id DESC LIMIT 1",
@@ -425,6 +433,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
           videoId,
           data.origin === "footage" ? data.narration : data.script,
           brand.name,
+          await packageComplaint(db, videoId, data.signature),
         );
         // A generated video's covers use the look its scenes were planned with.
         const planned = (await getLatestArtifact(db, videoId, "scene_plan"))?.meta.tokens;

@@ -84,6 +84,31 @@ it.each([
     { sendBackTo: to, minScore: 2, verdict: "send_back" },
   ]);
 });
+it("tells the packager why its last package was sent back, and only for the same renders", async () => {
+  const id = await rendered();
+  const prompts: string[] = [];
+  const review = (low?: ReviewCheck) => {
+    const { agents, ...rest } = reviewer(low);
+    const spy: Runtime["agents"] = {
+      mode: agents.mode,
+      run: (request) => {
+        if (request.role === "packager") prompts.push(request.prompt);
+        return agents.run(request);
+      },
+    };
+    return runReview({ ...rest, agents: spy }, id, fixture);
+  };
+  await review("policy");
+  await review("facts");
+  expect(await getVideo(rt.db, id)).toMatchObject({ state: "approved" });
+  await demoRender(rt, id, 50);
+  await review();
+  const [first, second, third] = prompts;
+  expect(first).not.toContain("Repair policy");
+  expect(second).toContain("Repair policy");
+  expect(second!.replace(/<data [\s\S]*?<\/data>/g, "")).not.toContain("Repair policy");
+  expect(third).toBe(first);
+});
 it("stops after exactly three reworks", async () => {
   const id = await rendered();
   for (let i = 1; i <= 3; i++)
