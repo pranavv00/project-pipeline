@@ -208,10 +208,13 @@ async function finished(words = true) {
   await writeFile(join(made, "progress.json"), JSON.stringify(list));
   await writeFile(join(made, ID + ".mp4"), "the film");
   await writeFile(join(home, "shorts", id, "status.json"), JSON.stringify({ state: "done" }));
+  const rests = spoken(TALK)
+    .filter((w) => /[.?]$/.test(w.heard))
+    .map(({ sourceEndMs: at }) => ({ sourceStartMs: at, sourceEndMs: at + 100 }));
   await mkdir(join(made, "listen-en"));
   await writeFile(
     join(made, "listen-en", "heard.json"),
-    JSON.stringify({ words: spoken(TALK), quiet: [] }),
+    JSON.stringify({ words: spoken(TALK), quiet: rests }),
   );
   if (words) {
     const transcript = Transcript.parse({

@@ -15,7 +15,7 @@ To carry on with the ones that are missing, press **Try again**. With **Change t
 Every finished short has two buttons. Both make only that short again. The other shorts stay as they are.
 
 - **Fix the words** opens what you say in that short, in the same editor as [Your clip](footage.md#fix-a-word-it-misheard). Studio does not listen again. A name you ask it to always write your way is remembered for both screens.
-- **Move the start or end** moves each edge by one whole sentence, earlier or later. A short runs from 5 to 90 seconds and is always cut in the pause beside a word. Studio listens to the new stretch, and words you fixed stay fixed where it hears them the same. A moved short may share a sentence with another one.
+- **Move the start or end** moves each edge by one whole sentence, earlier or later. A short runs from 5 to 90 seconds and is only cut in a pause, so two sentences said without one move together. Studio listens to the new stretch, and words you fixed stay fixed where it hears them the same. A moved short may share a sentence with another one.
 
 The short you have plays on until the new one is finished. If the remake fails, you keep it and see the reason. **Try again** later leaves a short you changed as it is.
 

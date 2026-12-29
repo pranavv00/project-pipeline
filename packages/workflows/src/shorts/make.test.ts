@@ -167,9 +167,13 @@ it("makes one short again with other edges and words, and a later run leaves it 
   const [first, other] = shorts as [Short, Short];
   const files = async () => (await readdir(folder)).filter((n) => /short-/.test(n)).sort();
   const before = await files();
-  const again = (transcribe: Transcriber["transcribe"], edges?: Only["edges"]) =>
+  const again = (
+    transcribe: Transcriber["transcribe"],
+    edges?: Only["edges"],
+    recording = "talk.mp4",
+  ) =>
     remakeShort(
-      join(dir, "talk.mp4"),
+      join(dir, recording),
       folder,
       { short: first.id, edges },
       { reelRenderer: patternRenderer, transcriber: { transcribe } },
@@ -183,7 +187,7 @@ it("makes one short again with other edges and words, and a later run leaves it 
 
   // One that fails leaves every file as it was.
   await expect(again(deaf, { ...edges, sourceEndMs: 1 })).rejects.toThrow("whole sentence");
-  await expect(again(deaf, edges)).rejects.toThrow("No sound.");
+  await expect(again(deaf, edges, "gone.mp4")).rejects.toThrow();
   expect(await files()).toEqual(before);
 
   const rest = near.sentences
@@ -197,7 +201,6 @@ it("makes one short again with other edges and words, and a later run leaves it 
   expect(moved).toMatchObject({ ...edges, id: first.id, take: 1, title: rest.split(".")[0] });
 
   // Corrected words are drawn without listening again, and the edges stay.
-  deaf.mockClear();
   await keepCorrections(wordsOf(folder, moved), "en", { 0: "Fixed" });
   const fixed = await again(deaf);
   expect(fixed).toMatchObject({

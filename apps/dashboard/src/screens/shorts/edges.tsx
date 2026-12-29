@@ -115,7 +115,7 @@ function Mover({
       </div>
       <p role="status">
         About <span className="figure">{clock(length(first, last))}</span> long. A short can run
-        from 5 to 90 seconds.
+        from 5 to 90 seconds, and is only cut where you pause.
       </p>
       <div className="clip-again">
         <span className="faint">
