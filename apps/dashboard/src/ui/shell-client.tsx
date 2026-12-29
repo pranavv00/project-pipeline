@@ -1,5 +1,5 @@
 "use client";
-import { Menu as MenuIcon, OctagonPause, Play, Search, WifiOff, X } from "lucide-react";
+import { LogIn, Menu as MenuIcon, OctagonPause, Play, Search, WifiOff, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -16,6 +16,7 @@ import {
 } from "react";
 import { switchPublishing } from "../actions";
 import { chord } from "./chord";
+import { ask, type Connection } from "./connection";
 import { Dialog, DialogClose, ToastProvider, TooltipProvider, since, useToast } from "./overlays";
 import { Banner, Button, CountBadge, Dot, Kbd } from "./parts";
 import { SCREENS, screenOf } from "./screens";
@@ -26,7 +27,7 @@ import { WORKER_SILENT_MS, freshnessTone } from "./tone";
 interface Live {
   /** Browser time (ms, corrected to the server clock) when the data on screen was last confirmed current. */
   updatedAt: number;
-  online: boolean;
+  connection: Connection;
   /** Browser time corrected to the server clock, ticking once a second. */
   now: number;
   /** When the worker last checked in, or null if it never has. */
@@ -34,16 +35,19 @@ interface Live {
   /** True while a refresh is in flight. */
   refreshing: boolean;
   refresh: () => void;
+  /** Ask the server now, after a change failed, to say why. */
+  check: () => Promise<Connection>;
   /** A screen reports the server time its data was read at. */
   mark: (at: string) => void;
 }
 const LiveContext = createContext<Live>({
   updatedAt: 0,
-  online: true,
+  connection: "online",
   now: 0,
   heartbeat: null,
   refreshing: false,
   refresh: () => {},
+  check: () => Promise.resolve("online"),
   mark: () => {},
 });
 /** The live connection: when the screen was last confirmed current, and whether the server answers. */
@@ -73,7 +77,7 @@ export function LiveProvider({
   const last = useRef(stamp);
   const [updatedAt, setUpdatedAt] = useState(serverMs);
   const [now, setNow] = useState(serverMs);
-  const [online, setOnline] = useState(true);
+  const [connection, setConnection] = useState<Connection>("online");
   // It changes every minute, so it comes with the poll and never refreshes the screen by itself.
   const [heartbeat, setHeartbeat] = useState(firstBeat);
   const [refreshing, start] = useTransition();
@@ -88,30 +92,25 @@ export function LiveProvider({
   const refresh = useCallback(() => start(() => router.refresh()), [router]);
   const mark = useCallback((at: string) => setUpdatedAt((u) => Math.max(u, +new Date(at))), []);
 
+  const check = useCallback(async () => {
+    const { connection, body } = await ask();
+    setConnection(connection);
+    if (!body) return connection;
+    setHeartbeat(body.heartbeat);
+    skew.current = +new Date(body.now) - Date.now();
+    if (body.stamp !== last.current) {
+      last.current = body.stamp;
+      refresh();
+    } else setUpdatedAt(+new Date(body.now));
+    return connection;
+  }, [refresh]);
+
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
       if (document.visibilityState !== "visible") return schedule();
-      try {
-        const res = await fetch("/api/live", { cache: "no-store" });
-        if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as {
-          stamp: string;
-          heartbeat: string | null;
-          now: string;
-        };
-        if (stopped) return;
-        setOnline(true);
-        setHeartbeat(body.heartbeat);
-        skew.current = +new Date(body.now) - Date.now();
-        if (body.stamp !== last.current) {
-          last.current = body.stamp;
-          refresh();
-        } else setUpdatedAt(+new Date(body.now));
-      } catch {
-        if (!stopped) setOnline(false);
-      }
+      await check();
       schedule();
     }
     function schedule() {
@@ -130,7 +129,7 @@ export function LiveProvider({
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [refresh]);
+  }, [check]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now() + skew.current), 1000);
@@ -140,14 +139,15 @@ export function LiveProvider({
   const value = useMemo(
     () => ({
       updatedAt,
-      online,
+      connection,
       now: Math.max(now, updatedAt),
       heartbeat,
       refreshing,
       refresh,
+      check,
       mark,
     }),
-    [updatedAt, online, now, heartbeat, refreshing, refresh, mark],
+    [updatedAt, connection, now, heartbeat, refreshing, refresh, check, mark],
   );
   return (
     <LiveContext.Provider value={value}>
@@ -173,8 +173,25 @@ const STALE_MS = 60_000;
  * every screen the moment that stops being true.
  */
 export function LiveNotice() {
-  const { updatedAt, now, online } = useLive();
+  const { updatedAt, now, connection } = useLive();
   const age = now - updatedAt;
+  if (connection === "signed_out")
+    return (
+      <Banner
+        tone="attention"
+        icon={LogIn}
+        // A new tab, so a decision still waiting and words half typed stay on this page.
+        action={
+          <a className="btn btn-sm" href="/session" target="_blank" rel="noreferrer">
+            Sign in
+          </a>
+        }
+      >
+        <b>You are signed out.</b> Sign in opens in a new tab. This page keeps your place, and a
+        decision waiting here is sent once you are back.
+      </Banner>
+    );
+  const online = connection === "online";
   if (online && age <= STALE_MS) return null;
   return (
     <Banner tone={online ? "pending" : "danger"} icon={WifiOff}>
@@ -186,16 +203,16 @@ export function LiveNotice() {
 
 /** The rail footer: is this console's server answering, and is the publisher alive. */
 export function LiveStatus() {
-  const { online, now, heartbeat } = useLive();
+  const { connection, now, heartbeat } = useLive();
   const beat = heartbeat ? now - +new Date(heartbeat) : null;
   const beatTone = freshnessTone(beat, WORKER_SILENT_MS);
   // One line when all is well; the server line appears only when it stops answering.
   return (
     <div className="rail-status">
-      {!online && (
+      {connection !== "online" && (
         <div>
-          <Dot tone="danger" />
-          <span>Server not answering</span>
+          <Dot tone={connection === "offline" ? "danger" : "attention"} />
+          <span>{connection === "offline" ? "Server not answering" : "Signed out"}</span>
         </div>
       )}
       <div title="The publisher writes a heartbeat each time it checks for posts to send">
