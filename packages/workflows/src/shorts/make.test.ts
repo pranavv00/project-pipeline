@@ -1,0 +1,173 @@
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import type { ShortsProgress } from "@studio/core";
+import type { Listener } from "@studio/media";
+import { ffmpeg } from "@studio/media/ffmpeg";
+import { patternRenderer, placedTranscriber } from "../footage/fixture";
+import { filmOf, makeShorts, type ShortsRequest } from "./make";
+
+// Three subjects of 20 seconds, each a tone with short rests that stops for two seconds at the end.
+const SUBJECTS = [
+  "Why do people quit a habit so soon? The early reward is gone. It feels like work. They stop after two weeks. Make it tiny and keep going every single day. One page is enough for anyone who is busy.",
+  "40 percent of my salary was gone by the tenth. I wrote down every payment for a month. Food delivery was the biggest one. That amount now sits in another account. When it is empty we cook at home and save.",
+  "Never keep a phone next to your bed. Mine sleeps in the kitchen now. An alarm clock costs very little. The first nights were strange and quiet. By the weekend we fell asleep twenty minutes faster.",
+];
+const PART_MS = 20_000;
+let dir: string;
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "make-shorts-"));
+  await ffmpeg([
+    ...["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=61"],
+    ...["-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000:duration=61"],
+    ...["-af", "volume='if(gt(mod(t,20),18),0,if(lt(mod(t,4),3.4),0.5,0))':eval=frame"],
+    ...["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"],
+    join(dir, "talk.mp4"),
+  ]);
+}, 60_000);
+afterAll(() => rm(dir, { recursive: true, force: true }));
+
+/** Says the subjects in the first 17 seconds of every 20, whatever parts it is asked for. */
+const hear = vi.fn<Listener["hear"]>((_voice, part) =>
+  Promise.resolve(
+    SUBJECTS.flatMap((text, subject) => {
+      const words = text.split(" ");
+      const each = 17_000 / words.length;
+      return words.map((word, i) => ({
+        ...{ heard: word, roman: word, confidence: 0.9 },
+        sourceStartMs: Math.round(subject * PART_MS + i * each),
+        sourceEndMs: Math.round(subject * PART_MS + (i + 1) * each - 20),
+      }));
+    }).filter((w) => w.sourceStartMs >= part.sourceStartMs && w.sourceStartMs < part.sourceEndMs),
+  ),
+);
+beforeEach(() => void hear.mockClear());
+
+/** Captions in the order the shorts are made. `null` stands for a transcriber that breaks. */
+function run(
+  folder: string,
+  spoken: (string | null)[],
+  request: Partial<ShortsRequest> = {},
+  onChange: (now: ShortsProgress) => void = () => {},
+) {
+  const steps: number[] = [];
+  const made = makeShorts(
+    join(dir, "talk.mp4"),
+    join(dir, folder),
+    { count: 3, lengthSec: 30, language: "en", look: "kinetic", ...request },
+    { onStep: (step) => steps.push(step), onChange: (now) => onChange(structuredClone(now)) },
+    {
+      listener: { hear },
+      reelRenderer: patternRenderer,
+      transcriber: {
+        async transcribe(input) {
+          const words = spoken.shift();
+          if (!words) throw new Error("The captions could not be written.\n at line 3");
+          return placedTranscriber(words, join(dir, folder, "words.json")).transcribe(input);
+        },
+      },
+    },
+  );
+  return { made, steps };
+}
+
+it("makes three shorts, tells how each is going, and goes on past one that fails", async () => {
+  const seen: string[] = [];
+  // One edit tries three times before it gives up.
+  const { made, steps } = run(
+    "mixed",
+    [SUBJECTS[0]!, null, null, null, SUBJECTS[2]!],
+    {},
+    ({ shorts }) => seen.push(shorts.map((s) => s.state).join(" ")),
+  );
+  const { shorts, recordingMs, heardMs } = await made;
+  expect(steps).toEqual([0, 1, 2]);
+  expect([recordingMs, heardMs]).toEqual([61_000, 61_000]);
+  expect([...new Set(seen)].filter(Boolean)).toEqual([
+    "waiting waiting waiting",
+    "working waiting waiting",
+    "done waiting waiting",
+    "done working waiting",
+    "done failed waiting",
+    "done failed working",
+    "done failed done",
+  ]);
+  expect(shorts[1]).toMatchObject({
+    message: expect.stringMatching(/The captions could not be written\.$/) as string,
+  });
+  for (const short of [shorts[0]!, shorts[2]!]) {
+    expect(short).toMatchObject({ state: "done", made: "kinetic", sensitive: [] });
+    await ffmpeg([
+      "-v",
+      "error",
+      "-xerror",
+      "-i",
+      filmOf(join(dir, "mixed"), short.id),
+      "-f",
+      "null",
+      "-",
+    ]);
+  }
+
+  // Again: the finished two are kept as they are, and nothing is heard twice.
+  hear.mockClear();
+  const film = filmOf(join(dir, "mixed"), shorts[0]!.id);
+  const { mtimeMs } = await stat(film);
+  const second = await run("mixed", [SUBJECTS[1]!]).made;
+  expect(second.shorts.map((s) => s.state)).toEqual(["done", "done", "done"]);
+  expect(hear).not.toHaveBeenCalled();
+  expect((await stat(film)).mtimeMs).toBe(mtimeMs);
+  expect((await readdir(join(dir, "mixed"))).filter((name) => name.startsWith("work-"))).toEqual(
+    [],
+  );
+
+  // Fewer of them: the films nothing shows any more are gone.
+  const one = await run("mixed", [], { count: 1 }).made;
+  expect(one.shorts).toEqual(second.shorts.slice(0, 1));
+  const films = (await readdir(join(dir, "mixed"))).filter((name) => name.endsWith(".mp4"));
+  expect(films).toEqual([one.shorts[0]!.id + ".mp4"]);
+}, 300_000);
+
+it("carries on after a crash with the parts it had heard and the shorts it had finished", async () => {
+  hear.mockImplementationOnce(hear.getMockImplementation()!).mockImplementationOnce(() => {
+    throw new Error("Power cut");
+  });
+  await expect(run("crash", []).made).rejects.toThrow("Power cut");
+  const heard = hear.mock.calls.length;
+  expect(heard).toBe(2);
+
+  hear.mockClear();
+  // It stops for good while the second short is in the making, as a killed process does.
+  const stopped = run("crash", [SUBJECTS[0]!], {}, ({ shorts }) => {
+    if (shorts[1]?.state === "working") throw new Error("Killed");
+  });
+  await expect(stopped.made).rejects.toThrow("Killed");
+  expect(hear.mock.calls.map(([, part]) => part.sourceStartMs)).not.toContain(0);
+
+  hear.mockClear();
+  const { shorts } = await run("crash", [SUBJECTS[1]!, SUBJECTS[2]!]).made;
+  expect(shorts.map((s) => s.state)).toEqual(["done", "done", "done"]);
+  expect(hear).not.toHaveBeenCalled();
+}, 300_000);
+
+it("changes a look that cannot show fast speech, but never one you chose", async () => {
+  const fast = SUBJECTS[0]! + " " + SUBJECTS[2]!;
+  const chosen = run("chosen", [fast], { count: 1, look: "data" });
+  await expect(chosen.made).rejects.toThrow("You speak too fast here for the captions of the data");
+  const { shorts } = await run("picked", [fast, fast, fast], { count: 1, look: undefined }).made;
+  expect(shorts[0]).toMatchObject({ state: "done", made: "kinetic" });
+}, 300_000);
+
+it("says so when nothing can be made", async () => {
+  await expect(run("none", []).made).rejects.toThrow(
+    /^No short could be finished\. The first one stopped here: .*The captions could not be written\.$/,
+  );
+  hear.mockResolvedValue([]);
+  await expect(run("silent", [], { language: "hi" }).made).rejects.toThrow("no usable words");
+  // Twenty seconds of Hindi can be more than Whisper writes in one answer.
+  const lengths = hear.mock.calls
+    .filter(([, , language]) => language === "hi")
+    .map(([, part]) => part.sourceEndMs - part.sourceStartMs);
+  expect(Math.max(...lengths)).toBeLessThan(14_000);
+}, 120_000);
