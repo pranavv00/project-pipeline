@@ -34,6 +34,11 @@ export interface MomentRequest {
 
 /** Shorter than this, a stretch is a remark and not yet a short. */
 export const MIN_MOMENT_MS = 15_000;
+/** What a person may ask for when they move an edge. The 90 seconds leave room for SLACK_MS. */
+export const SHORT_MIN_MS = 5_000;
+/** Room for the silence kept at both ends and the recogniser's error, so a short keeps its limit. */
+export const SLACK_MS = 600;
+export const SHORT_MAX_MS = 90_000 - SLACK_MS;
 /** The weakest opening signal in scoreHooks, a one-line instruction, scores this. */
 const STRONG = 0.8;
 /** With the pauses cut, words this far apart mean speech nobody could make out, or music. */
@@ -98,6 +103,12 @@ function titleOf(words: TranscriptWord[]) {
     title += (title && " ") + roman;
   }
   return title.replace(/[.,;:]$/, "");
+}
+
+/** The title of a clip by its own words. */
+export function titleIn(words: TranscriptWord[]) {
+  const opening = analyseSpeech({ words }).beats[0]?.words;
+  return opening && titleOf(words.slice(opening.first, opening.last + 1));
 }
 
 const OPENINGS: Record<string, string> = {
@@ -302,6 +313,149 @@ function roomAround(
       : Math.min(recordingMs, end + ROOM_MS, Math.round((end + after) / 2)),
   };
 }
+
+/** A rest further than this from the end of a word does not follow it. */
+const DRIFT_MS = 1200;
+
+/**
+ * The rest that follows each word, if one does. Beside quick speech a recogniser's times can drift
+ * by more than half a second, and then the nearest rest is often another word's. The drift itself
+ * changes slowly, so rests and words are matched in order, with as little change of it as possible.
+ */
+function restsAfter(words: readonly TranscriptWord[], quiet: readonly Quiet[]) {
+  interface Match {
+    word: number;
+    rest: Quiet | null;
+    drift: number;
+    cost: number;
+    before: Match | null;
+  }
+  let open: Match[] = [{ word: -1, rest: null, drift: 0, cost: 0, before: null }];
+  let from = 0;
+  for (const rest of quiet) {
+    while (from < words.length && words[from]!.sourceEndMs < rest.sourceStartMs - DRIFT_MS) from++;
+    const next = new Map<number, Match>();
+    const add = (match: Match) => {
+      const same = next.get(match.word);
+      if (!same || match.cost < same.cost) next.set(match.word, match);
+    };
+    // A rest can also be a hesitation, or part of a word.
+    for (const match of open) add({ ...match, cost: match.cost + 600 });
+    for (let word = from; word < words.length; word++) {
+      const said = words[word]!;
+      const drift = rest.sourceStartMs - said.sourceEndMs;
+      if (drift < -DRIFT_MS) break;
+      const mark = isStop(said) ? 0 : /[,;:]$/.test(said.heard) ? 150 : 500;
+      for (const before of open)
+        if (before.word < word) {
+          const change = before.rest ? Math.abs(drift - before.drift) : 0;
+          const cost = before.cost + mark + change + 0.3 * Math.abs(drift);
+          add({ word, rest, drift, cost, before });
+        }
+    }
+    const least = Math.min(...[...next.values()].map((m) => m.cost));
+    open = [...next.values()].filter((m) => m.cost < least + 3000);
+  }
+  const rests: (Quiet | undefined)[] = words.map(() => undefined);
+  let match: Match | null = open.reduce((a, b) => (b.cost < a.cost ? b : a));
+  for (; match?.rest; match = match.before) rests[match.word] = match.rest;
+  return rests;
+}
+
+/** What is said between two pauses: a sentence, or more when they follow without a pause. */
+export interface Sentence extends Quiet {
+  text: string;
+  /** Its words on the clock with the pauses cut. */
+  cutStartMs: number;
+  cutEndMs: number;
+}
+/** The sentences a short can be moved to, with the places of the ones it starts and ends on now. */
+export interface Edges {
+  sentences: Sentence[];
+  first: number;
+  last: number;
+}
+
+/**
+ * Every sentence near enough to a short to start or end it. Its `source` times are where a short is
+ * cut, which is always in a pause. The edges the short has now stay as they are.
+ */
+export function edgesAround(
+  heard: readonly TranscriptWord[],
+  quiet: readonly Quiet[],
+  recordingMs: number,
+  short: Quiet,
+): Edges | null {
+  const inside = heard.filter(
+    (w) => w.sourceEndMs > short.sourceStartMs && w.sourceStartMs < short.sourceEndMs,
+  );
+  if (!inside.length) return null;
+  const from = inside[0]!.cutStartMs - SHORT_MAX_MS,
+    to = inside.at(-1)!.cutEndMs + SHORT_MAX_MS;
+  const words = closeSentences(heard, pausesAfter(heard, quiet));
+  const rests = restsAfter(words, quiet);
+  const all: (Sentence & { startOff: number; endOff: number; pause: boolean })[] = [];
+  let first = 0;
+  words.forEach((word, last) => {
+    if (!isStop(word) && last < words.length - 1) return;
+    const said = words.slice(first, last + 1);
+    const { cutStartMs } = said[0]!,
+      { cutEndMs } = word;
+    if (cutEndMs >= from && cutStartMs <= to) {
+      const room = roomAround(words, first, last, quiet, recordingMs);
+      const before = rests[first - 1],
+        after = rests[last];
+      const sourceStartMs = before
+        ? Math.max(before.sourceStartMs, before.sourceEndMs - ROOM_MS)
+        : room.sourceStartMs;
+      const sourceEndMs = after
+        ? Math.min(after.sourceEndMs, after.sourceStartMs + ROOM_MS)
+        : room.sourceEndMs;
+      const off = (edge: keyof Quiet, at: number) =>
+        Math.min(Math.abs(at - short[edge]), Math.abs(room[edge] - short[edge]));
+      all.push({
+        ...{ sourceStartMs, sourceEndMs, cutStartMs, cutEndMs },
+        text: said.map((w) => w.roman).join(" "),
+        startOff: off("sourceStartMs", sourceStartMs),
+        endOff: off("sourceEndMs", sourceEndMs),
+        pause: !!after || last === words.length - 1,
+      });
+    }
+    first = last + 1;
+  });
+  const least = (offs: number[]) => offs.indexOf(Math.min(...offs));
+  const start = least(all.map((s) => s.startOff)),
+    end = least(all.map((s) => s.endOff));
+  all[start]!.sourceStartMs = short.sourceStartMs;
+  all[end]!.sourceEndMs = short.sourceEndMs;
+
+  const near: Edges = { sentences: [], first: 0, last: 0 };
+  all.forEach(({ startOff: _, endOff: __, pause: ___, ...sentence }, i) => {
+    const open = near.sentences.at(-1);
+    // Without a pause between them, a cut there would fall inside a word.
+    if (open && !all[i - 1]!.pause && i !== start && i - 1 !== end) {
+      open.text += " " + sentence.text;
+      open.sourceEndMs = sentence.sourceEndMs;
+      open.cutEndMs = sentence.cutEndMs;
+    } else near.sentences.push(sentence);
+    if (i === start) near.first = near.sentences.length - 1;
+    if (i === end) near.last = near.sentences.length - 1;
+  });
+  return near;
+}
+
+/** The short with other edges, or null when they are not sentence edges or it would not fit. */
+export function moveShort<S extends Moment>(short: S, { sentences }: Edges, to: Quiet): S | null {
+  const first = sentences.find((s) => s.sourceStartMs === to.sourceStartMs),
+    last = sentences.find((s) => s.sourceEndMs === to.sourceEndMs);
+  if (!first || !last) return null;
+  const lengthMs = last.cutEndMs - first.cutStartMs;
+  if (lengthMs < SHORT_MIN_MS || lengthMs > SHORT_MAX_MS) return null;
+  const { sourceStartMs, sourceEndMs } = to;
+  const reason = "You chose where it starts and ends.";
+  return { ...short, sourceStartMs, sourceEndMs, lengthMs, reason };
+}
+
 const middle = (q: Quiet) => (q.sourceStartMs + q.sourceEndMs) / 2;
 const length = (q: Quiet) => q.sourceEndMs - q.sourceStartMs;
 const distance = (q: Quiet, at: number) => Math.max(0, q.sourceStartMs - at, at - q.sourceEndMs);
@@ -317,6 +471,10 @@ export type Short = Moment & { id: string } & (
         made: string;
         /** Subjects to think about before posting it. */
         sensitive: string[];
+        /** How many times it was made again. Each time has a film and words of its own. */
+        take?: number;
+        /** Why the last try at making it again failed. The film is the one before it. */
+        problem?: string;
       }
     | { state: "failed"; message: string }
   );

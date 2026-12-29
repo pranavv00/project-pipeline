@@ -55,7 +55,7 @@ Checked against the code on 2026-12-29. The first three have briefs.
 - **The token-efficiency evals** (`te1`). `pnpm studio usage` and prompt-cache counts exist (PR #98). There is no `packages/agents/evals/`, so by default every role still runs on the same model.
 - **The film remake proof** (`lf12`), which compares a remade documentary opening with the example. It has no code.
 - **Taking a booked post off the schedule in the dashboard.** The publisher can pull a video, but no screen or command calls it, and the worker would book a reviewed video again within a minute.
-- **Editing one short.** You cannot correct the words of a short or move where it starts and ends. No recording of a real person, no Hindi recording and no recording near the three-hour limit has been put through Shorts yet.
+- **Editing one short.** You can correct the words of a finished short and move its start and end by whole sentences, and only that short is made again. You cannot cut inside a sentence. No recording of a real person, no Hindi recording and no recording near the three-hour limit has been put through Shorts yet.
 - **Storing the Instagram permalink.** The adapter reads it to confirm a post and then drops it, so the dashboard cannot link to an Instagram post. A YouTube link is built from the post's ID.
 
 ## How to run

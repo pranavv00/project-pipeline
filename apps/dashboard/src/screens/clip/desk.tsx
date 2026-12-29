@@ -18,6 +18,8 @@ const LANGUAGES = [
   ["hi", "Hindi"],
 ] as const;
 
+const wordsAt = (c: Clip) => `/api/clip/${c.id}/words`;
+
 /** Why Studio picks a look, after the rules in @studio/core's chooseLook. The rest are never its pick. */
 const WHY: Partial<Record<Look["id"], string>> = {
   data: "you say two numbers or more",
@@ -56,7 +58,7 @@ export function ClipDesk({
         c.size > 0 && (
           <div className="clip-failed">
             <Remake clip={c} look={c.look} again={again} looks={looks} />
-            {heard.includes(c.id) && <FixWords clip={c} heard />}
+            {heard.includes(c.id) && <FixWords id={c.id} url={wordsAt(c)} heard />}
           </div>
         )
       }
@@ -234,7 +236,18 @@ function Film({
             with that in mind before you post it.
           </Status>
         )}
-        <FixWords clip={c} heard={heard} film={film} />
+        <FixWords
+          id={c.id}
+          url={wordsAt(c)}
+          heard={heard}
+          film={film}
+          missing={
+            <p role="status">
+              This clip was edited before Studio kept its words. Edit it once more with Try another
+              look, in any look, then you can fix them here.
+            </p>
+          }
+        />
         <Remake clip={c} look={c.made} again={again} looks={looks} />
       </div>
     </div>

@@ -1,12 +1,14 @@
-import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import type { ShortsProgress } from "@studio/core";
-import type { Listener } from "@studio/media";
+import type { Short, ShortsProgress } from "@studio/core";
+import type { Listener, Transcriber } from "@studio/media";
 import { ffmpeg } from "@studio/media/ffmpeg";
 import { patternRenderer, placedTranscriber } from "../footage/fixture";
-import { filmOf, makeShorts, type ShortsRequest } from "./make";
+import { keepCorrections } from "../footage/words";
+import { edgesOf, filmOf, readShorts, wordsOf, type Only } from "./kept";
+import { makeShorts, remakeShort, type ShortsRequest } from "./make";
 
 // Three subjects of 20 seconds, each a tone with short rests that stops for two seconds at the end.
 const SUBJECTS = [
@@ -103,7 +105,7 @@ it("makes three shorts, tells how each is going, and goes on past one that fails
       "error",
       "-xerror",
       "-i",
-      filmOf(join(dir, "mixed"), short.id),
+      filmOf(join(dir, "mixed"), short),
       "-f",
       "null",
       "-",
@@ -117,7 +119,7 @@ it("keeps finished shorts when it runs again, until a run makes others", async (
   ) as ShortsProgress;
 
   // The finished two are kept as they are, and nothing is heard twice.
-  const film = filmOf(join(dir, "mixed"), shorts[0]!.id);
+  const film = filmOf(join(dir, "mixed"), shorts[0]!);
   const { mtimeMs } = await stat(film);
   const second = await run("mixed", [SUBJECTS[1]!]).made;
   expect(second.shorts.map((s) => s.state)).toEqual(["done", "done", "done"]);
@@ -141,6 +143,82 @@ it("keeps finished shorts when it runs again, until a run makes others", async (
   expect(one.shorts).toEqual(second.shorts.slice(0, 1));
   const films = (await readdir(join(dir, "mixed"))).filter((name) => name.endsWith(".mp4"));
   expect(films).toEqual([one.shorts[0]!.id + ".mp4"]);
+}, 600_000);
+
+it("makes one short again with other edges and words, and a later run leaves it so", async () => {
+  const folder = join(dir, "one");
+  // A run that stopped once it had chosen. Text stands in for the films it would have made.
+  let chosen: ShortsProgress | undefined;
+  const stopped = run("one", [], { count: 2 }, (now) => {
+    if (!now.shorts.length) return;
+    chosen = now;
+    throw new Error("Killed");
+  });
+  await expect(stopped.made).rejects.toThrow("Killed");
+  const shorts = chosen!.shorts.map((s): Short => ({
+    ...s,
+    ...{ state: "done", made: "kinetic", durationMs: 17_000, sensitive: [] },
+  }));
+  for (const short of shorts) {
+    await writeFile(join(folder, short.id + ".json"), JSON.stringify(short));
+    await writeFile(filmOf(folder, short), "film of " + short.title);
+  }
+  await writeFile(join(folder, "progress.json"), JSON.stringify({ ...chosen, shorts }));
+  const [first, other] = shorts as [Short, Short];
+  const files = async () => (await readdir(folder)).filter((n) => /short-/.test(n)).sort();
+  const before = await files();
+  const again = (
+    transcribe: Transcriber["transcribe"],
+    edges?: Only["edges"],
+    recording = "talk.mp4",
+  ) =>
+    remakeShort(
+      join(dir, recording),
+      folder,
+      { short: first.id, edges },
+      { reelRenderer: patternRenderer, transcriber: { transcribe } },
+    );
+  const deaf = vi.fn<Transcriber["transcribe"]>(() => Promise.reject(new Error("No sound.")));
+  const near = (await edgesOf(folder, first))!;
+  const edges = {
+    sourceStartMs: near.sentences[near.first + 1]!.sourceStartMs,
+    sourceEndMs: near.sentences[near.last]!.sourceEndMs,
+  };
+
+  // One that fails leaves every file as it was.
+  await expect(again(deaf, { ...edges, sourceEndMs: 1 })).rejects.toThrow("whole sentence");
+  await expect(again(deaf, edges, "gone.mp4")).rejects.toThrow();
+  expect(await files()).toEqual(before);
+
+  const rest = near.sentences
+    .slice(near.first + 1, near.last + 1)
+    .map((s) => s.text)
+    .join(" ");
+  const moved = await again(
+    (input) => placedTranscriber(rest, join(folder, "words.json")).transcribe(input),
+    edges,
+  );
+  expect(moved).toMatchObject({ ...edges, id: first.id, take: 1, title: rest.split(".")[0] });
+
+  // Corrected words are drawn without listening again, and the edges stay.
+  await keepCorrections(wordsOf(folder, moved), "en", { 0: "Fixed" });
+  const fixed = await again(deaf);
+  expect(fixed).toMatchObject({
+    ...edges,
+    take: 2,
+    title: expect.stringMatching(/^Fixed /) as string,
+  });
+  expect(deaf).not.toHaveBeenCalled();
+
+  // The same choices again keep it where it was put, and make nothing.
+  expect((await run("one", [], { count: 2 }).made).shorts).toEqual([fixed, other]);
+  expect((await readShorts(folder))!.shorts).toEqual([fixed, other]);
+  expect(await files()).toEqual(
+    [first.id + ".2", first.id + ".2.mp4", first.id + ".json"]
+      .concat(before.filter((n) => n.startsWith(other.id)))
+      .sort(),
+  );
+  expect(await readFile(filmOf(folder, other), "utf8")).toBe("film of " + other.title);
 }, 600_000);
 
 it("carries on after a crash with the parts it had heard and the shorts it had finished", async () => {

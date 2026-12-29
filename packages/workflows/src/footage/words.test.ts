@@ -108,3 +108,16 @@ it("adds to earlier corrections, and shows a word it left out once that is asked
   expect(words.map((w) => w.roman).join(" ")).toBe("I am Pranav from Pune");
   expect(words.map((w) => w.corrected)).toEqual([false, false, true, false, true]);
 });
+
+it("takes corrections along when a clip is cut elsewhere in the same recording", async () => {
+  await keepHeard(dir, "hinglish", { ...heardAs("I am Pranov. I am here."), startMs: 60_000 });
+  await keepCorrections(dir, "hinglish", { 2: "Pranav.", 3: "We" });
+  // Two words were added in front, so everything is said a second later in the clip.
+  await keepHeard(
+    dir,
+    "hinglish",
+    { ...heardAs("Hello friends. I am Pranov. I am here."), startMs: 59_000 },
+    { friends: "dosto" },
+  );
+  expect(await shown()).toBe("Hello dosto. I am Pranav. We am here.");
+});

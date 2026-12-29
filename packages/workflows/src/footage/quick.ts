@@ -45,13 +45,20 @@ export interface QuickEdit {
  *
  * What was heard stays in the folder's `words`, and the same clip in the same language is never
  * listened to twice. Corrections kept there go into the film. `keep` is a look to stay in while the
- * words still suit it, and `spellings` are names to write right the first time.
+ * words still suit it, and `spellings` are names to write right the first time. `startMs` is where
+ * the clip starts in a longer recording, so its corrections follow when it is cut elsewhere.
  */
 export async function quickEdit(
   file: string,
   folder: string,
   out: string,
-  request: { look?: LookId; language?: Language; keep?: LookId; spellings?: Spellings },
+  request: {
+    look?: LookId;
+    language?: Language;
+    keep?: LookId;
+    spellings?: Spellings;
+    startMs?: number;
+  },
   onStep: (step: number) => void = () => {},
   options: FootageOptions = {},
 ): Promise<QuickEdit> {
@@ -61,7 +68,7 @@ export async function quickEdit(
     STUDIO_OBJECT_DIR: join(folder, "objects"),
   });
   try {
-    const { keep, spellings, language = "hinglish" } = request;
+    const { keep, spellings, startMs, language = "hinglish" } = request;
     let { look } = request;
     if (!look && keep) {
       const said = await correctedWords(folder, language);
@@ -82,12 +89,10 @@ export async function quickEdit(
           else if (line.startsWith("Rendered ")) onStep(3);
         },
         ...options,
-        transcriber: remembering(
-          options.transcriber ?? new WhisperCppTranscriber(),
-          file,
-          folder,
+        transcriber: remembering(options.transcriber ?? new WhisperCppTranscriber(), file, folder, {
           spellings,
-        ),
+          startMs,
+        }),
       }),
     );
     const result = await editFootage(
@@ -124,7 +129,7 @@ function remembering(
   listener: Transcriber,
   file: string,
   folder: string,
-  spellings?: Spellings,
+  { spellings, startMs }: { spellings?: Spellings; startMs?: number },
 ): Transcriber {
   return {
     async transcribe(input) {
@@ -137,7 +142,12 @@ function remembering(
         ? saved.transcript
         : withDoubtedWords(await listener.transcribe(input), input.cutList);
       if (!same)
-        await keepHeard(folder, language, { sourceSha256, kept, transcript: heard }, spellings);
+        await keepHeard(
+          folder,
+          language,
+          { sourceSha256, kept, transcript: heard, startMs },
+          spellings,
+        );
       const fixed = await readCorrections(folder, language);
       return fixed ? correctTranscript(heard, fixed) : heard;
     },

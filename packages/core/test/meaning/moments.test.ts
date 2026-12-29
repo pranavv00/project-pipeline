@@ -1,12 +1,19 @@
 import { expect, it } from "vitest";
 import type { Transcript, TranscriptWord } from "../../src/footage";
-import { analyseSpeech, chooseMoments, type MomentRequest, type Quiet } from "../../src/meaning";
+import {
+  analyseSpeech,
+  chooseMoments,
+  edgesAround,
+  moveShort,
+  type MomentRequest,
+  type Quiet,
+} from "../../src/meaning";
 
 const STEP = 400;
 
 /**
  * Speech at 2.5 words a second. "|" is a long pause, which the cut removes; the recording keeps it.
- * "~" is ten seconds the recogniser could not make out.
+ * "/" is a short one after a sentence. "~" is ten seconds the recogniser could not make out.
  */
 function speak(...lines: string[]) {
   const words: TranscriptWord[] = [];
@@ -14,9 +21,10 @@ function speak(...lines: string[]) {
   let source = 1000,
     cut = 0;
   for (const token of lines.join(" ").split(/\s+/)) {
-    if (token === "|") {
-      quiet.push({ sourceStartMs: source - 40, sourceEndMs: source + 1960 });
-      source += 2000;
+    if (token === "|" || token === "/") {
+      const rest = token === "|" ? 2000 : 300;
+      quiet.push({ sourceStartMs: source - 40, sourceEndMs: source - 40 + rest });
+      source += rest;
     } else if (token === "~") {
       source += 10_000;
       cut += 10_000;
@@ -39,7 +47,7 @@ function speak(...lines: string[]) {
         .map((w) => w.heard)
         .join(" "),
     }));
-  return { choose, quiet, words };
+  return { choose, quiet, words, recordingMs: source };
 }
 
 const HABIT =
@@ -261,4 +269,129 @@ it("does not take the rest inside a long spoken number for the start or end of i
     ]);
   expect(cut(inside)).toEqual(cut([]));
   expect(cut([])).toHaveLength(1);
+});
+
+/** The words cut out by these edges, and whether an edge falls inside a word. */
+function said({ words }: ReturnType<typeof speak>, { sourceStartMs, sourceEndMs }: Quiet) {
+  const inside = (ms: number) => words.some((w) => w.sourceStartMs < ms && ms < w.sourceEndMs);
+  expect([inside(sourceStartMs), inside(sourceEndMs)]).toEqual([false, false]);
+  return words
+    .filter((w) => w.sourceStartMs >= sourceStartMs && w.sourceEndMs <= sourceEndMs)
+    .map((w) => w.heard)
+    .join(" ");
+}
+
+it("moves a short's edges by whole sentences and never into a word", () => {
+  const breaths = (text: string) => text.replace(/([.?]) /g, "$1 / ");
+  const talk = speak(breaths(CHAT), "|", breaths(HABIT), "|", breaths(CHAT));
+  const [short] = talk.choose();
+  const near = edgesAround(talk.words, talk.quiet, talk.recordingMs, short!)!;
+  const { sentences, first, last } = near;
+  expect(sentences[first]!.text).toMatch(/^Why do most people .*week\?$/);
+  expect(sentences[last]!.text).toMatch(/^They read .*day\.$/);
+  const moved = (from: number, to: number) =>
+    moveShort(short!, near, {
+      sourceStartMs: sentences[from]!.sourceStartMs,
+      sourceEndMs: sentences[to]!.sourceEndMs,
+    })!;
+  const [opening, ...rest] = HABIT.split(/(?<=[.?]) /);
+  expect(said(talk, moved(first + 1, last))).toBe(rest.join(" "));
+  expect(said(talk, moved(first, last - 1))).toBe([opening, ...rest.slice(0, -1)].join(" "));
+  expect(said(talk, moved(first - 1, last))).toBe("And then it was fine anyway. " + HABIT);
+  expect(said(talk, moved(first, last + 1))).toBe(
+    HABIT + " Um and the train was late so we waited there.",
+  );
+  // The sentences are found again from the edges it was moved to.
+  const again = edgesAround(talk.words, talk.quiet, talk.recordingMs, moved(first + 1, last - 1))!;
+  expect(again.sentences[again.first]!.text).toBe(sentences[first + 1]!.text);
+  expect(again.sentences[again.last]!.text).toBe(sentences[last - 1]!.text);
+});
+
+it("refuses edges that make a short too short or too long, or that are no sentence's", () => {
+  const talk = speak(
+    CHAT,
+    "|",
+    HABIT,
+    "|",
+    ...Array<string>(6).fill(MONEY.replaceAll(". ", ". / ") + " |"),
+  );
+  const [short] = talk.choose();
+  const near = edgesAround(talk.words, talk.quiet, talk.recordingMs, short!)!;
+  const { sentences } = near;
+  const lengths = new Set<boolean>();
+  for (const [i, from] of sentences.entries())
+    for (const to of sentences.slice(i)) {
+      const lengthMs = to.cutEndMs - from.cutStartMs;
+      const edges = { sourceStartMs: from.sourceStartMs, sourceEndMs: to.sourceEndMs };
+      const fits = lengthMs >= 5000 && lengthMs <= 89_400;
+      lengths.add(fits);
+      expect(moveShort(short!, near, edges)?.lengthMs).toBe(fits ? lengthMs : undefined);
+    }
+  expect(lengths).toEqual(new Set([true, false]));
+  const { sourceStartMs, sourceEndMs } = short!;
+  expect(moveShort(short!, near, { sourceStartMs: sourceStartMs + 7, sourceEndMs })).toBeNull();
+  expect(
+    moveShort(short!, near, { sourceStartMs: sourceEndMs, sourceEndMs: sourceStartMs }),
+  ).toBeNull();
+});
+
+it("offers no edge between two sentences said without a pause", () => {
+  const talk = speak(CHAT, "|", HABIT.replace("week? ", "week? / "), "|", CHAT);
+  const [short] = talk.choose();
+  const near = edgesAround(talk.words, talk.quiet, talk.recordingMs, short!)!;
+  expect(near.sentences.map((s) => s.text)).toEqual([CHAT, ...HABIT.split(/(?<=\?) /), CHAT]);
+  expect([near.first, near.last]).toEqual([1, 2]);
+});
+
+it("cuts in the right pause when the recogniser's times drift", () => {
+  // Heard in a real recording: from "month." on, each word is up to 0.7 s later than it says.
+  const times: [string, number, number][] = [
+    ...([
+      ["of", 64837, 64967],
+      ["the", 64967, 65157],
+      ["month.", 65157, 65687],
+    ] as const),
+    ...([
+      ["When", 65687, 65937],
+      ["that", 65937, 66467],
+      ["account", 66467, 66657],
+    ] as const),
+    ...([
+      ["was", 66657, 66847],
+      ["empty,", 66847, 67307],
+      ["I", 67307, 67367],
+    ] as const),
+    ...([
+      ["cooked", 67367, 67757],
+      ["at", 67757, 68057],
+      ["home.", 68057, 68337],
+    ] as const),
+    ...([
+      ["Within", 68337, 68727],
+      ["3", 68727, 68917],
+      ["months", 68917, 69307],
+    ] as const),
+    ...([
+      ["I", 69307, 69367],
+      ["had", 69367, 69607],
+      ["saved.", 69607, 72297],
+    ] as const),
+  ].map(([word, from, to]) => [word, from, to]);
+  const words = times.map(([word, from, to]) => ({
+    ...{ heard: word, roman: word, sourceStartMs: from, sourceEndMs: to },
+    ...{ cutStartMs: from, cutEndMs: to },
+  })) as TranscriptWord[];
+  const quiet = [
+    [66111, 66470],
+    [67840, 68060],
+    [68974, 69228],
+    [72387, 73895],
+  ].map(([sourceStartMs, sourceEndMs]) => ({ sourceStartMs, sourceEndMs }) as Quiet);
+  const short = { sourceStartMs: 64800, sourceEndMs: 72637 };
+  const { sentences } = edgesAround(words, quiet, 95_000, short)!;
+  expect(sentences.map((s) => [s.text, s.sourceStartMs, s.sourceEndMs])).toEqual([
+    ["of the month.", 64800, 66361],
+    ["When that account was empty, I cooked at home.", 66220, 69224],
+    ["Within 3 months I had saved.", 68978, 72637],
+  ]);
 });

@@ -19,6 +19,8 @@ const Heard = z.object({
   sourceSha256: z.string(),
   kept: CutList.shape.kept,
   transcript: Transcript,
+  /** Where the clip starts in the longer recording it was cut from, if it was. */
+  startMs: z.number().optional(),
 });
 export type Heard = z.infer<typeof Heard>;
 
@@ -76,8 +78,28 @@ export async function keepCorrections(folder: string, language: Language, change
 }
 
 /**
- * Keep what was heard. Corrections stay only when they were made to these same words. Otherwise
- * they start from the spellings the operator asked Studio to remember.
+ * The corrections of a clip that now starts or ends elsewhere in the same recording: those of each
+ * word that is heard the same at the same moment.
+ */
+function carry(before: Heard, fixed: (string | null)[], now: Heard): (string | null)[] {
+  if (before.startMs === undefined || now.startMs === undefined) return [];
+  const shift = now.startMs - before.startMs;
+  const key = (text: string) => bare(text).word.toLowerCase();
+  return now.transcript.words.map((word) => {
+    const off = (old: { sourceStartMs: number }) =>
+      Math.abs(word.sourceStartMs + shift - old.sourceStartMs);
+    const [same] = before.transcript.words
+      .map((old, i) => ({ old, text: fixed[i] ?? null }))
+      .filter(({ old }) => key(old.heard) === key(word.heard) && off(old) < 500)
+      .sort((a, b) => off(a.old) - off(b.old));
+    return same?.text ?? null;
+  });
+}
+
+/**
+ * Keep what was heard. Corrections stay when they were made to these same words, or to the same
+ * part of a longer recording. The rest start from the spellings the operator asked Studio to
+ * remember.
  */
 export async function keepHeard(
   folder: string,
@@ -89,7 +111,10 @@ export async function keepHeard(
   const before = await readHeard(folder, language);
   await write(heardFile(folder, language), heard);
   if (before && words(before) === words(heard)) return;
-  const spelled = heard.transcript.words.map((w) => {
+  const fixed = before && (await readCorrections(folder, language));
+  const carried = fixed ? carry(before, fixed, heard) : [];
+  const spelled = heard.transcript.words.map((w, i) => {
+    if (carried[i]) return carried[i];
     const text = spell(w.roman, spellings);
     return text === w.roman ? null : text;
   });
