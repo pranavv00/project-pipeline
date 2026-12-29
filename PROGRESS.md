@@ -4,7 +4,7 @@ Studio is an agent-run video studio. For each brand (one YouTube channel paired 
 
 The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.pdf` (the system design).
 
-**Status (2026-12-29):** every milestone is met offline, and nothing has been published to a live service. Pull requests 1 to 127 are merged and none is open. On this day the full suite had 3,785 tests in 188 files and the render suite 1,823 in 18, with no expected failures. Run in parallel parts on a busy computer, two of the first and one of the second hit their time limits, and each passed when run alone. The 14-day simulation still shows zero missed and zero doubled posts, with and without faults. The full demo day (`pnpm studio run-day --brand demo --approve-held`) was last recorded on 2026-12-21.
+**Status (2026-12-29):** every milestone is met offline, and nothing has been published to a live service. Pull requests 1 to 130 are merged and none is open. On this day the full suite had 3,806 tests in 188 files and the render suite 1,823 in 18, with no expected failures. Run in parallel parts on a busy computer, one of the first hit its time limit, and it passed when run alone. The 14-day simulation still shows zero missed and zero doubled posts, with and without faults. The full demo day (`pnpm studio run-day --brand demo --approve-held`) was last recorded on 2026-12-21.
 
 Since 2026-12-21 Studio has gained footage editing, podcasts, films, agent providers, a desktop shell and workspaces in the database. Each has an entry below. On 2026-12-29 five pull requests landed:
 
@@ -19,6 +19,12 @@ Later the same day three more landed:
 - **Fix the words** on Your clip, and set up the speech model from the app (PR #125).
 - **Shorts**: one long recording becomes several finished shorts, from the Shorts screen or `pnpm studio shorts` (PR #126).
 - **Keep what you have** (PR #127). A remake or a new run that fails leaves the earlier film or shorts in place.
+
+The last three of the day:
+
+- **The editors in the desktop app** (PR #128). Your clip, Shorts and Podcast run in the packaged app with its own FFmpeg and speech program. The first run downloads only the speech model.
+- **Fix one short** (PR #129). Correct its words or move its start and end, and only that short is made again.
+- **What the review and the first Hindi recording found** (PR #130). A film says when it lacks words you fixed, a move keeps your corrections or names the ones it could not place, and a still speaker no longer fails the check on a short.
 
 ## Milestones
 
@@ -44,7 +50,7 @@ The "done when" results below for M0 to M6 were run by the worker that wrote the
 - [x] **Films** (PRs #86, #92, #93, #96, #101, #106 and #111): `pnpm studio film` researches, writes and renders a film in chapters. It runs only from the command line and needs live agents.
 - [x] **Podcasts** (PRs #109 and #115): one wide recording of two people is cut so the picture follows whoever talks, from the Podcast screen or `pnpm studio podcast`. The edit does not go through review or publishing.
 - [x] **A change asked for in your own words** (PRs #105 and #116): a held video can be sent back with a note, from Today or with `release --note`.
-- [x] **Desktop shell** (`mu10`, PR #77): an Electron app that starts the dashboard, the worker and the database. Publishing stays in dry run there. The recorded build is unsigned.
+- [x] **Desktop shell** (`mu10`, PR #77): an Electron app that starts the dashboard, the worker and the database. Publishing stays in dry run there. The clip, shorts and podcast editors came with PR #128 and were run in the packaged app on Apple Silicon only. The build is unsigned.
 - [ ] **Multi-user Studio**: the workspaces and row-level security are in (`mu1`, PR #79). The rest is under "Not built yet".
 
 ## Not built yet
@@ -55,7 +61,7 @@ Checked against the code on 2026-12-29. The first three have briefs.
 - **The token-efficiency evals** (`te1`). `pnpm studio usage` and prompt-cache counts exist (PR #98). There is no `packages/agents/evals/`, so by default every role still runs on the same model.
 - **The film remake proof** (`lf12`), which compares a remade documentary opening with the example. It has no code.
 - **Taking a booked post off the schedule in the dashboard.** The publisher can pull a video, but no screen or command calls it, and the worker would book a reviewed video again within a minute.
-- **Editing one short.** You can correct the words of a finished short and move its start and end by whole sentences, and only that short is made again. You cannot cut inside a sentence. No recording of a real person, no Hindi recording and no recording near the three-hour limit has been put through Shorts yet.
+- **Editing one short.** You can correct the words of a finished short and move its start and end by whole sentences, and only that short is made again. You cannot cut inside a sentence. A Hindi recording with a computer voice gave three shorts of three. No recording of a real person and none near the three-hour limit has been put through Shorts yet.
 - **Storing the Instagram permalink.** The adapter reads it to confirm a post and then drops it, so the dashboard cannot link to an Instagram post. A YouTube link is built from the post's ID.
 
 ## How to run
