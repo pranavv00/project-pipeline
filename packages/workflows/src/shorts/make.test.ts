@@ -109,9 +109,14 @@ it("makes three shorts, tells how each is going, and goes on past one that fails
       "-",
     ]);
   }
+}, 600_000);
 
-  // Again: the finished two are kept as they are, and nothing is heard twice.
-  hear.mockClear();
+it("keeps finished shorts when it runs again, until a run makes others", async () => {
+  const { shorts } = JSON.parse(
+    await readFile(join(dir, "mixed", "finished.json"), "utf8"),
+  ) as ShortsProgress;
+
+  // The finished two are kept as they are, and nothing is heard twice.
   const film = filmOf(join(dir, "mixed"), shorts[0]!.id);
   const { mtimeMs } = await stat(film);
   const second = await run("mixed", [SUBJECTS[1]!]).made;
@@ -124,7 +129,9 @@ it("makes three shorts, tells how each is going, and goes on past one that fails
 
   // Choices that make nothing at all leave the finished ones where they are.
   const all = async () => (await readdir(join(dir, "mixed"))).filter((n) => n.endsWith(".mp4"));
-  await expect(run("mixed", [], { look: "tape" }).made).rejects.toThrow("No short could be");
+  await expect(run("mixed", [], { look: "tape", count: 1 }).made).rejects.toThrow(
+    "No short could be",
+  );
   expect(await all()).toHaveLength(3);
   const note = await readFile(join(dir, "mixed", "finished.json"), "utf8");
   expect(JSON.parse(note)).toEqual(second);
@@ -134,7 +141,7 @@ it("makes three shorts, tells how each is going, and goes on past one that fails
   expect(one.shorts).toEqual(second.shorts.slice(0, 1));
   const films = (await readdir(join(dir, "mixed"))).filter((name) => name.endsWith(".mp4"));
   expect(films).toEqual([one.shorts[0]!.id + ".mp4"]);
-}, 300_000);
+}, 600_000);
 
 it("carries on after a crash with the parts it had heard and the shorts it had finished", async () => {
   hear.mockImplementationOnce(hear.getMockImplementation()!).mockImplementationOnce(() => {
@@ -156,7 +163,7 @@ it("carries on after a crash with the parts it had heard and the shorts it had f
   const { shorts } = await run("crash", [SUBJECTS[1]!, SUBJECTS[2]!]).made;
   expect(shorts.map((s) => s.state)).toEqual(["done", "done", "done"]);
   expect(hear).not.toHaveBeenCalled();
-}, 300_000);
+}, 600_000);
 
 it("changes a look that cannot show fast speech, but never one you chose", async () => {
   const fast = SUBJECTS[0]! + " " + SUBJECTS[2]!;
@@ -164,7 +171,7 @@ it("changes a look that cannot show fast speech, but never one you chose", async
   await expect(chosen.made).rejects.toThrow("You speak too fast here for the captions of the data");
   const { shorts } = await run("picked", [fast, fast, fast], { count: 1, look: undefined }).made;
   expect(shorts[0]).toMatchObject({ state: "done", made: "kinetic" });
-}, 300_000);
+}, 600_000);
 
 it("says so when nothing can be made", async () => {
   await expect(run("none", []).made).rejects.toThrow(

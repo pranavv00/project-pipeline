@@ -4,7 +4,7 @@ Studio is an agent-run video studio. For each brand (one YouTube channel paired 
 
 The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.pdf` (the system design).
 
-**Status (2026-12-29):** every milestone is met offline, and nothing has been published to a live service. Pull requests 1 to 123 are merged and none is open. On this day `pnpm check` passed 181 files and 3,713 tests with no expected failures, and `pnpm test:render` passed 18 files and 1,823 tests. The 14-day simulation still shows zero missed and zero doubled posts, with and without faults. The full demo day (`pnpm studio run-day --brand demo --approve-held`) was last recorded on 2026-12-21.
+**Status (2026-12-29):** every milestone is met offline, and nothing has been published to a live service. Pull requests 1 to 127 are merged and none is open. On this day `pnpm check` passed 181 files and 3,713 tests with no expected failures, and `pnpm test:render` passed 18 files and 1,823 tests. The 14-day simulation still shows zero missed and zero doubled posts, with and without faults. The full demo day (`pnpm studio run-day --brand demo --approve-held`) was last recorded on 2026-12-21.
 
 Since 2026-12-21 Studio has gained footage editing, podcasts, films, agent providers, a desktop shell and workspaces in the database. Each has an entry below. On 2026-12-29 five pull requests landed:
 
@@ -13,6 +13,12 @@ Since 2026-12-21 Studio has gained footage editing, podcasts, films, agent provi
 - **Dashboard fixes** (PR #121). Today says when a decision waits for the worker, a booked post can be moved, and errors are in plain words.
 - **Scene reuse** (PR #122). A repair of a short draws only the scenes that changed.
 - **Review follow-ups** (PR #123). A return straight to the render draws every scene again.
+
+Later the same day three more landed:
+
+- **Fix the words** on Your clip, and set up the speech model from the app (PR #125).
+- **Shorts**: one long recording becomes several finished shorts, from the Shorts screen or `pnpm studio shorts` (PR #126).
+- **Keep what you have** (PR #127). A remake or a new run that fails leaves the earlier film or shorts in place.
 
 ## Milestones
 
@@ -23,7 +29,7 @@ The "done when" results below for M0 to M6 were run by the worker that wrote the
 - [x] **M2 Production.** `pnpm studio produce --brand demo --video <id>` turns an approved, recorded topic into two real MP4 files (1080x1920 and 1920x1080, H.264 and AAC) with burned-in captions and a script about the topic. Offline, a topic with no recorded script stops with "No script could be written offline for this topic"; it no longer renders a generic template.
 - [x] **M3 Packaging and review.** `pnpm studio review-demo` blocks a planted wrong figure and passes the corrected script.
 - [x] **M4 Publishing.** `pnpm studio simulate --days 14` shows zero missed and zero doubled posts, clean and with faults, on fake platforms. `docs/ROBUSTNESS.md` maps each robustness requirement to its test. No expected-failure test is left.
-- [x] **M5 Dashboard.** Nine screens on the real local database: Today, Autopilot, Results, Your clip, Podcast, Brain, Styles, Controller and Accounts. Rebuilt on 2026-12-21 around what needs the operator (PR #53) and simplified on 2026-12-22 (PR #94). Screenshots are in `apps/dashboard/docs/screens/`.
+- [x] **M5 Dashboard.** Ten screens on the real local database: Today, Autopilot, Results, Your clip, Shorts, Podcast, Brain, Styles, Controller and Accounts. Rebuilt on 2026-12-21 around what needs the operator (PR #53) and simplified on 2026-12-22 (PR #94). Screenshots are in `apps/dashboard/docs/screens/`.
 - [x] **M6 Learning.** Metrics at 24 hours, 72 hours and 7 days, lessons with at least 10 videos of evidence, `pnpm studio report`.
 - [x] **End to end on a real topic.** `pnpm studio run-day --brand demo --approve-held` takes the four demo topics from research to `measured`, each with a confirmed dry-run post on YouTube and Instagram (PR #58). The lead ran it on a fresh database: 2266 s, exit 0, `Inbox empty`.
 - [x] **Known problems 4, 6, 7, 8 and 9** from the manual: a second process on the embedded database is refused, dry runs stay out of the git tree, `pnpm studio brand` adds and edits brands, `.env.example` matches the code, alerts are delivered, and the worker starts each brand's day on a schedule (PRs #46 and #47). The data behind the Results screen came with PR #48 and the screen with PR #67.
@@ -49,6 +55,7 @@ Checked against the code on 2026-12-29. The first three have briefs.
 - **The token-efficiency evals** (`te1`). `pnpm studio usage` and prompt-cache counts exist (PR #98). There is no `packages/agents/evals/`, so by default every role still runs on the same model.
 - **The film remake proof** (`lf12`), which compares a remade documentary opening with the example. It has no code.
 - **Taking a booked post off the schedule in the dashboard.** The publisher can pull a video, but no screen or command calls it, and the worker would book a reviewed video again within a minute.
+- **Editing one short.** You cannot correct the words of a short or move where it starts and ends. No recording of a real person, no Hindi recording and no recording near the three-hour limit has been put through Shorts yet.
 - **Storing the Instagram permalink.** The adapter reads it to confirm a post and then drops it, so the dashboard cannot link to an Instagram post. A YouTube link is built from the post's ID.
 
 ## How to run

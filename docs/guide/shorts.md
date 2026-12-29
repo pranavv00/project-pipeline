@@ -8,9 +8,11 @@ Open **Shorts** and choose a recording between one minute and three hours long. 
 
 Shorts are made one at a time, best first. Each can be played and downloaded as soon as it is done. Under each you see its first words, where it sits in the recording, how long it runs and the reason it was picked. When it mentions a sensitive subject, the page says so. One that fails says why, and the rest go on.
 
+To carry on with the ones that are missing, press **Try again**. With **Change the choices** you make new ones. Another language, length or look replaces the shorts you have, and asking for fewer removes the rest, so download what you want to keep first. When a new run fails, the earlier shorts stay on the list.
+
 You may get fewer than you asked for. Studio leaves out a stretch that does not stand on its own, and one that says the same thing as a better one.
 
-Studio keeps its copy in `.studio/shorts`. Set `STUDIO_SHORTS_DIR` to keep it somewhere else. The screen needs the same speech model as [Your clip](footage.md#in-the-app), and like it works when Studio runs from its source folder.
+Studio keeps its copy in `.studio/shorts`. Set `STUDIO_SHORTS_DIR` to keep it somewhere else. The screen needs the same speech model as [Your clip](footage.md#in-the-app). The first time, it says what is missing and can download the model for you. Like Your clip, it works when Studio runs from its source folder.
 
 ## From the command line
 
