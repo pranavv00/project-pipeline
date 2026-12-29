@@ -31,7 +31,7 @@ Studio keeps its copy in `.studio/clips`. Set `STUDIO_CLIP_DIR` to keep it somew
 pnpm studio edit --brand <slug> --clip ~/Movies/IMG_0412.MOV --own
 ```
 
-`--own` is your declaration that you filmed the clip or own every right in it. Without it the command refuses the clip. Optional flags: `--look minimal` to choose the look, `--topic "..."` for the name shown in the inbox, `--language hinglish|hi|en` (default `hinglish`), and `--length <seconds>` to cut a long clip down to its best stretch, opening on its strongest hook. The command runs every stage below and stops where any video stops: at a hold in your inbox, or at `reviewed` ready to schedule.
+`--own` is your declaration that you filmed the clip or own every right in it. Without it the command refuses the clip. It also refuses a clip that another brand already has, unless that brand’s video ended before any post was booked, and it refuses to run with `PUBLISH_MODE=live`. Optional flags: `--look minimal` to choose the look, `--topic "..."` for the name shown in the inbox, `--language hinglish|hi|en` (default `hinglish`), and `--length <seconds>` to cut a long clip down to its best stretch, opening on its strongest hook. The command runs every stage below and stops where any video stops: at a hold in your inbox, or at `reviewed` ready to schedule.
 
 ## The stages, in order
 
@@ -56,7 +56,7 @@ The state machine is unchanged. A filmed video uses the same states and events; 
 | State | For a filmed video | Event that moves it on |
 | --- | --- | --- |
 | `candidate` | The row exists and intake has run. | `topic_approved`, applied at once by the operator who brought the clip |
-| `approved` | Waiting for cut, framing and transcript. A sensitive word in the transcript holds it as `sensitive_topic` here. | `script_written`, once a transcript passes its coverage check |
+| `approved` | Waiting for cut, framing and transcript. A sensitive word in the transcript holds it as `sensitive_topic` here, until you release it to `approved`. | `script_written`, once a transcript passes its coverage check |
 | `scripted` | The transcript stands in for the script. Waiting for a plan. | `scenes_planned`, once the plan is valid and passes the plan check |
 | `planned` | The plan stands in for the scene plan. Waiting for the render. | `render_completed` after the render check; `visual_check_failed` sends it back to `scripted` for a new plan |
 | `rendered` to `measured` | As for any video. | As for any video |

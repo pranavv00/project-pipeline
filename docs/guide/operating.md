@@ -1,6 +1,6 @@
 # Operating Studio
 
-Run commands from the repository root. The examples use separate disposable databases. Use the IDs in your own inbox. Stop the dashboard before opening the same embedded database. For simultaneous access use Postgres.
+Run commands from the repository root. The examples use separate disposable databases. Unless a line says otherwise, the outputs were recorded on 21 December 2026 at `88fda6d`. Use the IDs in your own inbox. Stop the dashboard before opening the same embedded database. For simultaneous access use Postgres.
 
 ## Rehearse a day
 
@@ -34,7 +34,7 @@ Stopped on a failure: 4
 Error: Closed with null signal: SIGABRT
 ```
 
-The initial run failed before any confirmation. A browser could not start for the first video. I made a cached Chrome headless shell available under the scratch workspace’s `node_modules/.remotion` during the run. The other videos rendered but cover generation still failed. The production child looks in the current working directory. `packages/render/src/browser.ts` resolves the thumbnail browser cache from the render package when the module loads. To select the same binary for both, set `REMOTION_BROWSER_EXECUTABLE` to its absolute path before launching the CLI.
+The initial run failed before any confirmation. A browser could not start for the first video. I made a cached Chrome headless shell available under the scratch workspace’s `node_modules/.remotion` during the run. The other videos rendered but cover generation still failed. Production and the thumbnails then looked for that browser in different folders. They now make the same choice in `packages/render/src/browser.ts`: `REMOTION_BROWSER_EXECUTABLE`, a cached headless shell in the working folder, one in the render package, then an installed Chrome. To choose the browser yourself, set that variable to its absolute path before launching the CLI.
 
 I set that variable, released the first video to planning and the three already rendered videos to packaging, then ran review on one of them. It reached the operator gate. The final command resumed the same day.
 
@@ -220,7 +220,7 @@ Exit 1.
 HELD — stage_failed (needs_human) — Frame check failed after two repairs. S2 9:16 headline breaks a word across lines ("EXPERIMENT / AL"). Use shorter words on this scene or another component.
 ```
 
-The manual production exercise above used a separate database. It reproduced the [headline split](troubleshooting.md#rendering). Review reported the existing failure. Review exits 0 only at `reviewed`. A send-back or a final approval request can therefore exit 1. Read the scores in the Today detail panel. Use approve again only when offered. A release returns to an allowed stage and resets the send-back count. Returning before packaging invalidates clearance. Rejection ends a held video in `failed` and preserves the reason. These examples used a separate storage failure exercise.
+The manual production exercise above used a separate database. It reproduced the [headline split](troubleshooting.md#rendering). Review reported the existing failure. Review exits 0 only at `reviewed`. A send-back or a final approval request can therefore exit 1. Read the scores in the Today detail panel. Use approve again only when offered. A release returns to an allowed stage and resets the send-back count. Add `--note "<text>"` to say what to change. The agents that redo the work follow it as an instruction. Returning before packaging invalidates clearance. Rejection ends a held video in `failed` and preserves the reason. These examples used a separate storage failure exercise.
 
 ```bash
 DATABASE_URL= pnpm studio release a9f2a947-7069-424e-914b-b7e8e7b70862 --to planned
@@ -245,10 +245,11 @@ a9f2a947-7069-424e-914b-b7e8e7b70862 failed
 | Hold | Decision |
 | --- | --- |
 | `awaiting_approval` | Check the brief at candidate or the passing review at packaged. Approve, return or reject. |
-| `sensitive_topic` | Assess the topic in any mode. A final sign-off still needs a pass. |
+| `sensitive_topic` | Assess the topic in any mode. Releasing it into writing counts as your yes. A final sign-off still needs a pass. |
+| `operator_correction` | A filmed clip needs different words or another clip. Correct the words with `pnpm studio edit --video <id> --correct <file>`, or reject. |
 | `review_exhausted` | Three reworks were used. Correct the problem and obtain a pass or reject. |
-| `reviewer_unsure` | Missing evidence, invalid answer or low confidence. Restore evidence or revise and review again. No override. |
-| `reviewer_unavailable` | Restore the reviewer. Live publishing needs live agents. Retry from packaged. |
+| `reviewer_unsure` | Missing evidence, invalid answer or low confidence. Restore evidence or revise and review again. No override. A cited PDF cannot be read. |
+| `reviewer_unavailable` | Restore the reviewer. Live publishing needs live agents, with the reviewer on a different model family than the writer. Retry from packaged. |
 | `budget_exceeded` | Inspect token and time charges before retrying. |
 | `stage_failed` | Read progress and the last event. Fix the cause and retry the indicated stage. |
 | `stale_topic` | Reassess freshness before reworking, or reject. |
@@ -412,7 +413,7 @@ Exit 0.
 Saved to .studio/brain/demo/dry_run/reports/2026-W52.md
 ```
 
-This was before the first simulated release on the computer’s clock. The weekly report mixed time cutoffs. See [the discrepancy](troubleshooting.md#weekly-report-counts-zero-posts-but-shows-views).
+This was before the first simulated release on the computer’s clock. The report then counted views from readings dated after its own time. It has left those out since 29 December. See [the weekly report](troubleshooting.md#weekly-report-leaves-out-later-readings).
 
 ```bash
 pnpm studio results --brand demo --slots off
@@ -454,6 +455,41 @@ Saved to .studio/brain/demo/dry_run/reports/2026-W52.md
 
 The two slot changes and weekly report used a database before posting. Slot advice is enabled by default. Turning it off restores configured timing for new choices. Results filter by mode and wall time. A simulated day can finish before its first real slot. See [troubleshooting](troubleshooting.md). Views per hour use the difference between observed counts over elapsed time. A multiple compares the latest timely reading with the same platform and checkpoint median for that brand and mode. It needs ten on-time observations and a positive median. A dash means no usable figure.
 
+## Agent tokens and cost
+
+```bash
+pnpm studio usage --brand demo
+```
+
+Exit 0, on 29 December 2026 after one day of recorded research.
+
+```text
+role             calls   input  cached  output   cost
+scout               57  68,907      0%   1,795  $0.00
+analyst             10  25,226      0%   3,068  $0.00
+editor_in_chief      1   5,097      0%     871  $0.00
+demo 2026-12-29: $0.00
+```
+
+A second table lists the same day by video. Offline token counts are estimates at four characters each, and recordings cost nothing. `--day YYYY-MM-DD` chooses another day.
+
+## Agent providers
+
+Live agents run on provider instances. `pnpm studio providers list` shows them, `add` and `route` set them, and `doctor` checks which CLIs and keys this machine has. Only `test` spends quota.
+
+```bash
+pnpm studio providers list
+```
+
+Exit 0, on 29 December 2026.
+
+```text
+Kinds: anthropic, openai, xai, groq, deepseek, mistral, openrouter, together, fireworks, google, ollama, lmstudio, claude, codex, agy, opencode
+No default route. Recordings are the default with AGENT_MODE=fixture.
+```
+
+See [the agent runner](how-it-works.md#the-agent-runner) for the rules a route must follow.
+
 ## Research collectors
 
 ```bash
@@ -491,6 +527,8 @@ The disabled test reports skipped collectors. Installation and enabling are sepa
 
 ## Demonstrations
 
+Three more commands write samples to look at or listen to, and were not run for this guide: `score-demo` renders original scores, `sfx-sheet` writes every sound effect, and `look-sheets` draws every motion part in each film look. `film-proof` renders one film chapter from a fixture with the offline voice.
+
 ```bash
 pnpm studio review-demo
 ```
@@ -524,6 +562,8 @@ instagram  recovered 4 held posts after account restoration
 youtube  expected 14  posted 14  held 0  missed 0  doubled 0
 instagram  expected 14  posted 14  held 0  missed 0  doubled 0
 ```
+
+Both simulations printed the same totals again on 29 December 2026.
 
 The simulations use isolated data and fake platforms. The demo world populates the current database with six simulated brands. It defaults to 14 days and rendering. Use bundled media for a faster exercise. Reset removes the world’s dry-run data.
 

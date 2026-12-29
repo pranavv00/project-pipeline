@@ -4,10 +4,11 @@
 
 ## What still blocks a live video
 
-- The default reviewer reads five synthetic pages from `packages/workflows/src/review/checks.ts`. Unknown citations return `Missing evidence for <url>` and `reviewer_unsure`. There is no general live page reader wired into this path. Live agent keys alone do not solve this.
+- Live review needs a second agent provider. The reviewer must run on a model from a different family than the writer and the packager. With no provider instances configured, a live review holds with `reviewer_unavailable`. Add instances and routes with `pnpm studio providers`. The comments at the end of `.env.example` show the commands. The writer must stay on an `anthropic` instance, the only kind that can search the web.
+- With live agents, the reviewer reads the cited pages from the public web (`packages/workflows/src/review/pages.ts`). It reads HTML and plain text only. A PDF, a page over 3 MB or a page that does not answer within 15 seconds returns `Missing evidence for <url>` and holds as `reviewer_unsure`. With recorded agents it reads only the five recorded pages in `review/checks.ts`.
 - The latest independent review of the current package and renders must pass in live mode with a live reviewer. Fixture agents give `reviewer_unavailable`. An operator sign-off cannot convert dry-run evidence. For a held migration-era or dry-run video, return to packaged if the inbox allows it. Run review again with live agents and live publishing configured. Recheck the scores before approving.
 - Instagram needs an HTTPS URL its servers can fetch. Disk URLs and the Compose MinIO HTTP address do not meet that requirement. The separate Facebook discovery grant for research is not provided by Instagram publishing consent.
-- The CLI day rehearsal refuses live publishing. The worker can start a real day, including work already waiting for dispatch. Keep publishing paused while configuring it.
+- The CLI day rehearsal and `pnpm studio edit` refuse live publishing. The worker can start a real day, including work already waiting for dispatch. Keep publishing paused while configuring it.
 
 ## Shared infrastructure
 
@@ -69,12 +70,14 @@ The Business Discovery and hashtag path needs its own Facebook authorization. Th
 | Purpose | Variables and defaults |
 | --- | --- |
 | Publishing | `PUBLISH_MODE=dry_run`. Only exact `live` selects real adapters. This switch alone does not disable paid agents, external research, storage or Telegram. |
-| Agents | `AGENT_MODE=fixture` or `live` with `ANTHROPIC_API_KEY` |
+| Agents | `AGENT_MODE=fixture` or `live`. An `anthropic` instance uses `ANTHROPIC_API_KEY`. A signed-in CLI needs no key. OpenAI-compatible services use their own variables, listed in `.env.example`. `STUDIO_PROVIDERS_FILE` moves the instance list from `.studio/providers.json`. `pnpm studio providers doctor` shows which CLIs and keys it finds. |
 | Sources | `SOURCES_MODE=fixture` or `live`. Replace demo IDs. Use `YOUTUBE_API_KEY`, `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USER_AGENT`, `X_BEARER_TOKEN`, `GOOGLE_CSE_KEY` and `GOOGLE_CSE_ID` as applicable. `GOOGLE_NEWS_RSS_LICENSED` defaults to false. |
 | Collectors | `COLLECTORS_ENABLED=false`. Research needs the master switch, live sources and the brand’s individual opt-ins. `WHISPER_MODEL` selects a local model. |
-| Voice | `VOICE_PROVIDER=fake` plays tones. Other options are `say` and `elevenlabs` with `ELEVENLABS_API_KEY`. Use exact spelling without trailing spaces. |
+| Voice | `VOICE_PROVIDER=fake` plays tones. Other options are `say`, `elevenlabs` with `ELEVENLABS_API_KEY`, and `kokoro`, an open-source English voice that runs on this machine. Download its model with `pnpm test:voice`. `KOKORO_CACHE` moves it from `.studio/kokoro`. |
 | Embeddings | `EMBEDDINGS_PROVIDER=fake` or `voyage` with `VOYAGE_API_KEY` |
 | Alerts | `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` together enable external delivery, including from a dry-run worker. |
+| Footage and podcasts | `WHISPER_MODEL` also names the speech model for your own clips. `PODCAST_MODELS` moves the podcast editor’s models from `~/.cache/studio/podcast`. |
+| Surface | `STUDIO_SURFACE=desktop` or `hosted`. The clip and podcast editors refuse to run on `hosted`. |
 | Local paths | `STUDIO_EMBEDDED_DIR` and `STUDIO_OBJECT_DIR` set the shared CLI, worker and dashboard paths relative to the Studio root. `STUDIO_PODCAST_DIR` and `STUDIO_CLIP_DIR` set where the dashboard keeps podcast recordings, your own clips and their edits. `REMOTION_BROWSER_EXECUTABLE` chooses the renderer browser. |
 | Test connections | `STUDIO_TEST_DATABASE_URL` and `STUDIO_TEST_S3_ENDPOINT` belong to integration tests. |
 

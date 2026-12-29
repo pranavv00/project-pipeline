@@ -13,18 +13,18 @@ A process claims `.studio/pglite.lock` for the life of the embedded connection. 
 
 | Table | One row per | Look here for |
 | --- | --- | --- |
-| `videos` | video | `state`, `held_from`, `hold_reason`, `state_detail` (the last reason in words), `rework_count`, `flagged`, `sensitive`, `priority`, `freshness_deadline`, `review_on_file` |
+| `videos` | video | `state`, `held_from`, `hold_reason`, `state_detail` (the last reason in words), `rework_count`, `origin` (`generated` or `footage`), `flagged`, `sensitive`, `priority`, `freshness_deadline`, `review_on_file` |
 | `video_events` | state change (append-only) | The full history: `event`, `from_state`, `to_state`, `actor` (stage or `operator`), `detail`, `at` |
 | `video_progress` | video | The current activity line shown on Today |
-| `artifacts` | versioned output | `kind` (`brief`, `script`, `scene_plan`, `voice`, `captions`, `render`, `frame_check`, `thumbnail`, `package`), `variant` (for example the aspect), `version`, `content` (json), `storage_key` |
-| `reviews` | review attempt | `scores` per check, `min_score`, `verdict`, `send_back_to`, `summary`, `reviewer` (`fixture`, the model, or `operator` for our sign-off), `package_artifact_id` |
+| `artifacts` | versioned output | `kind` (`brief`, `script`, `scene_plan`, `voice`, `captions`, `render`, `frame_check`, `thumbnail`, `package`, and more for films and your own footage, all listed in `packages/core/src/artifacts.ts`), `variant` (for example the aspect), `version`, `content` (json), `storage_key` |
+| `reviews` | review attempt | `scores` per check, `min_score`, `verdict`, `send_back_to`, `summary`, `reviewer` (`fixture`, the model that gave the accepted answer, or `operator` for our sign-off), `package_artifact_id` |
 | `review_assessments` | reviewer answer | Checkpoint so a retry does not ask the reviewer twice |
 | `candidates` | researched item | Scores (`outlier_score`, `velocity`, `fit`, `novelty`, `score`), `verdict`, `verdict_reason`, `embedding` |
 | `research_runs` | brand and day | `status` and the stored `result` that a second run prints |
 | `scout_polls` | source poll | Fetched, new, refreshed, duplicate counts and how it ended (Autopilot) |
 | `scout_breakers` | brand and source | Circuit breaker failures and `retry_at` |
 | `topic_locks` | topic | Which brand holds a topic, until when |
-| `agent_runs` | agent attempt | `role`, `mode`, `model`, `status` (`ok`, `schema_error`, `error`, `over_budget`), `error`, tokens, cost, duration, redacted `input` and `output` |
+| `agent_runs` | agent attempt | `role`, `mode`, `model`, `status` (`ok`, `schema_error`, `error`, `over_budget`), `error`, tokens (with `cached_input_tokens`), cost, duration, redacted `input` and `output` |
 | `publications` | video and platform | `status`, `status_reason`, `slot_at`, `slot_reason`, `mode`, `platform_post_id`, `platform_url`, `attempts`, `last_error`, `confirmed_at`, `idempotency_key` |
 | `publishing_waits` | waiting video | What a publishing workflow is waiting for |
 | `accounts` | brand and platform and mode | `status`, `status_reason`, `token_ciphertext` (sealed), token dates, `scopes`, `health`, `last_health_check_at` |
@@ -33,7 +33,9 @@ A process claims `.studio/pglite.lock` for the life of the embedded connection. 
 | `lessons` | lesson | `statement`, `evidence` (10 or more video ids), `status`, `mode` |
 | `learning_experiments`, `performance_runs` | experiment, analyst run | Learning state |
 | `alerts` | incident | `level`, `kind` (for example `account_paused`, `publication_unknown`, `research_stopped`), `message`, `acknowledged_at` |
-| `system_flags` | key | `publishing_paused` (the kill switch), `publisher_heartbeat:<mode>` |
+| `system_flags` | workspace and key | `publishing_paused` (the kill switch) |
+| `service_flags` | key | `publisher_heartbeat:<mode>` |
+| `workspaces`, `memberships` | workspace, or user in a workspace | One local workspace exists. Most tables carry a `workspace_id`, and row-level security keeps workspaces apart. |
 | `brands`, `styles`, `brand_styles` | | See [brands.md](brands.md) |
 | `scout_reads`, `view_history` | reading or observation | Source history and view samples |
 | `research_windows` | quota bucket | Research retry time |
@@ -131,6 +133,7 @@ With `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` all set, files
 | Key | Holds |
 | --- | --- |
 | `videos/<videoId>/production/<revision>/<9x16\|16x9>/video.mp4` | The finished render per aspect. After a frame-check repair the revision path gets an extra `<repairEventId>/` level. |
+| `footage/<brandId>/<sha256>/` | A clip brought with `pnpm studio edit`: the original and its normalised copy |
 | `videos/<videoId>/production/<revision>/<aspect>/scene-<n>.png` | One still per scene (for the frame check and the reviewer) |
 | `<videoId>/covers/<i>-<sha256>.png` | The three thumbnails. No `videos/` prefix. |
 | `voice/tracks/<sha256>.wav` | A full voice track |
@@ -147,7 +150,10 @@ Git-ignored. Holds only local state:
 | `.studio/pglite/` | The embedded database |
 | `.studio/objects/` | Local object storage (above) |
 | `.studio/collectors/` | Installed model, browser, virtual environment and frame reader |
-| `.studio/scenes/` | Render cache: one `.mp4` and one `.png` per finished scene, named by a hash of everything that affects it. This is what lets a failed render resume. Removing the cache forces a fresh render. |
+| `.studio/scenes/` | Render cache: one `.mp4` and one `.png` per finished scene, named by a hash of everything that affects it. This is what lets a failed render resume. A short’s finished scenes are kept, so a repair draws only what changed. A scene no render has used for 7 days is deleted when the next render starts. A film’s scenes are deleted once it passes its frame check. Removing the cache forces a fresh render. |
+| `.studio/clips/`, `.studio/podcasts/` | The copies and edits made on Your clip and Podcast |
+| `.studio/kokoro/`, `.studio/models/` | The Kokoro voice model, and a place for the speech model footage needs |
+| `.studio/providers.json` | Agent provider instances and routes, without keys |
 
 ## The `brain` folder
 
@@ -178,4 +184,4 @@ cp -R .studio ../studio-backup-$(date +%F)
 
 Exit 0. No output.
 
-To start over without deleting work, use a separate checkout with no `.env` or `.studio`. The next CLI operation migrates and seeds it. Removing `.studio` loses the embedded database, local objects, scene cache, collectors and dry-run notes. Stopping Compose normally preserves volumes. Volume deletion and restoring a backup were not run for this guide.
+To start over without deleting work, use a separate checkout with no `.env` or `.studio`. The next CLI operation migrates and seeds it. Removing `.studio` loses the embedded database, local objects, scene cache, clips, podcasts, downloaded models, provider settings, collectors and dry-run notes. Stopping Compose normally preserves volumes. Volume deletion and restoring a backup were not run for this guide.

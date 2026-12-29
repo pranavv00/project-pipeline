@@ -58,78 +58,53 @@ India's app store rule: does your Friday build count?	instagram	248.5h	2016	12.0
 India's app store rule: does your Friday build count?	youtube	251.0h	2016	12.00	—
 ```
 
-## Weekly report counts zero posts but shows views
+## Weekly report leaves out later readings
+
+A day rehearsal confirms posts and takes readings in the simulated future. `weeklyReport` in `packages/workflows/src/learning/report.ts` counts only the posts and the readings dated up to the computer’s clock. A partial simulated week can therefore show zero posts and no views, even after the day table says `measured`.
 
 ```bash
 pnpm studio report --brand demo
 ```
 
+Exit 0, on 29 December 2026 before any post.
+
+```text
+# Tech in 24 · 2026-W53 · DRY RUN
+- youtube — 0 posts, views unavailable (previous week 0 posts)
+- instagram — 0 posts, views unavailable (previous week 0 posts)
+Saved to .studio/brain/demo/dry_run/reports/2026-W53.md
+```
+
+Compare timestamps and regenerate after the simulated checkpoints have passed on the computer clock. Reports written before 29 December 2026 could count views from posts that the same report left out. Do not use the totals of a partial simulated week from those reports.
+
+## A service cannot be reached
+
+I pointed `S3_ENDPOINT` at `http://localhost:19099` with no listener, and left `DATABASE_URL` unset.
+
+```bash
+S3_ENDPOINT=http://localhost:19099 S3_ACCESS_KEY_ID=x S3_SECRET_ACCESS_KEY=y pnpm studio run-day --brand demo --approve-held
+```
+
+Exit 1, on 29 December 2026.
+
+```text
+Mixed setup: embedded database with remote object store (S3_ENDPOINT).
+Cannot reach object store at localhost:19099. Run pnpm stack:up or unset S3_ENDPOINT to use the local folder. AggregateError (ECONNREFUSED) — connect ECONNREFUSED ::1:19099 — connect ECONNREFUSED 127.0.0.1:19099
+```
+
+```bash
+S3_ENDPOINT=http://localhost:19099 S3_ACCESS_KEY_ID=x S3_SECRET_ACCESS_KEY=y pnpm studio alerts
+```
+
 Exit 0.
 
 ```text
-# Tech in 24 · 2026-W52 · DRY RUN
-- youtube — 0 posts, 288 views across 1 post (previous week 0 posts)
-- instagram — 0 posts, 1152 views across 4 posts (previous week 0 posts)
-Saved to .studio/brain/demo/dry_run/reports/2026-W52.md
+11e3d436-74e3-49ca-a240-76f670659c36  [critical] service_unreachable — 2026-12-29 — Cannot reach object store at localhost:19099. Run pnpm stack:up or unset S3_ENDPOINT to use the local folder. …
 ```
 
-The report mixes clocks. `weeklyReport` in `packages/workflows/src/learning/report.ts` passes the current time to `confirmedPosts` for post counts. The 24-hour `observations` query in `packages/db/src/metrics.ts` has no such cutoff. The report can include simulated views from future posts even when the count is zero. Do not use those totals for a partial simulated week. Compare timestamps and regenerate after the simulated checkpoints have passed on the computer clock.
-
-## Voicing failed with a fake voice
-
-I copied the sample environment and pointed `S3_ENDPOINT` at `http://localhost:19099` with no listener. Credentials and bucket remained set. The default Compose endpoint was running, so this used a separate closed port.
-
-```bash
-DATABASE_URL= pnpm studio run-day --brand demo --approve-held
-```
-
-Exit 1.
-
-```text
-Stopped on a failure: 4
-  a9f2a947-7069-424e-914b-b7e8e7b70862  India’s rules for app stores explained  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
-  4820fbc4-7b85-446b-b753-28be54f709c7  Testing Hindi support in open speech models  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
-  9ad336c3-bb36-4182-8be9-5977598ffead  India’s satellite internet launch and network coverage  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
-  ef1c891c-3103-4660-8043-2638d6be54dd  TypeScript’s Content Mapper and the misplaced error underline  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
-```
-
-```bash
-DATABASE_URL= pnpm studio alerts
-```
-
-Exit 0.
-
-```text
-No open alerts.
-```
-
-```bash
-DATABASE_URL= pnpm studio produce --brand demo --video a9f2a947-7069-424e-914b-b7e8e7b70862 --verbose
-```
-
-Exit 1.
-
-```text
-Video a9f2a947-7069-424e-914b-b7e8e7b70862
-Took 4 s
-No failed agent runs recorded for a9f2a947-7069-424e-914b-b7e8e7b70862.
-a9f2a947-7069-424e-914b-b7e8e7b70862 needs_human — Voicing the script failed after retries.
-```
-
-`DATABASE_URL=` selected PGlite. The voice step still uses object storage for cached lines and the track. An unreachable endpoint can raise an aggregate connection error with an empty message. `production/orchestration.ts` appends only the message, and verbose diagnostics query failed agent attempts. The storage call is outside those attempts. See [the error brief](../briefs/e1-error-causes.md).
+`run-day`, `produce`, `review`, `edit` and `demo-world` check the object store before they change anything. The voice step needs it for cached lines and the track, even with the fake voice. When storage or the database fails later, the video is held as `stage_failed` and its detail names the service.
 
 Restore the same store and check the bucket and credentials. For a **new local rehearsal**, leave the S3 settings unset. Switching stores midway can strand earlier artifacts. Release to the stage the inbox offers after fixing storage. A plain rerun does not release an existing failure.
-
-```bash
-DATABASE_URL= pnpm studio run-day --brand demo --approve-held --limit 1
-```
-
-Exit 1.
-
-```text
-Stopped on a failure: 1
-  a9f2a947-7069-424e-914b-b7e8e7b70862  India’s rules for app stores explained  needs_human / stage_failed — production — stage_failed — Voicing the script failed after retries.
-```
 
 ## No script or evidence
 
@@ -143,14 +118,14 @@ Exit 1.
 Video 564f6473-267a-44eb-9ead-7f8b98586075
 Took 1 s
 Offline, a video is only made for a topic with a recorded writer answer. This one has none, so it stopped before any rendering.
-564f6473-267a-44eb-9ead-7f8b98586075 needs_human — No script could be written offline for this topic. Record a writer answer for it, or set AGENT_MODE=live with a key.
+564f6473-267a-44eb-9ead-7f8b98586075 needs_human — No script could be written offline for this topic. Record a writer answer for it, or set AGENT_MODE=live with a key. — writer agent unavailable: no recording at …
 ```
 
-The writer needs a matching recording. A custom topic is not guaranteed to have one. Use the demo’s recorded topics to exercise production. A package built from the script is labelled as a fallback. It still needs a separate review. Missing evidence means a cited page was unavailable. The default reader only has five synthetic pages. An unsure or unavailable reviewer cannot be overruled.
+The writer needs a matching recording. A custom topic is not guaranteed to have one. Use the demo’s recorded topics to exercise production. A package built from the script is labelled as a fallback. It still needs a separate review. Missing evidence means a cited page was unavailable. With recorded agents, review has only five recorded pages. With live agents it reads the cited page from the web, but not a PDF. An unsure or unavailable reviewer cannot be overruled.
 
 ## Rendering
 
-Check FFmpeg and ffprobe on PATH and the browser executable. Production looks for an explicit path, a cached headless shell, then installed Chrome. It does not install a browser for you. For a render failure, inspect the last progress line and event, then release to planned when offered and produce the same ID again. Matching cached scenes are reused.
+Check FFmpeg and ffprobe on PATH and the browser executable. Production and thumbnails look for an explicit path, a cached headless shell, then installed Chrome. It does not install a browser for you. For a render failure, inspect the last progress line and event, then release to planned when offered and produce the same ID again. Releasing to planned draws every scene again. An automatic retry of the same attempt reuses the scenes it finished.
 
 Both initial files existed even though the video failed the frame check. These are the actual stream readings from the TypeScript exercise.
 
@@ -176,9 +151,9 @@ stream,h264,1920,1080,57.966667
 stream,aac,58.026667
 ```
 
-A separate default check stopped in the secrets test on `PROPOSE / D`. That was a frame failure before the scan, so this failure alone says nothing about a secret leak.
+On 21 December a separate default check stopped in the secrets test on `PROPOSE / D`. That was a frame failure before the scan, so this failure alone says nothing about a secret leak.
 
-The patched renderer handles an out-of-order Chrome network response. I reproduced a different [reported layout failure](../briefs/r7-layout-under-load.md) that split EXPERIMENTAL across lines on a busy host. Retry the same plan under lighter load and inspect the frame. Persistent splits need a shorter headline or a different component. Do not approve a frame that failed inspection.
+The patched renderer handles an out-of-order Chrome network response. A different [layout failure](../briefs/r7-layout-under-load.md) split EXPERIMENTAL across lines. It came from fitting the headline, and headlines now keep words whole. A slow frame decode is tried a second time before it fails the check. See [the fix report](../reports/r7-layout-under-load.md). Persistent splits in another component need a shorter headline or a different component. Do not approve a frame that failed inspection.
 
 ## Embedded database busy
 

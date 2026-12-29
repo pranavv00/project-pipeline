@@ -1,6 +1,7 @@
 # How Studio works
 
-A video is one row in `videos` that moves through 12 states. Stages are designed for replay, with one known editor billing exception, and one orchestration function per workflow calls them in order, either in-process (the CLI) or inside Temporal (the worker).
+A video is one row in `videos` that moves through 12 states. Stages are designed for replay, and one orchestration function per workflow calls them in order, either in-process (the CLI) or inside Temporal (the worker).
+This page follows a video Studio writes itself. [Footage](footage.md) and [films](films.md) use the same states with their own steps.
 Read this when something stops and you need to know which stage owns it, what it read, what it wrote and why it gave up.
 
 ## The 12 states
@@ -30,6 +31,7 @@ Rules, all in `packages/core/src/video-state.ts`:
 - Any active state (`candidate` to `scheduled`) can be escalated to `needs_human` with a reason, or rejected or failed to `failed`.
 - A send-back puts the video in the state the blamed stage consumes: editor-in-chief to `candidate`, writer to `approved`, scene planner to `scripted`, producer to `planned`, packager to `rendered`. At most 3 send-backs (`MAX_REWORKS`); the fourth failure holds it as `review_exhausted`.
 - A held video may be released to the state it was held at (run the stage again), any earlier active state, past the topic gate (`approved`, only when held at `candidate`), or past the review gate (`reviewed`, only when held at `packaged` and an independent review of the current package passed).
+- An unsure review never opens the review gate. Run the review again, send the video back or reject it.
 - Going back to any state before `packaged` clears the review on file. A release resets the send-back count to 0.
 
 Only `applyVideoEvent` in `packages/db/src/video-state.ts` writes a state. It asks `transition` first and sets a transaction flag; a database trigger (`videos_state_guard`, migration 0008) refuses any change to `state`, `held_from`, `hold_reason`, `rework_count`, `review_on_file` or `cleared_package_id` made without that flag, even by hand in `psql`. Every change is appended to `video_events` (append-only) with an actor, a detail and an idempotency key, so applying the same event twice does nothing.
@@ -62,6 +64,7 @@ Each row: what the stage reads, what it writes, and what happens when it fails. 
   - sensitive topic: hold `sensitive_topic`;
   - brand on `approve_all`: hold `awaiting_approval`;
   - otherwise: `topic_approved`.
+- Writes: a `ruling` artifact per idea. A retried editor activity returns the saved ruling and spends nothing more.
 - Fails: if the editor cannot answer, ideas stay as candidates and an alert is raised.
 
 Research is recorded in `research_runs`, one per brand per day. A second run the same day returns the stored result and polls nothing.
@@ -71,40 +74,43 @@ Research is recorded in `research_runs`, one per brand per day. A second run the
 - Code: `agents/src/roles/write-script.ts`, `workflows/src/production/activities.ts`.
 - Reads: topic, angle, brief, the brand profile and notes, the lead URL.
 - Writes: a `script` artifact: lines with beats, and claims each with a source URL. Web research tools are read-only.
-- Fails: a sensitive topic is held `sensitive_topic`. Invalid output is retried; after 3 attempts the video is held `stage_failed`.
+- Fails: a sensitive topic is held `sensitive_topic` until you release that hold. Your release counts as the yes, so the writer then goes ahead. If the review later sends the video back to the writer, it asks again. Invalid output is retried; after 3 attempts the video is held `stage_failed`.
 - Offline production stops before rendering if no writer recording matches. Only simulations and specific tests opt into rehearsal scripts.
 
 ### 5. Scene planner
 
 - Code: `agents/src/roles/plan-scenes.ts`, schema in `core/src/scene.ts`.
 - Reads: the script and the style. It is shown only the style's components.
+- When you release a held video with a note, the writer, the scene planner and the frame check get that note as an instruction. What a review said is passed as data.
 - Writes: a `scene_plan` artifact. `validateScenePlan` checks every component is in the style, props pass their schema, every script line is covered once in order, no component appears more than twice in a row, and one `end_card` is last if the style allows it.
 
 ### 6. Producer
 
 - Code: `workflows/src/production/activities.ts`, `media/`, `render/src/driver/`.
-- Voice: `VOICE_PROVIDER` (`fake`, `say` or `elevenlabs`), after the brand's pronunciation dictionary and numbers written out in words (lakh and crore handled). Writes `voice` and `captions` artifacts. Voice lines are cached in object storage.
-- Music: always synthesised in-house with FFmpeg (`media/src/music`), mixed under the voice and normalised to -14 LUFS.
-- Render: Remotion renders each scene for each aspect in a child process. Finished scenes are cached in `.studio/scenes/` by a hash of their inputs, so a rerun skips them. Each step has a 180 s limit; a hung renderer is killed. Clips are joined, muxed and preflighted (9:16 for Instagram Reels and YouTube Shorts, 16:9 for YouTube long), and dimensions and duration are checked.
+- Voice: `VOICE_PROVIDER` (`fake`, `say`, `elevenlabs` or `kokoro`), after the brand's pronunciation dictionary and numbers written out in words (lakh and crore handled). Writes `voice` and `captions` artifacts. Voice lines are cached in object storage. Kokoro is an open-source model that runs on this machine and speaks English only.
+- Music: always synthesised in-house by the score engine (`media/src/music`), mixed under the voice and normalised to -14 LUFS.
+- Render: Remotion renders each scene for each aspect in a child process. Finished scenes are cached in `.studio/scenes/` by a hash of their inputs, so a rerun skips them. A short’s scenes stay there after it renders, so a repair draws only the scenes that changed. A film’s scenes are deleted once it passes its frame check. A return straight to `planned` keeps the plan, so it draws every scene again. A scene no render has used for 7 days is deleted at the start of the next render. Each step has a 180 s limit; a hung renderer is killed. Clips are joined, muxed and preflighted (9:16 for Instagram Reels and YouTube Shorts, 16:9 for YouTube long), and dimensions and duration are checked.
 - Writes: `render` artifacts (one per aspect, with the stills per scene in `meta`), the MP4s and stills in object storage.
-- Frame check: the `vision_check` role looks at one still per scene. Problems send the video back to `scripted` for a new plan; after two repairs it is held `stage_failed` ("Frame check failed after two repairs"). Writes `frame_check` artifacts.
-- A persistent production error holds the video at `stage_failed`. Some stages omit the underlying error. Agent budget exhaustion gives `budget_exceeded`.
+- Frame check: the `vision_check` role looks at one still per scene, at most 960 px on the long side with live agents. Problems send the video back to `scripted` for a new plan; after two repairs it is held `stage_failed` ("Frame check failed after two repairs"). Writes `frame_check` artifacts.
+- A persistent production error holds the video at `stage_failed`. The detail keeps the underlying error, and names the object store or the database when one of them cannot be reached. Agent budget exhaustion gives `budget_exceeded`.
 
 ### 7. Packager
 
 - Code: `agents/src/roles/package-video.ts`, `workflows/src/review/activities.ts` (`buildPackage`).
-- Reads: the script.
+- Reads: the script, and the reviewer’s reason when the last package for the same renders was sent back.
 - Writes: three `thumbnail` artifacts (Remotion stills, stored at `<videoId>/covers/<i>-<sha>.png`) and a `package` artifact: title chosen from the scored variants, description with the sources, tags, hashtags, caption, and both render ids. `prepareDelivery` appends a `[ref <hash>]` marker to the YouTube description and Instagram caption, used to find a post after a lost response.
-- Checks cover numbers, URLs, clickbait, tags and hashtags. The brand name is allowed as a label. Devanagari figures remain a known exception.
+- Checks cover numbers, URLs, clickbait, tags and hashtags. Figures in Devanagari digits are checked too. The brand name is allowed as a label.
 - An offline package can be built from the script if the packager has no answer. The CLI labels this fallback. Invalid packages can still stop at `stage_failed`. Budget exhaustion holds and flags the video.
 
 ### 8. Reviewer (the controller)
 
 - Code: `agents/src/roles/review-video.ts`, `workflows/src/review/`.
-- Sees only: one frame per scene, captions, the package (the winning title and all three cover images with their text) and the cited source pages. Not the script's history, not the brief.
+- Sees only: one frame per scene (up to 40, spread evenly), captions, the text drawn on screen, the package (the winning title and all three cover images with their text) and the cited source pages. Not the script's history, not the brief.
+- Source pages: with live agents, `review/pages.ts` fetches each cited page from the public web. It reads HTML and plain text up to 3 MB, and refuses private addresses. It cannot read PDFs. With recorded agents, only the five pages in `review/checks.ts` exist. A long page is cut to the parts that bear on its claims before the reviewer sees it. The code checks read up to the first 200,000 characters.
 - Scores six checks from 1 to 5 with a reason each: facts, originality, policy, brand fit, quality, sameness. A check passes at 4 or more. Code then cross-checks the facts against the source pages and media quality (`review/checks.ts`).
 - Routing: any score under 4 sends the video to the stage that owns the check: facts and script originality to the writer, visual originality to the scene planner, policy to the packager, brand fit to the editor-in-chief, quality to the producer, sameness to the scene planner. The earliest owning stage wins.
-- Holds: not confident: `reviewer_unsure`; sensitive: `sensitive_topic`; send-backs used up: `review_exhausted`; pass on `approve_all`, or pass of a flagged video on `approve_flagged`: `awaiting_approval`. Otherwise `review_passed`.
+- Holds: not confident: `reviewer_unsure`; sensitive, including words that appear only on screen: `sensitive_topic`; send-backs used up: `review_exhausted`; pass on `approve_all`, or pass of a flagged video on `approve_flagged`: `awaiting_approval`. Otherwise `review_passed`.
+- The stored review names the model that gave the accepted answer.
 - Fails: unavailable agent: `reviewer_unavailable`; invalid output: `reviewer_unsure`; a cited page that cannot be read: `reviewer_unsure` "Missing evidence for <url>" before the agent is called; over budget: `budget_exceeded`. With `PUBLISH_MODE=live` and recorded agents: `reviewer_unavailable` "Live publishing requires an independent live review."
 - The assessment is checkpointed in `review_assessments`, so a retry does not ask the agent twice.
 
@@ -112,6 +118,7 @@ Research is recorded in `research_runs`, one per brand per day. A second run the
 
 - Code: `publisher/src/scheduler.ts`.
 - Reads: the brand's `postingSlots` (weekly times in the brand's timezone, day 0 is Sunday), existing publications, the quota ledger.
+- A film has no vertical version, so it gets a YouTube row only.
 - Writes: one `publications` row per platform with key `<videoId>:<platform>` (unique), the slot, and why the slot was chosen (`slot_reason`: `priority`, `next free with quota`, `displaced by priority`, `operator`, `quota or rate limit`). Creates the account row if it does not exist yet.
 - Results-based timing uses eligible configured times when enough observations support a choice. `slot_rule` and `slot_sample` preserve the basis. A breaking story (priority 1) can push a not-yet-sent lower-priority video to a later slot. Searches up to 366 days ahead.
 
@@ -162,10 +169,12 @@ YouTube cover tests may compare two of the three reviewed cover keys. Studio ver
 
 One way to call any agent: `packages/agents/src/runner/`.
 
-- Every role has a zod schema. An answer that fails the schema or the role's own check is retried with feedback, up to 3 attempts, then `AgentOutputError`. An unreachable agent throws `AgentUnavailableError` at once, no retry.
-- Every attempt is a row in `agent_runs`: role, mode, model, status (`ok`, `schema_error`, `error`, `over_budget`), input, output, error, tokens, cost, duration. Input, output and error are redacted before they are stored.
-- Budgets (`DEFAULT_BUDGET` in `runner/types.ts`): 600,000 tokens and 30 minutes of agent time per video; 1,500,000 tokens per brand per UTC day. Checked before each attempt under a lock; a run starts only while usage is under the cap, so the last one can go over. Over budget writes an `over_budget` row, throws, and the stage holds the video `budget_exceeded`. The packager and reviewer also count against the brand budget.
-- Live mode only (`AGENT_MODE=live`): Claude Agent SDK, model `claude-opus-5-6` (fixed in code), $2 and 5 minutes per attempt, 6 turns (20 for the writer). No tools except read-only web search and fetch for the writer. None of our own Claude settings, skills or MCP servers are loaded. The SDK process sees only `PATH` and `ANTHROPIC_API_KEY`.
+- Every role has a zod schema. An answer that fails the schema or the role's own check is retried with the complaint and the rejected answer to repair, up to 3 attempts, then `AgentOutputError`. An unreachable agent throws `AgentUnavailableError` at once, no retry.
+- Every attempt is a row in `agent_runs`: role, mode, model, status (`ok`, `schema_error`, `error`, `over_budget`), input, output, error, tokens (with the part read from a prompt cache), cost, duration. Input, output and error are redacted before they are stored.
+- Budgets (`DEFAULT_BUDGET` in `runner/types.ts`): 600,000 tokens and 30 minutes of agent time per video; 1,500,000 tokens per brand per UTC day. Checked before each attempt under a lock; a run starts only while usage is under the cap, so the last one can go over. Over budget writes an `over_budget` row, throws, and the stage holds the video `budget_exceeded`. The packager and reviewer also count against the brand budget. A film gets one video budget per chapter and one for its outline, and does not count against the brand’s day. `pnpm studio usage --brand <slug>` prints a day’s tokens and cost by role and by video.
+- Live mode only (`AGENT_MODE=live`): each role runs on the provider instance it is routed to. `pnpm studio providers` manages them, and they are kept in `.studio/providers.json` or at `STUDIO_PROVIDERS_FILE`. A kind is the Claude Agent SDK (`anthropic`), a signed-in CLI (`claude`, `codex`, `agy` or `opencode`) or an OpenAI-compatible API. The file holds the names of key variables, never a key.
+- Routes are refused when the reviewer’s model comes from the same family as the writer’s or the packager’s, when the writer or film outliner is not on `anthropic` (the only kind given web tools), or when the frame check or reviewer cannot take images. Once an instance exists, a `default` route must be set too. With no instance configured, every role except the reviewer runs on the SDK, and the reviewer is unavailable.
+- On the SDK, the default model is `claude-opus-5-6`, with $2 and 5 minutes per attempt and 6 turns (20 with web research). No tools except read-only web search and fetch for the roles that research. None of our own Claude settings, skills or MCP servers are loaded. The SDK process gets `PATH`, `ANTHROPIC_API_KEY` and three fixed settings, and nothing else from our environment.
 - Fetched web text is wrapped in escaped `<data>` blocks under a preamble that says it is data, not instructions.
 
 ## Offline recordings versus live agents
@@ -187,8 +196,10 @@ One way to call any agent: `packages/agents/src/runner/`.
 | packager | language and working title | Script-based fallback in fixture mode |
 | reviewer | recorded review input | No fallback scores |
 | performance_analyst | first video id of the trend | yes |
+| film_outliner | brand, topic, angle and length asked for | None recorded, so a film stops at its outline |
+| claim_checker | the chapter being checked | None recorded |
 
-The demo has recordings for its four approved topics, including a rewrite. `review/checks.ts` supplies five synthetic pages, including Kestrel. An unrecorded citation stops the normal review before scoring. Selecting live agents does not install a live reader.
+The demo has recordings for its four approved topics, including a rewrite. `review/checks.ts` supplies five synthetic pages, including Kestrel. An unrecorded citation stops a recorded review before scoring. `AGENT_MODE=live` switches review to the live page reader.
 
 Research and agent modes are separate. Recorded RSS and Hacker News responses sit alongside synthetic sources. Live sources can include X, LinkedIn, Google and Instagram hashtags. Optional collectors have separate breakers. The watching step extracts a format card from frames and transcript, then discards temporary media. See [going live](going-live.md) for Instagram grant limits.
 

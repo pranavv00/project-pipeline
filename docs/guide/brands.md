@@ -51,12 +51,14 @@ Optional source fields include `queries`, `xAccountIds`, `xListIds`, `linkedinCo
 
 ## Styles
 
-A style is a format: `format` (`short` or `long`), `aspects`, `lengthSec`, `beats` (name, purpose, share of runtime), `pacing`, `captionStyle` (`word_by_word` or `phrase_block`), `components` (the only components the scene planner may use, at least 3 of the 19), `titlePattern`, `notes`. The demo has:
+A style is a format: `format` (`short` or `long`), `aspects`, `lengthSec`, `beats` (name, purpose, share of runtime), `pacing`, `captionStyle` (`word_by_word` or `phrase_block`), `components` (the only components the scene planner may use, at least 3 of the 44), `titlePattern`, `notes`. The demo has:
 
 - `news-in-24-hours`: short, 45 to 75 s, hook, rundown, why it matters, sign-off; 9 components.
 - `explainer-with-charts`: long, 90 to 150 s, hook, context, the numbers, what it means, sign-off; 12 components including bar and line charts.
 
-The 19 component ids are in `packages/core/src/components.ts`. The analyst picks the style for each topic in its brief. The Styles screen previews each style with fictional figures.
+The 44 component ids are in `packages/core/src/components.ts`. The analyst picks the style for each topic in its brief. The Styles screen previews each style with fictional figures.
+
+A third format, `film`, belongs to the `documentary` style. Films use it by themselves, so no brand adopts it. See [films](films.md).
 
 Five additional library styles have their own palette, typography and motion. They keep the brand name and handle. The demo seed links only the two formats above.
 
@@ -77,7 +79,7 @@ pnpm studio brand list
 Exit 0.
 
 ```text
-demo  Tech in 24  en  approve_flagged  active
+demo  Tech in 24  en  approve_all  active
 ```
 
 ```bash

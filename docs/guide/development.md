@@ -7,12 +7,12 @@ The default check runs lint, typechecking and the embedded suite. A passing run 
 
 TypeScript monorepo, pnpm workspaces, no build step: packages export their TypeScript source and run through `tsx`. TypeScript 6.0 (typescript-eslint does not support 6.1 yet). Target Node 22.12 and up; developed and tested on Node 26 only.
 
-Dependencies flow one way: `core` (pure, no I/O) ← `db`, `storage`, `media` ← `agents`, `render`, `publisher` ← `workflows` ← `apps/cli`, `apps/dashboard`. `packages/agents` must never import the publisher (a test enforces it), so agents cannot reach account tokens.
+Dependencies flow one way: `core` (pure, no I/O) ← `db`, `storage`, `media` ← `agents`, `render`, `publisher` ← `workflows` ← `apps/cli`, `apps/dashboard`. `apps/desktop` wraps the built dashboard, the worker and the database in Electron. Its shell has its own npm lock, and [its README](../../apps/desktop/README.md) covers building it. `packages/agents` must never import the publisher (a test enforces it), so agents cannot reach account tokens.
 
 The rules every change follows (`docs/briefs/common-rules.md`):
 
 - Only `applyVideoEvent` (`packages/db/src/video-state.ts`) changes a video's state, and only through a transition allowed in `packages/core/src/video-state.ts`. A source scan test and a database trigger enforce it.
-- Design each activity for replay. The editor billing exception is tracked in the robustness audit. Orchestration is a pure, deterministic function that receives its activities, so the same code runs in-process and in Temporal.
+- Design each activity for replay. Orchestration is a pure, deterministic function that receives its activities, so the same code runs in-process and in Temporal.
 - An activity **returns** a value for an outcome a retry cannot fix and **throws** for one it might. Everything it returns is plain JSON.
 - Time comes from `rt.clock`, never `Date.now()`. That is what lets `run-day` and the simulations pass days in milliseconds.
 - `PUBLISH_MODE` stays `dry_run` in tests and development. Fail closed: no completed review, no publish.
@@ -41,7 +41,7 @@ Look at `packages/workflows/src/research/` and `publishing/` first; they are the
 ## Adding a Remotion component
 
 1. Add the id to `COMPONENT_IDS` in `packages/core/src/components.ts`.
-2. Add its props schema to `COMPONENT_PROPS` and a one-line note for the planner to `COMPONENT_NOTES` in `packages/core/src/scene.ts`.
+2. Create `packages/core/src/parts/<id>.ts` with its props schema, its one-line note for the planner and its limits, and register it in `packages/core/src/parts/index.ts`. The existing parts show the shape.
 3. Implement it in `packages/render/src/remotion/components/<name>.tsx`, exporting `{ layout, View }` (`component-types.ts`). Use the design tokens; keep text inside the Shorts and Reels safe area in both aspects (`packages/render/src/layout/safe-area.ts`).
 4. Register it in `COMPONENTS` in `packages/render/src/remotion/components/index.ts`. A missing or extra key is a type error.
 5. Add sample props in `packages/render/src/samples.ts` so the render tests and previews cover it.
@@ -54,25 +54,28 @@ Insert a `StyleSpec` into `styles` and link it in `brand_styles` (or add it to `
 
 ## Adding a migration
 
-1. Create `packages/db/migrations/<NNNN>_<name>.sql` with the next number (the last is `0021_hold_reasons.sql`, so `0022`). The name must match `^\d{4}_[\w-]+\.sql$`.
+1. Create `packages/db/migrations/<NNNN>_<name>.sql` with the next number (the last is `0025_service_flags.sql`, so `0026`). The name must match `^\d{4}_[\w-]+\.sql$`.
 2. Each file runs once, in order, in its own transaction, under an advisory lock, and is recorded in `schema_migrations`. Never edit an applied migration; add a new one.
 3. Every process applies pending migrations at start, and the migration script applies them to the selected database.
-4. Both drivers must agree: pass jsonb as `JSON.stringify(value)` with `::jsonb`, vectors through `toVector` with `::vector`, dates as dates (the driver converts). Run the Postgres suite to compare drivers.
-5. Do not touch the state-guard trigger casually; `state-writer-only.test.ts` and `video-state.test.ts` will tell you if you broke it.
+4. A new table that holds a creator’s data needs `workspace_id NOT NULL`, forced row-level security, the tenant policy and composite tenant foreign keys. `packages/db/test/tenancy.test.ts` fails without them. The few exceptions are `SERVICE_TABLES` in `packages/db/src/workspaces.ts`.
+5. Both drivers must agree: pass jsonb as `JSON.stringify(value)` with `::jsonb`, vectors through `toVector` with `::vector`, dates as dates (the driver converts). Run the Postgres suite to compare drivers.
+6. Do not touch the state-guard trigger casually; `state-writer-only.test.ts` and `video-state.test.ts` will tell you if you broke it.
 
 ## Package boundaries
 
 Import public package exports. Use the shared folder resolver and the publisher’s settings and factory. The publisher owns vault construction, OAuth, authenticated discovery and mode checks. Keep wake-up rules in `packages/publisher/src/policy.ts` and topic key derivation in `tryLockTopic`. Workflow replay must still understand older histories.
 
-The workspace pins `@remotion/renderer` 4.0.550 with `packages/render/remotion-renderer.patch`. It handles Chrome delivering a response before its extra headers. Check the patch and concurrent browser test on upgrades. The separate text layout issue is tracked in [troubleshooting](troubleshooting.md).
+The workspace pins `@remotion/renderer` 4.0.550 with `packages/render/remotion-renderer.patch`. It handles Chrome delivering a response before its extra headers. Check the patch and concurrent browser test on upgrades. [Troubleshooting](troubleshooting.md#rendering) covers text layout.
 
 ## Tests
 
-The [script index](../../README.md#every-pnpm-script) distinguishes the default suite from the Postgres, storage, Temporal and browser suites. The browser config includes geometry, styles, concurrent rendering and a production render with a rehearsal script. The dashboard smoke test needs a production build. A Vitest `it.fails` case records a known failure. When the assertion passes, remove that marker. See [robustness tests](../ROBUSTNESS.md).
+The [script index](../../README.md#every-pnpm-script) distinguishes the default suite from the Postgres, storage, Temporal and browser suites. The browser config includes geometry, styles, concurrent rendering and a production render with a rehearsal script. The dashboard smoke test needs a production build. A Vitest `it.fails` case records a known failure. When the assertion passes, remove that marker. None is left at `041da94`. See [robustness tests](../ROBUSTNESS.md).
 
 ## Verification
 
-Commands below show selected output lines. The checked revision is `88fda6d54299a7912d506a02be14c814dc5984ac`. CLI examples used clean PGlite directories in scratch copies. The examples on [operating](operating.md), [brands](brands.md), [data](data.md), [dashboard](dashboard.md), [going live](going-live.md) and [troubleshooting](troubleshooting.md) include the individual command results. The root check invokes lint, recursive typecheck and test in order.
+On 29 December 2026 `pnpm check` passed 181 files and 3,713 tests with no expected failures. `pnpm test:render` passed 18 files and 1,823 tests. For the refresh of this guide at `041da94`, I ran the help, research, inbox, usage, providers, simulation, collector status, report and storage failure commands on clean embedded databases, and built and smoke-tested the dashboard. I did not run a full `run-day`, a render, or the Temporal, Postgres and MinIO suites.
+
+The rest of this section is the log from 21 December 2026, kept as recorded. Commands below show selected output lines. The checked revision was `88fda6d54299a7912d506a02be14c814dc5984ac`. CLI examples used clean PGlite directories in scratch copies. The examples on [operating](operating.md), [brands](brands.md), [data](data.md), [dashboard](dashboard.md), [going live](going-live.md) and [troubleshooting](troubleshooting.md) include the individual command results. The root check invokes lint, recursive typecheck and test in order.
 
 The first completed check ran while several renders and the world builder were using the host. Ten cases exceeded their deadlines. The next check, with rendering stopped, failed on `PROPOSE / D` before the secrets scan could finish. A third invocation in the continuation run passed with default Vitest settings.
 
@@ -263,10 +266,12 @@ Vision frame reader installed
 
 ## Changes from the earlier manual
 
-| Earlier problem | Evidence at this revision |
+This table compares the manual at `88fda6d` with the one before it.
+
+| Earlier problem | Evidence at `88fda6d` |
 | --- | --- |
 | 1. Packaging stopped all topics | The demo has recorded answers, plus a script-based packaging fallback. See the day and review output and the whole-slate test. |
-| 2. Only one source | Five pages in `review/checks.ts` now cover the demo. The general reader gap remains. |
+| 2. Only one source | Five pages in `review/checks.ts` cover the demo. Live review has read cited web pages since 22 December. |
 | 3. Chrome response lost | The workspace pins a patch. The concurrent render cases passed as part of all 845 tests in the browser suite. Text wrapping has a separate investigation. |
 | 4. Two silent writers | The CLI refused the dashboard’s open database. |
 | 5. Port instructions | The old separator still fails. The package README and dashboard guide use the direct flag. |
@@ -276,7 +281,7 @@ Vision frame reader installed
 | 9. Stale sample and no alert sender | The template lists redirects, project, Reddit, Telegram and rotation keys. Pexels is absent. Unconfigured sending was checked and Telegram HTTP is stubbed in tests. |
 | 10. Stale milestone summary | The progress status now records the four-topic milestone. The decisions table retains historical entries. The current gate rejects unsure overrides. |
 
-Other corrections include research totals, topic-specific scripts, post recovery, title and cover checks, signing in, shared storage overrides, new migrations, package exports and the distinction between simulated and wall-clock time. The planned footage editor and Results route do not appear in this checkout.
+Other corrections include research totals, topic-specific scripts, post recovery, title and cover checks, signing in, shared storage overrides, new migrations, package exports and the distinction between simulated and wall-clock time. The footage editor and the Results screen came later.
 
 ## Other command outcomes
 
@@ -399,6 +404,8 @@ run-day refuses PUBLISH_MODE=live
 
 ## Verification limits
 
+These limits describe the 21 December run.
+
 The formatter ran only on a disposable copy. The default suite invoked all three check stages. The two database suites use throwaway databases. The stack was shared, so shutdown and volume removal were **not run for this guide**. In this continuation run, quiet repeats of `pnpm test:pg` and `pnpm test:stack` were **not run for this guide** because the sandbox refused TCP connections to `127.0.0.1:5432` and `127.0.0.1:9000` (`EPERM`); `pnpm check` (111 passed, 1,732 passed, 3 expected failures) and `pnpm studio --help` ran here, while the earlier command outputs above were recorded before the continuation. Live API operations, paid providers, publishing consent, grants, actual key rotation, Telegram delivery, live collector sessions, destructive resets of operator data, system package installation, Postgres backup and restore, dashboard screenshot and budget tools, branch changes and PR commands were **not run for this guide**. The demo-world render option was **not run for this guide**. I used bundled media there and exercised real rendering through production, the day command and the browser suite.
 
 ## Other exercises
@@ -440,7 +447,7 @@ Studio
 Usage:
 ```
 
-The default MinIO service was up by the time the first storage exercise started. That run used the copied environment with an empty database URL. It did not reproduce a storage outage. The browser could not launch for one render and two packages. The other video split `TRANSCRIPTION / ?` across lines. The [closed-port run](troubleshooting.md#voicing-failed-with-a-fake-voice) isolates the storage failure.
+The default MinIO service was up by the time the first storage exercise started. That run used the copied environment with an empty database URL. It did not reproduce a storage outage. The browser could not launch for one render and two packages. The other video split `TRANSCRIPTION / ?` across lines. The [closed-port run](troubleshooting.md#a-service-cannot-be-reached) isolates the storage failure.
 
 ```bash
 DATABASE_URL= pnpm studio run-day --brand demo --approve-held
