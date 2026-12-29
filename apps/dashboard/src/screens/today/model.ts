@@ -1,7 +1,7 @@
 // The Today board's rules, kept free of React so they can be tested on their own.
 import type { ActiveState } from "@studio/core";
 import type { BoardCard } from "@studio/db";
-import type { Tone } from "../../ui/tone";
+import { recent, type Tone } from "../../ui/tone";
 
 export type Card = BoardCard & {
   name: string;
@@ -178,10 +178,35 @@ export function actionLabel(c: Pick<Card, "approve" | "held_from">, target: Acti
 export const needsChange = (c: Parameters<typeof changeTargets>[0] & Pick<Card, "hold_reason">) =>
   c.hold_reason === "review_exhausted" && changeTargets(c).length > 0;
 
+/** What a decided card says while its decision waits and travels, true whether or not the worker runs. */
+export function decidedWords(to: ActiveState, approved: boolean, soon: boolean, working: boolean) {
+  if (!working)
+    return (approved ? "Approved." : "Sent back.") + " It waits for the worker to start.";
+  if (to === "reviewed") return "Approved. Booking a slot" + (soon ? " shortly." : ".");
+  if (approved) return "Approved. Writing starts" + (soon ? " shortly." : ".");
+  return "Sent back. Starting again.";
+}
+
+/** Where a video being made is: its step, or that nothing moves until the worker starts. */
+export function makingWords(
+  c: Pick<Card, "syncing" | "activity" | "progress_at" | "state">,
+  working: boolean,
+  now: Date,
+) {
+  if (c.syncing) return c.syncing;
+  // Work started from the command line reports its progress without the worker.
+  if (!working && !recent(c.progress_at, +now)) return "Waiting for the worker to start";
+  return c.activity ?? STAGES[stageIndex(c.state)]?.label ?? "Waiting";
+}
+
 /** What happens after the operator says yes, in one line, so the choice is never a guess. */
 export function consequence(
   c: Pick<Card, "state" | "held_from" | "approve" | "targets" | "hold_reason" | "filmed">,
+  working = true,
 ) {
+  return outcome(c) + (working ? "" : " It starts once the worker is running.");
+}
+function outcome(c: Parameters<typeof consequence>[0]) {
   if (c.state !== "needs_human")
     return "Check the account, then the post is tried again at its next slot.";
   if (c.approve && c.targets.includes(c.approve))

@@ -63,12 +63,12 @@ export function Shell(props: ShellProps) {
             </button>
           </form>
         ) : null}
-        <LiveStatus heartbeat={props.heartbeat} />
+        <LiveStatus />
       </div>
     </div>
   );
   return (
-    <LiveProvider serverNow={props.serverNow} stamp={props.stamp}>
+    <LiveProvider serverNow={props.serverNow} stamp={props.stamp} heartbeat={props.heartbeat}>
       <CommandProvider brands={props.brands} paused={paused}>
         <a className="skip" href="#main">
           Skip to content

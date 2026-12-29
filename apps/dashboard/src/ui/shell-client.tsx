@@ -19,7 +19,7 @@ import { chord } from "./chord";
 import { Dialog, DialogClose, ToastProvider, TooltipProvider, since, useToast } from "./overlays";
 import { Banner, Button, CountBadge, Dot, Kbd } from "./parts";
 import { SCREENS, screenOf } from "./screens";
-import { freshnessTone } from "./tone";
+import { WORKER_SILENT_MS, freshnessTone } from "./tone";
 
 // ---------- Live data ----------
 
@@ -29,6 +29,8 @@ interface Live {
   online: boolean;
   /** Browser time corrected to the server clock, ticking once a second. */
   now: number;
+  /** When the worker last checked in, or null if it never has. */
+  heartbeat: string | null;
   /** True while a refresh is in flight. */
   refreshing: boolean;
   refresh: () => void;
@@ -39,6 +41,7 @@ const LiveContext = createContext<Live>({
   updatedAt: 0,
   online: true,
   now: 0,
+  heartbeat: null,
   refreshing: false,
   refresh: () => {},
   mark: () => {},
@@ -56,10 +59,12 @@ const POLL_MS = 4000;
 export function LiveProvider({
   serverNow,
   stamp,
+  heartbeat: firstBeat,
   children,
 }: {
   serverNow: string;
   stamp: string;
+  heartbeat: string | null;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -69,13 +74,16 @@ export function LiveProvider({
   const [updatedAt, setUpdatedAt] = useState(serverMs);
   const [now, setNow] = useState(serverMs);
   const [online, setOnline] = useState(true);
+  // It changes every minute, so it comes with the poll and never refreshes the screen by itself.
+  const [heartbeat, setHeartbeat] = useState(firstBeat);
   const [refreshing, start] = useTransition();
 
   useEffect(() => {
     skew.current = serverMs - Date.now();
     last.current = stamp;
     setUpdatedAt((u) => Math.max(u, serverMs));
-  }, [serverMs, stamp]);
+    setHeartbeat(firstBeat);
+  }, [serverMs, stamp, firstBeat]);
 
   const refresh = useCallback(() => start(() => router.refresh()), [router]);
   const mark = useCallback((at: string) => setUpdatedAt((u) => Math.max(u, +new Date(at))), []);
@@ -88,9 +96,14 @@ export function LiveProvider({
       try {
         const res = await fetch("/api/live", { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { stamp: string; now: string };
+        const body = (await res.json()) as {
+          stamp: string;
+          heartbeat: string | null;
+          now: string;
+        };
         if (stopped) return;
         setOnline(true);
+        setHeartbeat(body.heartbeat);
         skew.current = +new Date(body.now) - Date.now();
         if (body.stamp !== last.current) {
           last.current = body.stamp;
@@ -125,8 +138,16 @@ export function LiveProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ updatedAt, online, now: Math.max(now, updatedAt), refreshing, refresh, mark }),
-    [updatedAt, online, now, refreshing, refresh, mark],
+    () => ({
+      updatedAt,
+      online,
+      now: Math.max(now, updatedAt),
+      heartbeat,
+      refreshing,
+      refresh,
+      mark,
+    }),
+    [updatedAt, online, now, heartbeat, refreshing, refresh, mark],
   );
   return (
     <LiveContext.Provider value={value}>
@@ -164,10 +185,10 @@ export function LiveNotice() {
 }
 
 /** The rail footer: is this console's server answering, and is the publisher alive. */
-export function LiveStatus({ heartbeat }: { heartbeat: string | null }) {
-  const { online, now } = useLive();
+export function LiveStatus() {
+  const { online, now, heartbeat } = useLive();
   const beat = heartbeat ? now - +new Date(heartbeat) : null;
-  const beatTone = freshnessTone(beat, 30 * 60_000);
+  const beatTone = freshnessTone(beat, WORKER_SILENT_MS);
   // One line when all is well; the server line appears only when it stops answering.
   return (
     <div className="rail-status">

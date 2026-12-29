@@ -4,7 +4,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { decide, reschedule } from "../../actions";
 import { useToast } from "../../ui/overlays";
 import type { Act } from "./card";
-import type { Card } from "./model";
+import { decidedWords, type Card } from "./model";
 
 /** How long a decision waits, with Undo on screen, before it is sent. */
 export const UNDO_MS = 5000;
@@ -27,28 +27,18 @@ const clock = (zone: string, at: string) =>
   }).format(new Date(at));
 
 /** What a card looks like while a change waits or travels. */
-function apply(rows: Card[], { id, act, phase }: Change): Card[] {
+function apply(rows: Card[], { id, act, phase }: Change, working: boolean): Card[] {
   return rows.flatMap((c) => {
     if (c.id !== id) return [c];
     if (act.kind === "move") return [{ ...c, syncing: "Moving the slot…" }];
     if (act.target === "reject") return [];
     const to = act.target === "approve" ? c.approve : act.target;
     if (!to) return [c];
-    const soon = phase === "waiting";
     return [
       {
         ...c,
         state: to,
-        syncing:
-          to === "reviewed"
-            ? soon
-              ? "Approved. Booking a slot shortly."
-              : "Approved. Booking a slot."
-            : to === "approved" && act.target === "approve"
-              ? soon
-                ? "Approved. Writing starts shortly."
-                : "Approved. Writing starts."
-              : "Sent back. Starting again.",
+        syncing: decidedWords(to, act.target === "approve", phase === "waiting", working),
         hold_reason: null,
         held_from: null,
         state_detail: null,
@@ -83,6 +73,7 @@ const DONE_WORDS = (c: Card, act: Extract<Act, { kind: "decide" }>) =>
  */
 export function useDecisions(
   initial: Card[],
+  working: boolean,
   hooks: { onRefused?: (c: Card) => void; onSaved?: (c: Card) => void } = {},
 ) {
   const router = useRouter();
@@ -96,7 +87,10 @@ export function useDecisions(
   const saved = useRef(hooks.onSaved);
   saved.current = hooks.onSaved;
 
-  const cards = useMemo(() => changes.reduce(apply, initial), [initial, changes]);
+  const cards = useMemo(
+    () => changes.reduce((rows, change) => apply(rows, change, working), initial),
+    [initial, changes, working],
+  );
   const drop = useCallback(
     (key: number) => setChanges((all) => all.filter((x) => x.key !== key)),
     [],

@@ -5,16 +5,19 @@ import {
   actionLabel,
   changeTargets,
   consequence,
+  decidedWords,
   group,
   heldWhy,
   holdDetail,
   holdWords,
   laneOf,
+  makingWords,
   slotLabel,
   stateWords,
   totals,
   type Card,
 } from "../src/screens/today/model";
+import { recent } from "../src/ui/tone";
 import { slotDay, slotSummary } from "../src/screens/today/slots";
 
 const now = new Date("2026-12-21T06:00:00Z"); // 11:30 in Kolkata
@@ -228,4 +231,28 @@ it("points to a change, not another review, once the review has failed for good"
   expect(consequence({ ...held, hold_reason: "reviewer_unavailable" })).toContain(
     "looks at it again",
   );
+});
+
+it("never says work starts while the worker is off", () => {
+  expect(recent(null, +now)).toBe(false);
+  expect(recent(new Date(+now - 60_000), +now)).toBe(true);
+  expect(recent(new Date(+now - 31 * 60_000), +now)).toBe(false);
+
+  expect(decidedWords("approved", true, false, true)).toBe("Approved. Writing starts.");
+  for (const [to, approved] of [
+    ["approved", true],
+    ["reviewed", true],
+    ["scripted", false],
+  ] as const) {
+    const words = decidedWords(to, approved, false, false);
+    expect(words).toContain("waits for the worker");
+    expect(words).not.toMatch(/starts\.|Booking/);
+  }
+  expect(consequence(card(), false)).toContain("once the worker is running");
+
+  const made = card({ state: "approved", activity: "Checking the release notes" });
+  expect(makingWords(made, true, now)).toBe("Checking the release notes");
+  expect(makingWords(made, false, now)).toBe("Waiting for the worker to start");
+  // The command line can be making it without the worker.
+  expect(makingWords({ ...made, progress_at: now }, false, now)).toBe("Checking the release notes");
 });

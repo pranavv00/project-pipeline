@@ -17,7 +17,7 @@ import { Platform, platformName } from "../../ui/icons";
 import { Dialog } from "../../ui/overlays";
 import { Kbd, cx } from "../../ui/parts";
 import { ScreenHeader } from "../../ui/screen-header";
-import { tone as toneClass } from "../../ui/tone";
+import { recent, tone as toneClass } from "../../ui/tone";
 import { useCommands, useLive, type Command } from "../../ui/shell-client";
 import {
   Actions,
@@ -32,22 +32,22 @@ import {
 import { Cover } from "./cover";
 import { DetailPanel } from "./detail";
 import {
-  STAGES,
   actionLabel,
   changeTargets,
   consequence,
   group,
   heldWhy,
   holdDetail,
+  makingWords,
   retryTarget,
   shortAge,
   slotLabel,
-  stageIndex,
   totals,
   type Card,
 } from "./model";
 import { slotDay, slotSummary, type SlotGroup } from "./slots";
 import { useDecisions } from "./use-decisions";
+import { WorkerNotice } from "./worker-notice";
 
 export interface TodayProps {
   initial: Card[];
@@ -58,6 +58,8 @@ export interface TodayProps {
   groups: SlotGroup[];
   openId?: string;
   detail: VideoDetail | null;
+  /** The dashboard is on the shared Postgres, so the worker can run beside it. */
+  shared: boolean;
 }
 
 const SHORTCUTS: [string[], string][] = [
@@ -79,6 +81,8 @@ const SHORTCUTS: [string[], string][] = [
 ];
 
 type Shared = {
+  /** The worker is running, so a decision starts work at once. */
+  working: boolean;
   /** What was typed so far, by video and form. */
   drafts: Record<string, string>;
   asking: { id: string; form: Asking } | null;
@@ -101,7 +105,8 @@ export function TodayBoard(props: TodayProps) {
   const live = useLive();
   const refusedRef = useRef<(c: Card) => void>(() => {});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const { cards, run: decideCard } = useDecisions(props.initial, {
+  const working = recent(live.heartbeat, live.now);
+  const { cards, run: decideCard } = useDecisions(props.initial, working, {
     onRefused: (c) => refusedRef.current(c),
     // Only now: Undo or a refusal must find the words where they were typed.
     onSaved: (c) => setDrafts(({ [c.id + ":reject"]: _, [c.id + ":change"]: __, ...rest }) => rest),
@@ -369,6 +374,7 @@ export function TodayBoard(props: TodayProps) {
   const brandName = props.brands.find((b) => b.slug === props.selected)?.name;
   const slots = useMemo(() => slotSummary(props.groups, now), [props.groups, now]);
   const shared: Shared = {
+    working,
     drafts,
     asking,
     onAct: run,
@@ -402,6 +408,8 @@ export function TodayBoard(props: TodayProps) {
             )
           }
         />
+
+        {!working && <WorkerNotice shared={props.shared} />}
 
         {queue.length ? (
           <div
@@ -444,6 +452,7 @@ export function TodayBoard(props: TodayProps) {
             slots={slots}
             groups={props.groups}
             now={now}
+            working={working}
             open={dayOpen}
             onToggle={setDayOpen}
             onOpen={openCard}
@@ -501,6 +510,7 @@ function Decision({
   now,
   tabbable,
   flash,
+  working,
   drafts,
   asking,
   onAct,
@@ -578,7 +588,7 @@ function Decision({
                 </button>
               )}
             </div>
-            {hero && <p className="decision-then">{consequence(c)}</p>}
+            {hero && <p className="decision-then">{consequence(c, !held || working)}</p>}
             {form && (
               <Form
                 card={c}
@@ -661,6 +671,7 @@ function Day({
   slots,
   groups,
   now,
+  working,
   open,
   onToggle,
   onOpen,
@@ -671,6 +682,7 @@ function Day({
   slots: ReturnType<typeof slotSummary>;
   groups: SlotGroup[];
   now: Date;
+  working: boolean;
   open: boolean;
   onToggle: (open: boolean) => void;
   onOpen: (c: Card) => void;
@@ -745,11 +757,7 @@ function Day({
                         <span className="day-item-title">{c.topic}</span>
                         <Stages state={c.state} />
                         <span className="day-item-sub">
-                          {c.name} ·{" "}
-                          {c.syncing ??
-                            c.activity ??
-                            STAGES[stageIndex(c.state)]?.label ??
-                            "Waiting"}
+                          {c.name} · {makingWords(c, working, now)}
                         </span>
                       </button>
                     </li>
