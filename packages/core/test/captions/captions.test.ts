@@ -10,6 +10,7 @@ import {
   toWebVtt,
   transcriptCoverage,
 } from "../../src/captions";
+import { analyseSpeech } from "../../src/meaning";
 
 function example(text = "is question ke baare mein aap kya sochte hain? ab bolo.") {
   const tokens = text.split(" ");
@@ -122,6 +123,14 @@ it("corrects display text without rewriting evidence or moving either clock", ()
   expect(corrected.words.slice(1)).toEqual(t.words.slice(1));
   expect(() => correctTranscript(t, ["one"])).toThrow(/word count/);
   expect(() => correctTranscript(t, ["two words", "he", "me"])).toThrow(/word count/);
+});
+
+it("reads a corrected figure and subject from the correction, not from what was heard", () => {
+  const t = example("save 40 percent money today");
+  const { beats } = analyseSpeech(correctTranscript(t, ["save", "14", "percent", "mani", "today"]));
+  expect(beats[0]!.numbers).toMatchObject([{ value: 14 }]);
+  expect(beats[0]!.concepts.map((c) => c.name)).not.toContain("money");
+  expect(analyseSpeech(t).beats[0]!.concepts.map((c) => c.name)).toContain("money");
 });
 
 it("a correction typed in Devanagari is shown in Roman", () => {

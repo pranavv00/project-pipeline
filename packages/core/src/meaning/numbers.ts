@@ -95,6 +95,8 @@ function clean(s: string) {
 function token(w: TranscriptWord) {
   const roman = clean(w.roman),
     heard = clean(w.heard);
+  // What the operator wrote replaces what was heard.
+  if (w.corrected) return roman;
   return values.has(heard) || units.has(heard) || /\d/.test(heard) ? heard : roman;
 }
 
@@ -165,7 +167,12 @@ export function spokenNumbers(words: TranscriptWord[], offset: number): SpokenNu
         /^([₹$]?)(-?\d[\d,]*(?:\.\d+)?)(%|x|k|kg|km|gb|mb|ms|ghz|hz|tb|lakh|crore)?$/.exec(t);
       const n = literal ? Number(literal[2]!.replaceAll(",", "")) : values.get(t);
       if (n === undefined || !Number.isFinite(n)) break;
-      if ((t === "saath" || t === "sath") && words[i]!.heard.includes("साथ")) break;
+      if (
+        (t === "saath" || t === "sath") &&
+        !words[i]!.corrected &&
+        words[i]!.heard.includes("साथ")
+      )
+        break;
       if (!literal && n >= 100) {
         if (n === 100) group = (hasNumber ? group : 1) * 100;
         else {

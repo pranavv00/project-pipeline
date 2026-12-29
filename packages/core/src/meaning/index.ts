@@ -11,7 +11,7 @@ import { opening, cutaways, cameraMoves } from "./picture";
 import { scheduleSounds } from "./sound";
 export { analyseSpeech } from "./analysis";
 export { chooseWindow, type WindowResult } from "./window";
-export { chooseLook, reviseLook } from "./look";
+export { chooseLook, missingRequirement, reviseLook } from "./look";
 
 /** Assemble and validate the complete edit once, returning an explicit refusal on inconsistent inputs. */
 export const buildEditPlan: BuildEditPlan = (input) => {

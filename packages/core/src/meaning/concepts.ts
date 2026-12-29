@@ -96,8 +96,8 @@ const rules = concepts.map(([name, icon, triggers]) => ({
 /** Keep the first occurrence of each concept across both transcript spellings. */
 export function matchConcepts(words: TranscriptWord[], offset: number): Concept[] {
   const found = new Map<string, Concept>();
-  words.forEach(({ roman, heard }, i) => {
-    const forms = [roman, heard].map((token) =>
+  words.forEach(({ roman, heard, corrected }, i) => {
+    const forms = (corrected ? [roman] : [roman, heard]).map((token) =>
       normalizeText(token)
         .toLowerCase()
         .replace(/^[“‘"'([]+|[.,!?।…:;"'”’)[\]]+$/gu, ""),
