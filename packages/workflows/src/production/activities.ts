@@ -113,6 +113,18 @@ export function createProductionActivities(
       detail: [sentBack?.detail, note].filter(Boolean).join("\n"),
     };
   }
+  /**
+   * The last return straight to the render. It kept the plan, so the fault was in the picture:
+   * scenes drawn before it are never reused, in that repair or any later one.
+   */
+  async function redrawn(videoId: VideoId): Promise<string | undefined> {
+    const { rows } = await db.query<{ id: number | null }>(
+      `SELECT max(id) AS id FROM video_events WHERE video_id=$1 AND to_state='planned'
+          AND event->>'type' IN ('review_sent_back','human_released')`,
+      [videoId],
+    );
+    return rows[0]?.id == null ? undefined : String(rows[0].id);
+  }
   function producer(ask: Asked | undefined): Runtime["agents"] {
     if (!ask?.detail) return agents;
     const { review, note } = ask;
@@ -371,8 +383,7 @@ export function createProductionActivities(
           inputs,
           store,
           audioKey: voice.audioKey,
-          // A send-back straight to the render keeps the plan, so the fault is in the picture.
-          redraw: reusePlan ? String(repair?.eventId) : undefined,
+          redraw: await redrawn(videoId),
           prefix: `videos/${videoId}/production/${repair ? repair.eventId + "/" : ""}${revision}`,
           progress: report,
           cacheDir: options.cacheDir,

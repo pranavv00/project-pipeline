@@ -61,7 +61,10 @@ async function heldElsewhere(
   const { rows } = await db.query<{ name: string }>(
     `SELECT b.name FROM artifacts a JOIN videos v ON v.id=a.video_id JOIN brands b ON b.id=v.brand_id
       WHERE a.kind='source_clip' AND a.content->'original'->>'sha256'=$1 AND b.id<>$2
-        AND b.workspace_id=(SELECT workspace_id FROM brands WHERE id=$2) LIMIT 1`,
+        AND b.workspace_id=(SELECT workspace_id FROM brands WHERE id=$2)
+        -- A video that ended without ever reaching a platform frees its clip.
+        AND (v.state<>'failed' OR EXISTS (SELECT 1 FROM publications p WHERE p.video_id=v.id))
+      LIMIT 1`,
     [sha256, brandId],
   );
   if (!rows[0]) return undefined;

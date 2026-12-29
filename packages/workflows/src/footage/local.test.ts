@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ManualClock, SourceClip } from "@studio/core";
 import {
+  applyVideoEvent,
   DEMO_BRAND_ID,
   getBrandBySlug,
   getLatestArtifact,
@@ -100,7 +101,20 @@ describe("footage intake and routing", () => {
     const both = await Promise.all([bring("demo", racePath), bring("second", racePath)]);
     expect(both.filter((r) => r.ok)).toHaveLength(1);
     expect(await count()).toBe(before + 1);
-  }, 180_000);
+
+    // Brought to the wrong brand and dropped before it was ever posted, the clip is free again.
+    const wrongPath = join(dir, "wrong-brand.mp4");
+    await makeClip(wrongPath, 16);
+    const wrong = await bring("demo", wrongPath);
+    if (!wrong.ok) throw new Error(wrong.refusal.detail);
+    await applyVideoEvent(
+      rt.db,
+      wrong.videoId,
+      { type: "failed" },
+      { actor: "operator", detail: "wrong brand", idempotencyKey: "dropped:" + wrong.videoId },
+    );
+    expect((await bring("second", wrongPath)).ok).toBe(true);
+  }, 240_000);
 
   it("intake refuses a URL, a folder and a missing declaration before making a video", async () => {
     const before = await rt.db.query<{ c: string }>("SELECT count(*) AS c FROM videos");

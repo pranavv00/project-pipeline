@@ -92,6 +92,7 @@ export function useDecisions(
   const [changes, setChanges] = useState<Change[]>([]);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const waiting = useRef(new Map<number, () => void>());
+  const mounted = useRef(true);
   const kept = useRef(changes);
   kept.current = changes;
   const next = useRef(1);
@@ -175,7 +176,8 @@ export function useDecisions(
         });
       } catch (e) {
         const why = e instanceof Refusal ? "online" : await check();
-        if (why === "signed_out" && act.kind === "decide") {
+        // Once the board is gone nothing here can send it again, so say it was not saved.
+        if (why === "signed_out" && act.kind === "decide" && mounted.current) {
           waiting.current.set(key, () => void resend.current(key, c, act));
           setChanges((all) => all.map((x) => (x.key === key ? { ...x, phase: "kept" } : x)));
           return;
@@ -257,7 +259,9 @@ export function useDecisions(
       if (pending.size) e.preventDefault();
     };
     window.addEventListener("beforeunload", onUnload);
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       window.removeEventListener("beforeunload", onUnload);
       for (const commit of [...pending.values()]) commit();
     };
