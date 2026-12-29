@@ -1,5 +1,6 @@
 // kinoedits roman.py dictionaries, in lookup order. Underscores represent spaces.
 const hindi = `
+रोज़=roz रोज़ाना=rozaana प्रतिशत=pratishat रूपे=rupaye रूपये=rupaye रूपए=rupaye सिर्व=sirf
 नहीं=nahi नही=nahi है=hai हैं=hain हैँ=hain हूँ=hoon हो=ho था=tha थी=thi थे=the थीं=thi
 क्या=kya क्यों=kyun क्यूँ=kyun क्यो=kyun क्योंकि=kyunki क्यूंकि=kyunki क्योंकी=kyunki क्यूँकी=kyunki
 मैं=main में=mein मे=mein मुझे=mujhe मुझको=mujhko मुझसे=mujhse मुझपे=mujhpe मेरा=mera मेरी=meri मेरे=mere
@@ -145,6 +146,14 @@ const loans = `
 प्रोडक्टिविटी=productivity प्रोडक्टिव=productive ट्रेंडिंग=trending ग्रोथ=growth रेवेन्यू=revenue
 हैव=have एवरी=every लेट्टेस्ट=latest कालकुलेटर=calculator एक्जामपल=example सो=so
 प्रॉफिट=profit लॉस=loss सक्सेस=success सक्सेसफुल=successful फेल=fail फेलियर=failure
+सेलरी=salary मिनत=minute वीदियो=video वीदियोज=videos विडियोज=videos पेज=page पेजेस=pages
+अलार्म=alarm किचन=kitchen रिकॉर्ड=record रिकॉर्डिंग=recording स्क्रीनशॉट=screenshot
+रेंट=rent
+कस्टमर्स=customers डिस्काउंट=discount शॉप=shop
+हैबिट=habit हैबिट्स=habits
+प्रोटीन=protein एक्सरसाइज=exercise
+प्रमोशन=promotion
+फॉलो=follow
 `;
 
 // NFC decomposes most nukta letters but leaves these three composed.

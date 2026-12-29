@@ -165,7 +165,8 @@ export function mixReelAudio({ voice, words, cues, music, output }: ReelMix) {
     if (stats.clippedSamples) throw new Error("Clipped samples in final mix");
     if (stats.channelRms.some((rms) => !(rms > 0)))
       throw new Error("Missing audio in a stereo channel");
-    if (cues.length && (stats.effectDbfs ?? -Infinity) < mixLimits.minEffectDbfs)
+    // None may fit between the words. The film is whole without them.
+    if (placed.length && (stats.effectDbfs ?? -Infinity) < mixLimits.minEffectDbfs)
       throw new Error("No audible effects in final mix");
     if (stats.effectPeak > mixLimits.maxEffectPeak)
       throw new Error("Effects too loud in final mix (peak above -6 dBFS)");
@@ -182,8 +183,8 @@ export function mixReelAudio({ voice, words, cues, music, output }: ReelMix) {
       dropped: cues.length - placed.length,
       ...levels,
       ...stats,
-      effectDbfs: cues.length ? stats.effectDbfs : null,
-      effectPeak: cues.length ? stats.effectPeak : 0,
+      effectDbfs: placed.length ? stats.effectDbfs : null,
+      effectPeak: placed.length ? stats.effectPeak : 0,
     };
   });
 }

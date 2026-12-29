@@ -83,6 +83,8 @@ export async function quickEdit(
     const acts = withRetries(
       createFootageActivities(rt, {
         cacheDir: join(folder, "chunks"),
+        // A slide or a still webcam can hold for a moment, and the person watches the film anyway.
+        maxFrozenSec: 3,
         onStage: (line) => {
           if (line.startsWith("Cut:")) onStep(1);
           else if (line === "Plan check passed") onStep(2);

@@ -128,3 +128,8 @@ it("romanising twice is stable across word and script boundaries", () => {
     }
   }
 });
+
+it("spells the English words Hindi speakers use, however the recogniser wrote them", () =>
+  expect(romanise("मेरी सेलरी 20 मिनत का वीदियो रोज एक पेज किचन रूपे प्रतिशत")).toBe(
+    "meri salary 20 minute ka video roz ek page kitchen rupaye pratishat",
+  ));

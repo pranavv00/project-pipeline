@@ -204,8 +204,9 @@ export function chooseMoments(
     if (taken.some((t) => sameThing(t.gist, mine))) continue;
     taken.push({ ...stretch, gist: mine });
   }
+  const rests = restsAfter(words, quiet);
   return taken.map(({ first, last, end, score, hook, paused }) => ({
-    ...roomAround(words, first, last, quiet, recordingMs),
+    ...cutAround(words, first, last, quiet, recordingMs, rests),
     lengthMs: words[last]!.cutEndMs - words[first]!.cutStartMs,
     title: titleOf(words.slice(first, end + 1)),
     score: Math.round(Math.max(0, Math.min(1, score)) * 1000) / 1000,
@@ -362,6 +363,35 @@ function restsAfter(words: readonly TranscriptWord[], quiet: readonly Quiet[]) {
   return rests;
 }
 
+/** Where to cut out these words: in the rests that go with them, or else in the nearest silence. */
+function cutAround(
+  words: readonly TranscriptWord[],
+  first: number,
+  last: number,
+  quiet: readonly Quiet[],
+  recordingMs: number,
+  rests: readonly (Quiet | undefined)[],
+): Quiet {
+  const room = roomAround(words, first, last, quiet, recordingMs);
+  /** A rest with the word on both sides of it is a breath in the middle of that word. */
+  const beside = (word: TranscriptWord, q?: Quiet) =>
+    q &&
+    q.sourceStartMs > word.sourceStartMs + SLIP_MS &&
+    q.sourceEndMs < word.sourceEndMs - SLIP_MS
+      ? undefined
+      : q;
+  const before = beside(words[first]!, rests[first - 1]),
+    after = beside(words[last]!, rests[last]);
+  return {
+    sourceStartMs: before
+      ? Math.max(before.sourceStartMs, before.sourceEndMs - ROOM_MS)
+      : room.sourceStartMs,
+    sourceEndMs: after
+      ? Math.min(after.sourceEndMs, after.sourceStartMs + ROOM_MS)
+      : room.sourceEndMs,
+  };
+}
+
 /** What is said between two pauses: a sentence, or more when they follow without a pause. */
 export interface Sentence extends Quiet {
   text: string;
@@ -403,14 +433,14 @@ export function edgesAround(
       { cutEndMs } = word;
     if (cutEndMs >= from && cutStartMs <= to) {
       const room = roomAround(words, first, last, quiet, recordingMs);
-      const before = rests[first - 1],
-        after = rests[last];
-      const sourceStartMs = before
-        ? Math.max(before.sourceStartMs, before.sourceEndMs - ROOM_MS)
-        : room.sourceStartMs;
-      const sourceEndMs = after
-        ? Math.min(after.sourceEndMs, after.sourceStartMs + ROOM_MS)
-        : room.sourceEndMs;
+      const { sourceStartMs, sourceEndMs } = cutAround(
+        words,
+        first,
+        last,
+        quiet,
+        recordingMs,
+        rests,
+      );
       const off = (edge: keyof Quiet, at: number) =>
         Math.min(Math.abs(at - short[edge]), Math.abs(room[edge] - short[edge]));
       all.push({
@@ -418,7 +448,7 @@ export function edgesAround(
         text: said.map((w) => w.roman).join(" "),
         startOff: off("sourceStartMs", sourceStartMs),
         endOff: off("sourceEndMs", sourceEndMs),
-        pause: !!after || last === words.length - 1,
+        pause: !!rests[last] || last === words.length - 1,
       });
     }
     first = last + 1;

@@ -170,12 +170,14 @@ it("ducks a constant music tone by 8 dB under speech and releases it in a gap", 
     expect(tone(1500, 300) / tone(500, 300)).toBeCloseTo(1, 3);
   }));
 
-it("rejects an empty channel and a list with no surviving hits", () =>
+it("rejects an empty channel, and keeps the voice when no effect fits between the words", () =>
   temporary(async (dir) => {
     const input = await fixture(dir);
     const voice = join(dir, "one-sided.wav");
     await ffmpeg(["-i", input.voice, "-af", "pan=stereo|c0=c0|c1=0*c0", voice]);
     await expect(mixReelAudio({ ...input, voice, cues: [] })).rejects.toThrow(/stereo channel/);
     const cues = [{ ...pictureSounds.cut, atMs: input.words.at(-1)!.endMs }];
-    await expect(mixReelAudio({ ...input, cues })).rejects.toThrow(/No audible effects/);
+    expect(await mixReelAudio({ ...input, cues })).toMatchObject({
+      ...{ placed: [], dropped: 1, effectDbfs: null, effectPeak: 0 },
+    });
   }));

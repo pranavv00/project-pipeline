@@ -88,6 +88,8 @@ export interface FootageOptions {
   reelRenderer?: () => ReelRenderer;
   /** Where reel beat checkpoints survive a crash. Defaults to ".studio/reel-chunks". */
   cacheDir?: string;
+  /** The longest still picture a finished film may hold. Defaults to the craft rule's. */
+  maxFrozenSec?: number;
   onStage?: (line: string) => void;
 }
 
@@ -609,7 +611,13 @@ export function createFootageActivities(
             };
           }
           const info = checks[0]!.info;
-          const report = await checkRender({ file: final, plan, cutFile, aspect });
+          const report = await checkRender({
+            file: final,
+            plan,
+            cutFile,
+            aspect,
+            maxFrozenSec: options.maxFrozenSec,
+          });
           await saveArtifact(db, {
             videoId,
             kind: "craft_check",

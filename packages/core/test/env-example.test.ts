@@ -36,6 +36,7 @@ it("documents exactly the application settings, with a description for every ass
   }
   keys.delete("NODE_ENV"); // Set by Next and vitest, never by the operator.
   keys.delete("PATH"); // Inherited shell search path, never set by Studio.
+  keys.delete("ELECTRON_RUN_AS_NODE"); // Set for the editors' programs inside the desktop app.
   const lines = readFileSync(join(root, ".env.example"), "utf8").split("\n");
   const actual: string[] = [];
   lines.forEach((line, index) => {

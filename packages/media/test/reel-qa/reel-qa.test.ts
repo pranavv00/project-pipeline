@@ -348,6 +348,11 @@ describe("reel-qa render checks", () => {
         const report = await checkRenderFile(frozen, { aspect: "9:16", expectedDurationMs: 4000 });
         expect(report.passed).toBe(false);
         expect(report.findings.map((f) => f.rule)).toEqual(["render_frozen_stretch"]);
+        const expected = { aspect: "9:16", expectedDurationMs: 4000 } as const;
+        expect((await checkRenderFile(frozen, { ...expected, maxFrozenSec: 5 })).passed).toBe(true);
+        expect((await checkRenderFile(frozen, { ...expected, maxFrozenSec: 3 })).passed).toBe(
+          false,
+        );
       }),
     30_000,
   );

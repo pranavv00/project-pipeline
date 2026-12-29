@@ -43,6 +43,8 @@ export interface CheckRenderFileOptions {
   expectedDurationMs?: number;
   /** Override `freezedetect` noise ratio for tuning experiments. */
   freezeNoise?: number;
+  /** The longest still picture to accept, when it is not the rule's own. */
+  maxFrozenSec?: number;
 }
 
 export interface CheckRenderInput {
@@ -50,6 +52,8 @@ export interface CheckRenderInput {
   plan: EditPlan;
   cutFile: string;
   freezeNoise?: number;
+  /** The longest still picture to accept, when it is not the rule's own. */
+  maxFrozenSec?: number;
   /** Which of the plan's aspects this file was rendered for. Defaults to `plan.aspects[0]`. */
   aspect?: AspectRatio;
 }
@@ -219,7 +223,8 @@ export async function checkRenderFile(
 
   // Loudness, true peak, black stretches, and frozen stretches.
   const blackRule = CRAFT_RULES.render_black_stretch.threshold;
-  const freezeRule = CRAFT_RULES.render_frozen_stretch.threshold;
+  const maxFrozenSec =
+    options.maxFrozenSec ?? CRAFT_RULES.render_frozen_stretch.threshold.maxDurationSec;
   const scan = await scanSignals(file, {
     hasVideo,
     hasAudio,
@@ -227,7 +232,7 @@ export async function checkRenderFile(
     blackDurationSec: blackRule.maxDurationSec,
     blackPixelThreshold: blackRule.pixelThreshold,
     blackPictureThreshold: blackRule.pictureThreshold,
-    freezeDurationSec: freezeRule.maxDurationSec,
+    freezeDurationSec: maxFrozenSec,
     freezeNoise,
   });
 
@@ -281,7 +286,7 @@ export async function checkRenderFile(
     pushFinding(
       findings,
       "render_frozen_stretch",
-      `Frozen stretch of ${stretch.durationSec.toFixed(2)} s from ${stretch.startSec.toFixed(2)} s to ${stretch.endSec.toFixed(2)} s (maximum ${freezeRule.maxDurationSec} s, noise=${freezeNoise}).`,
+      `Frozen stretch of ${stretch.durationSec.toFixed(2)} s from ${stretch.startSec.toFixed(2)} s to ${stretch.endSec.toFixed(2)} s (maximum ${maxFrozenSec} s, noise=${freezeNoise}).`,
       stretch.startSec * 1000,
     );
   }
@@ -304,6 +309,7 @@ export async function checkRender({
   plan,
   cutFile,
   freezeNoise,
+  maxFrozenSec,
   aspect,
 }: CheckRenderInput): Promise<CraftReport> {
   const chosen: AspectRatio = aspect ?? plan.aspects[0] ?? "9:16";
@@ -311,6 +317,7 @@ export async function checkRender({
     aspect: chosen,
     expectedDurationMs: plan.cut.cutDurationMs,
     freezeNoise,
+    maxFrozenSec,
   });
   const findings: CraftFinding[] = [...base.findings];
 
