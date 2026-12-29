@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Transcript, type CutList } from "@studio/core";
-import { keepHeard } from "@studio/workflows/clip-words";
+import { keepHeard, wordsMark } from "@studio/workflows/clip-words";
 import { DELETE, GET, POST as again, PUT } from "../src/app/api/shorts/[id]/route";
 import { GET as openEdges, POST as moveEdges } from "../src/app/api/shorts/[id]/edges/route";
 import { GET as openWords, POST as fixWords } from "../src/app/api/shorts/[id]/words/route";
@@ -224,6 +224,8 @@ async function finished(words = true) {
     });
     const kept = [{ sourceStartMs: 0, sourceEndMs: 13_000, cutStartMs: 0 }] as CutList["kept"];
     await keepHeard(join(made, ID), "en", { sourceSha256: "a", kept, transcript });
+    const record = { ...short, words: await wordsMark(join(made, ID), "en") };
+    await writeFile(join(made, ID + ".json"), JSON.stringify(record));
   }
   spawned.mockClear();
   return id;
@@ -237,7 +239,7 @@ const askedFor = async (id: string) =>
 
 it("corrects the words of one short, and keeps its film with the reason when that fails", async () => {
   const id = await finished();
-  expect((await shorts.list())[0]!.heard).toEqual([ID]);
+  expect((await shorts.list())[0]!.words).toEqual({ [ID]: { stale: false, lost: [] } });
   const fix = { language: "en", count: 13, changes: { 8: "Pranav" }, remember: [8] };
   for (const [body, path, status] of [
     [{ ...fix, count: 12 }, about, 409],
@@ -251,7 +253,7 @@ it("corrects the words of one short, and keeps its film with the reason when tha
   expect(spawned).not.toHaveBeenCalled();
 
   expect((await post(fixWords, id, fix)).status).toBe(204);
-  expect(await askedFor(id)).toEqual({ short: ID });
+  expect(await askedFor(id)).toEqual({ short: ID, take: 0 });
   // Your clip reads the same list of names.
   const names = await readFile(join(home, "clips", "spellings.json"), "utf8");
   expect(JSON.parse(names)).toEqual({ pranov: "Pranav" });
@@ -287,7 +289,7 @@ it("moves one short by whole sentences only, within 5 to 90 seconds", async () =
     expect((await post(moveEdges, id, wrong)).status).toBe(400);
   expect(spawned).not.toHaveBeenCalled();
   expect((await post(moveEdges, id, edges(1, 3))).status).toBe(204);
-  expect(await askedFor(id)).toEqual({ short: ID, edges: edges(1, 3) });
+  expect(await askedFor(id)).toEqual({ short: ID, take: 0, edges: edges(1, 3) });
   // A whole run after it is for all of them again.
   await again(ask("POST", "/x", JSON.stringify({ count: 3, language: "en" })), at(id));
   expect(await askedFor(id)).toBeUndefined();
@@ -295,12 +297,12 @@ it("moves one short by whole sentences only, within 5 to 90 seconds", async () =
 
 it("says that a short from before its words were kept needs making again, and makes it", async () => {
   const id = await finished(false);
-  expect((await shorts.list())[0]!.heard).toEqual([]);
+  expect((await shorts.list())[0]!.words).toEqual({});
   const answer = await openWords(ask("GET", about), at(id));
   expect(answer.status).toBe(409);
   expect(((await answer.json()) as { message: string }).message).toContain("Make it again");
   expect((await post(moveEdges, id, null)).status).toBe(204);
-  expect(await askedFor(id)).toEqual({ short: ID });
+  expect(await askedFor(id)).toEqual({ short: ID, take: 0 });
 });
 
 it("changes a short only for this site, and never while another job runs", async () => {
@@ -314,4 +316,43 @@ it("changes a short only for this site, and never while another job runs", async
   // Its earlier shorts are off the list while a whole run makes others, but this one is on it.
   expect((await post(moveEdges, id, null)).status).toBe(409);
   expect(spawned).not.toHaveBeenCalled();
+});
+
+it("says that a film lacks its fixed words until it is made with them, whatever runs in between", async () => {
+  const id = await finished();
+  const fix = { language: "en", count: 13, changes: { 8: "Pranav" } };
+  expect((await post(fixWords, id, fix)).status).toBe(204);
+  const stale = async () => (await shorts.list())[0]!.words[ID]!.stale;
+  expect(await stale()).toBe(true);
+  // A run for something else takes the reason of the failure away, but not this.
+  await again(ask("POST", "/x", JSON.stringify({ count: 3, language: "en" })), at(id));
+  const made = join(home, "shorts", id, "shorts");
+  const record = JSON.parse(await readFile(join(made, ID + ".json"), "utf8")) as object;
+  await writeFile(
+    join(made, "progress.json"),
+    JSON.stringify({ recordingMs: 90_000, heardMs: 90_000, shorts: [record] }),
+  );
+  expect((await shorts.list())[0]!.progress!.shorts[0]).not.toHaveProperty("problem");
+  expect(await stale()).toBe(true);
+  // It can be made again without another change.
+  expect((await post(moveEdges, id, null)).status).toBe(204);
+  expect(await askedFor(id)).toEqual({ short: ID, take: 0 });
+  const words = await wordsMark(join(made, ID), "en");
+  await writeFile(join(made, ID + ".json"), JSON.stringify({ ...record, words }));
+  expect(await stale()).toBe(false);
+});
+
+it("does not call a new film the one from before when it stopped just after making it", async () => {
+  const id = await finished();
+  await post(moveEdges, id, null);
+  const problem = async () => {
+    const [recording] = await shorts.list();
+    expect(recording!.state).toBe("done");
+    return (recording!.progress!.shorts[0] as { problem?: string }).problem;
+  };
+  expect(await problem()).toBe("Too fast to read.");
+  const file = join(home, "shorts", id, "shorts", ID + ".json");
+  const record = JSON.parse(await readFile(file, "utf8")) as object;
+  await writeFile(file, JSON.stringify({ ...record, take: 1 }));
+  expect(await problem()).toBeUndefined();
 });

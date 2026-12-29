@@ -1,5 +1,6 @@
 // The words of one clip, kept beside its film so they can be corrected and the film made again
 // without listening twice. The dashboard reads these files too, so nothing here loads a renderer.
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -21,6 +22,8 @@ const Heard = z.object({
   transcript: Transcript,
   /** Where the clip starts in the longer recording it was cut from, if it was. */
   startMs: z.number().optional(),
+  /** Corrections made before it was cut elsewhere that fit no word heard now. */
+  lost: z.array(z.object({ text: z.string(), sourceStartMs: z.number() })).optional(),
 });
 export type Heard = z.infer<typeof Heard>;
 
@@ -60,6 +63,40 @@ export async function correctedWords(folder: string, language: Language) {
   return fixed ? correctTranscript(heard.transcript, fixed) : heard.transcript;
 }
 
+/** The words as the captions show them, in short. A film made from others has another mark. */
+export async function wordsMark(folder: string, language: Language) {
+  const words = (await correctedWords(folder, language))?.words.map((w) =>
+    w.corrected || w.confidence >= MIN_WORD_CONFIDENCE ? w.roman : null,
+  );
+  return words && createHash("sha256").update(JSON.stringify(words)).digest("hex").slice(0, 16);
+}
+
+/** How the words kept in a folder stand to the film made from them. */
+export interface WordsState {
+  /** Words were corrected and the film was not made again with them. */
+  stale: boolean;
+  /** Corrections that still fit no word near their place, and when that is in the film. */
+  lost: { text: string; atMs: number }[];
+}
+/** `mark` came with the film. A film from before Studio kept one is taken to be right. */
+export async function wordsState(
+  folder: string,
+  language: Language,
+  mark?: string,
+): Promise<WordsState> {
+  const heard = await readHeard(folder, language);
+  const words = (await correctedWords(folder, language))?.words ?? [];
+  const key = (text: string) => bare(text).word.toLowerCase();
+  const lost = (heard?.lost ?? []).flatMap(({ text, sourceStartMs: at }) => {
+    const off = (w: { sourceStartMs: number }) => Math.abs(w.sourceStartMs - at);
+    if (words.some((w) => off(w) < 1500 && key(w.roman) === key(text))) return [];
+    const nearest = [...words].sort((a, b) => off(a) - off(b))[0];
+    return [{ text: bare(text).word || text, atMs: nearest?.cutStartMs ?? 0 }];
+  });
+  const stale = mark !== undefined && mark !== (await wordsMark(folder, language));
+  return { stale, lost };
+}
+
 /**
  * What the operator typed, by a word's place in the clip. Only changes travel, so a tab opened
  * earlier never puts back what another has fixed.
@@ -77,23 +114,90 @@ export async function keepCorrections(folder: string, language: Language, change
   await write(fixedFile(folder, language), words);
 }
 
+/** A correction that found no word when the clip was cut elsewhere, and when it is said. */
+type Lost = NonNullable<Heard["lost"]>[number];
+interface Said {
+  key: string;
+  from: number;
+  to: number;
+  /** What the operator wrote for it. */
+  text: string | null;
+}
+
+/** Half of the shorter word is said while the other one is. */
+const together = (a: Said, b: Said) =>
+  Math.min(a.to, b.to) - Math.max(a.from, b.from) >= Math.min(a.to - a.from, b.to - b.from) / 2;
+
+/** Pair words heard twice, in order: those heard the same, at about the same time. */
+function heardAlike(old: Said[], now: Said[]) {
+  const same = (i: number, j: number) =>
+    old[i]!.key === now[j]!.key && Math.abs(old[i]!.from - now[j]!.from) < 500;
+  const most = Array.from({ length: old.length + 1 }, () =>
+    new Array<number>(now.length + 1).fill(0),
+  );
+  for (let i = old.length - 1; i >= 0; i--)
+    for (let j = now.length - 1; j >= 0; j--)
+      most[i]![j] = Math.max(
+        most[i + 1]![j]!,
+        most[i]![j + 1]!,
+        same(i, j) ? 1 + most[i + 1]![j + 1]! : 0,
+      );
+  const pairs: [number, number][] = [];
+  for (let i = 0, j = 0; i < old.length && j < now.length;)
+    if (same(i, j) && most[i]![j] === 1 + most[i + 1]![j + 1]!) pairs.push([i++, j++]);
+    else if (most[i + 1]![j]! >= most[i]![j + 1]!) i++;
+    else j++;
+  return pairs;
+}
+
 /**
- * The corrections of a clip that now starts or ends elsewhere in the same recording: those of each
- * word that is heard the same at the same moment.
+ * The corrections of a clip that now starts or ends elsewhere in the same recording. A word heard
+ * the same again takes its correction along. Words heard otherwise take theirs only when as many
+ * were heard in their place, each at its own time, so a correction never lands on another word.
  */
-function carry(before: Heard, fixed: (string | null)[], now: Heard): (string | null)[] {
-  if (before.startMs === undefined || now.startMs === undefined) return [];
-  const shift = now.startMs - before.startMs;
-  const key = (text: string) => bare(text).word.toLowerCase();
-  return now.transcript.words.map((word) => {
-    const off = (old: { sourceStartMs: number }) =>
-      Math.abs(word.sourceStartMs + shift - old.sourceStartMs);
-    const [same] = before.transcript.words
-      .map((old, i) => ({ old, text: fixed[i] ?? null }))
-      .filter(({ old }) => key(old.heard) === key(word.heard) && off(old) < 500)
-      .sort((a, b) => off(a.old) - off(b.old));
-    return same?.text ?? null;
-  });
+function carry(before: Heard, fixed: (string | null)[], now: Heard) {
+  const texts: (string | null)[] = now.transcript.words.map(() => null);
+  if (before.startMs === undefined || now.startMs === undefined) return { texts, lost: [] };
+  const shift = before.startMs - now.startMs;
+  const end = now.kept.at(-1)?.sourceEndMs ?? 0;
+  const read = ({ transcript }: Heard, shift: number, fixed: (string | null)[]): Said[] =>
+    transcript.words.map((w, i) => ({
+      key: bare(w.heard).word.toLowerCase(),
+      from: w.sourceStartMs + shift,
+      to: w.sourceEndMs + shift,
+      text: fixed[i] ?? null,
+    }));
+  const still = (from: number, to = from) => (from + to) / 2 >= 0 && (from + to) / 2 < end;
+  const old = read(before, shift, fixed).filter((w) => still(w.from, w.to));
+  const said = read(now, 0, []);
+  const placed = new Set<Said>();
+  const place = (word: Said, at: number) => {
+    placed.add(word);
+    texts[at] = word.text;
+  };
+  let i = 0,
+    j = 0;
+  for (const [nextOld, nextNew] of [...heardAlike(old, said), [old.length, said.length] as const]) {
+    const other = old.slice(i, nextOld);
+    if (other.length) {
+      const [from, to] = [other[0]!.from, other.at(-1)!.to];
+      const there = said
+        .slice(j, nextNew)
+        .map((word, k) => ({ word, at: j + k }))
+        .filter(({ word }) => (word.from + word.to) / 2 >= from && (word.from + word.to) / 2 < to);
+      if (there.length === other.length && there.every(({ word }, k) => together(word, other[k]!)))
+        there.forEach(({ at }, k) => place(other[k]!, at));
+    }
+    if (nextOld < old.length) place(old[nextOld]!, nextNew);
+    i = nextOld + 1;
+    j = nextNew + 1;
+  }
+  const lost: Lost[] = old.flatMap((w) =>
+    w.text === null || placed.has(w) ? [] : [{ text: w.text, sourceStartMs: Math.max(0, w.from) }],
+  );
+  for (const { text, sourceStartMs } of before.lost ?? [])
+    if (still(sourceStartMs + shift)) lost.push({ text, sourceStartMs: sourceStartMs + shift });
+  return { texts, lost };
 }
 
 /**
@@ -109,12 +213,12 @@ export async function keepHeard(
 ) {
   const words = ({ transcript }: Heard) => transcript.words.map((w) => w.heard).join(" ");
   const before = await readHeard(folder, language);
-  await write(heardFile(folder, language), heard);
-  if (before && words(before) === words(heard)) return;
-  const fixed = before && (await readCorrections(folder, language));
-  const carried = fixed ? carry(before, fixed, heard) : [];
+  if (before && words(before) === words(heard)) return write(heardFile(folder, language), heard);
+  const fixed = await readCorrections(folder, language);
+  const { texts, lost } = before ? carry(before, fixed ?? [], heard) : { texts: [], lost: [] };
+  await write(heardFile(folder, language), { ...heard, ...(lost.length && { lost }) });
   const spelled = heard.transcript.words.map((w, i) => {
-    if (carried[i]) return carried[i];
+    if (texts[i]) return texts[i];
     const text = spell(w.roman, spellings);
     return text === w.roman ? null : text;
   });

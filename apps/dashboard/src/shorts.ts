@@ -11,7 +11,7 @@ import {
   type Short,
   type ShortsProgress,
 } from "@studio/core";
-import { WORDS_FOLDER } from "@studio/workflows/clip-words";
+import { WORDS_FOLDER, wordsState, type WordsState } from "@studio/workflows/clip-words";
 import {
   Only,
   choicesOf,
@@ -19,6 +19,7 @@ import {
   filmOf,
   readShorts,
   wordsOf,
+  type Made,
 } from "@studio/workflows/shorts-kept";
 import { directories, EditError, editStore, type Edit } from "./edits";
 import { sendFilm } from "./range";
@@ -41,8 +42,8 @@ export interface Asked {
 /** A long recording, and every short made from it so far. */
 export type Recording = Edit<Asked, object> & {
   progress: ShortsProgress | null;
-  /** The shorts whose words were kept. */
-  heard: string[];
+  /** The words of each short, by its id. A short whose words were not kept is not here. */
+  words: Record<string, WordsState>;
 };
 
 /** What a run makes. It outlives the run, so a stopped one carries on and keeps its shorts. */
@@ -94,18 +95,25 @@ const progressOf = ({ id, state, only }: Edit<Asked, object>) =>
 async function shown(recording: Edit<Asked, object>): Promise<Recording> {
   const progress = await progressOf(recording);
   const all = progress?.shorts ?? [];
-  const heard = all.filter((s) => hasWords(recording.id, s)).map((s) => s.id);
-  const again = all.find((s) => s.id === recording.only?.short);
+  const words: Recording["words"] = {};
+  for (const short of all)
+    if (hasWords(recording.id, short)) {
+      const { folder, language } = wordsIn(recording.id, short);
+      words[short.id] = await wordsState(folder, language, short.words);
+    }
+  const { only } = recording;
+  const again = all.find((s) => s.id === only?.short);
   if (recording.state !== "failed" || again?.state !== "done")
-    return { ...recording, progress, heard };
-  again.problem = recording.message;
-  return { ...recording, state: "done", progress, heard };
+    return { ...recording, progress, words };
+  // Stopped after its record was written, the new film is already here.
+  if (only?.take === undefined || (again.take ?? 0) === only.take)
+    again.problem = recording.message;
+  return { ...recording, state: "done", progress, words };
 }
 
-type Done = Extract<Short, { state: "done" }>;
-const hasWords = (id: string, short: Short) =>
+const hasWords = (id: string, short: Short): short is Made =>
   short.state === "done" && existsSync(join(wordsOf(madeIn(id), short), WORDS_FOLDER));
-const wordsIn = (id: string, short: Done) => ({
+const wordsIn = (id: string, short: Made) => ({
   folder: wordsOf(madeIn(id), short),
   language: choicesOf(short.id).language,
   missing: "This short was made before Studio kept its words. Make it again, then fix them here.",
@@ -120,15 +128,16 @@ async function named(request: Request, { params }: Context) {
   const all = (await progressOf(recording))?.shorts ?? [];
   const place = all.findIndex((s) => s.id === asked && s.state === "done");
   if (place < 0) throw new EditError("That short is not ready.", 404);
-  return { recording, place, short: all[place] as Done };
+  return { recording, place, short: all[place] as Made };
 }
 
 /** Make one short again. Its recording keeps the choices of its last whole run. */
 async function remake(
   { id, look, language, count, lengthSec }: Edit<Asked, object>,
-  only: Only,
-  before?: () => Promise<void>,
+  { id: short, take = 0 }: Made,
+  { edges, before }: Pick<Only, "edges"> & { before?: () => Promise<void> } = {},
 ) {
+  const only: Only = { short, take, edges };
   await store.again(id, { look, language, count, lengthSec, only }, before);
   return new Response(null, { status: 204 });
 }
@@ -145,13 +154,14 @@ export const words = {
       const keep = await typedWords(request);
       const { recording, short } = await named(request, context);
       const take = new URL(request.url).searchParams.get("take");
-      return remake(recording, { short: short.id }, async () => {
+      const before = async () => {
         // Moved meanwhile, it can have as many words as before and still be other words.
         const { short: now } = await named(request, context);
         if (Number(take) !== (now.take ?? 0))
           throw new EditError("This short was made again meanwhile. Open its words again.", 409);
         await keep(wordsIn(recording.id, now));
-      });
+      };
+      return remake(recording, short, { before });
     }),
 };
 
@@ -175,7 +185,7 @@ export const edges = {
     store.answer(request, async () => {
       const given: unknown = await request.json().catch(() => null);
       const { recording, short } = await named(request, context);
-      if (!given) return remake(recording, { short: short.id });
+      if (!given) return remake(recording, short);
       const only = Only.safeParse({ short: short.id, edges: given });
       if (!only.success) throw new EditError("Send where the short starts and ends.");
       const near = await edgesOf(madeIn(recording.id), short);
@@ -184,7 +194,7 @@ export const edges = {
         throw new EditError(
           "A short starts and ends on a whole sentence, and runs 5 to 90 seconds.",
         );
-      return remake(recording, only.data);
+      return remake(recording, short, only.data);
     }),
 };
 const noEdges = () =>

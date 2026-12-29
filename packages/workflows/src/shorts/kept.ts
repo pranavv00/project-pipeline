@@ -22,6 +22,8 @@ import { z } from "zod";
 /** One short to make again: with its corrected words, and with other edges if there are any. */
 export const Only = z.object({
   short: z.string().max(100),
+  /** Its take when this was asked for. A later one on disk means it was made. */
+  take: z.int().optional(),
   edges: z.object({ sourceStartMs: z.int(), sourceEndMs: z.int() }).optional(),
 });
 export type Only = z.infer<typeof Only>;
@@ -40,6 +42,9 @@ export async function readJson<T>(file: string): Promise<T | null> {
     return null;
   }
 }
+
+/** A finished short as its record has it. `words` tells the words in its film from later ones. */
+export type Made = Extract<Short, { state: "done" }> & { words?: string };
 
 type Named = { id: string; take?: number };
 /**

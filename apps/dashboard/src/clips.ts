@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Language, LookId } from "@studio/core";
-import { WORDS_FOLDER } from "@studio/workflows/clip-words";
+import { WORDS_FOLDER, wordsState } from "@studio/workflows/clip-words";
 import { directories, EditError, editStore, type Edit } from "./edits";
 import { missingTools, setup, speechModel, startDownload, stopDownload } from "./speech";
 import { openWords, typedWords } from "./words";
@@ -18,6 +18,8 @@ interface Done {
   durationMs: number;
   removedMs: number;
   sensitive: string[];
+  /** Tells the words it was made with from later corrections. */
+  words?: string;
 }
 export type Clip = Edit<Asked, Done>;
 
@@ -48,6 +50,11 @@ export const clips = editStore<Asked, Done>({
 /** Whether the words of this clip were kept. Clips edited before Studio kept them have none. */
 export const hasWords = ({ id, language }: Clip) =>
   existsSync(join(clips.folderOf(id), WORDS_FOLDER, language + ".json"));
+
+/** Whether words were corrected and the film was not made again with them. */
+export const isStale = async (clip: Clip) =>
+  clip.state === "done" &&
+  (await wordsState(clips.folderOf(clip.id), clip.language, clip.words)).stale;
 
 type Context = { params: Promise<{ id: string }> };
 const wordsOf = ({ id, language }: Clip) => ({

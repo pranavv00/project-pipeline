@@ -119,8 +119,8 @@ function Mover({
       </p>
       <div className="clip-again">
         <span className="faint">
-          Only this short is made again. The words you fixed stay fixed, and the new film replaces
-          this one.
+          Only this short is made again, with the words you fixed. If one cannot be placed, the
+          short says which.
         </span>
         <Button disabled={busy} onClick={onClose}>
           Close

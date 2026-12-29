@@ -1,7 +1,7 @@
 import "../podcast/podcast.css";
 import "./clip.css";
 import { LOOKS } from "@studio/core";
-import { clips as store, hasWords } from "../../clips";
+import { clips as store, hasWords, isStale } from "../../clips";
 import { runtime } from "../../runtime";
 import { setup } from "../../speech";
 import { label } from "../../ui/format";
@@ -20,6 +20,8 @@ export async function ClipScreen() {
   const why = store.barred();
   const needs = !why && store.unavailable() ? await setup() : null;
   const clips = why || needs ? [] : await store.list();
+  const stale: string[] = [];
+  for (const clip of clips) if (await isStale(clip)) stale.push(clip.id);
   const working = clips.some((c) => c.state === "working");
   return (
     <div className="screen podcast">
@@ -48,6 +50,7 @@ export async function ClipScreen() {
         <ClipDesk
           clips={clips}
           heard={clips.filter(hasWords).map((c) => c.id)}
+          stale={stale}
           looks={Object.entries(LOOKS).map(([id, { summary }]) => ({
             id: id as keyof typeof LOOKS,
             name: label(id),

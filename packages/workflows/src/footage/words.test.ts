@@ -10,6 +10,8 @@ import {
   learnSpellings,
   readSpellings,
   wordLines,
+  wordsMark,
+  wordsState,
   type Heard,
 } from "./words";
 
@@ -120,4 +122,64 @@ it("takes corrections along when a clip is cut elsewhere in the same recording",
     { friends: "dosto" },
   );
   expect(await shown()).toBe("Hello dosto. I am Pranav. We am here.");
+});
+
+/** Fix words of a clip that starts at 60 s, then hear it again from `startMs`. */
+async function moved(first: string, fixes: Record<number, string>, then: Heard, startMs: number) {
+  await keepHeard(dir, "hinglish", { ...heardAs(first), startMs: 60_000 });
+  await keepCorrections(dir, "hinglish", fixes);
+  await keepHeard(dir, "hinglish", { ...then, startMs });
+}
+const lost = async () => (await wordsState(dir, "hinglish")).lost;
+
+it("carries a fixed word that is heard another way after a move, by when it is said", async () => {
+  const then = heardAs("Hello friends. I am Prannof from Poona.");
+  await moved("I am Pranov from Pune.", { 2: "Pranav", 4: "Pune!" }, then, 59_000);
+  expect(await shown()).toBe("Hello friends. I am Pranav from Pune!");
+  expect(await lost()).toEqual([]);
+});
+
+it("never puts a fixed word on another one, and names the one it could not place", async () => {
+  // "Pranov" is now heard as two words in the same half second.
+  const then = heardAs("I am Pra nov from Pune.");
+  const { words } = then.transcript;
+  for (const [i, from, to] of [
+    [2, 1000, 1200],
+    [3, 1200, 1400],
+    [4, 1500, 1900],
+    [5, 2000, 2400],
+  ] as const)
+    Object.assign(words[i]!, {
+      ...{ sourceStartMs: from, sourceEndMs: to },
+      ...{ cutStartMs: from, cutEndMs: to },
+    });
+  await moved("I am Pranov from Pune.", { 2: "Pranav", 4: "Poona." }, then, 60_000);
+  expect(await shown()).toBe("I am Pra nov from Poona.");
+  expect(await lost()).toEqual([{ text: "Pranav", atMs: 1000 }]);
+  // Another move before it is fixed does not forget it, until its sentence is cut away.
+  await keepHeard(dir, "hinglish", { ...heardAs("am Pra nov from Poona."), startMs: 60_500 });
+  expect((await lost()).map((l) => l.text)).toEqual(["Pranav"]);
+  await keepCorrections(dir, "hinglish", { 1: "Pranav" });
+  expect(await lost()).toEqual([]);
+  await keepHeard(dir, "hinglish", { ...heardAs("Poona."), startMs: 62_000 });
+  expect(await lost()).toEqual([]);
+});
+
+it("does not call a word lost when it was cut away on purpose", async () => {
+  await moved("Pranov came. We left.", { 0: "Pranav" }, heardAs("We left."), 61_000);
+  expect(await shown()).toBe("We left.");
+  expect(await lost()).toEqual([]);
+});
+
+it("tells a film made with the saved corrections from one made before them", async () => {
+  await keepHeard(dir, "hinglish", heardAs("I am Pranov."));
+  const film = await wordsMark(dir, "hinglish");
+  const stale = async (mark = film) => (await wordsState(dir, "hinglish", mark)).stale;
+  expect(await stale()).toBe(false);
+  await keepCorrections(dir, "hinglish", { 2: "Pranav." });
+  expect(await stale()).toBe(true);
+  expect(await stale(await wordsMark(dir, "hinglish"))).toBe(false);
+  // Written back as it was heard, the first film is right again.
+  await keepCorrections(dir, "hinglish", { 2: "Pranov." });
+  expect(await stale()).toBe(false);
 });

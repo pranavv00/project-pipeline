@@ -42,13 +42,13 @@ Studio keeps its copy in `.studio/clips`. Set `STUDIO_CLIP_DIR` to keep it somew
 
 Each field is one word, because each word keeps its own time. A space moves to the next word, Enter plays the line, and Escape puts a word back. Two words that were heard for one cannot be joined, and one cannot be split. Join it with a hyphen instead. Text typed in Devanagari is shown in Roman letters, as in `pnpm studio edit --correct`.
 
-**Remake with these words** cuts and draws the reel again without listening again. It also keeps the look Studio picked, while your words still suit it. Drawing takes most of the time, so expect to wait nearly as long as for the first edit. The new words reach the captions, the numbers and headlines on screen, and the note about a sensitive subject. If a new word is much longer than the one it replaces, the caption can become too fast to read and the plan check refuses it. Your corrections stay, so write it shorter or try another look. The film you had is kept until the new one is finished. When a remake fails, you get it back with the reason.
+**Remake with these words** cuts and draws the reel again without listening again. It also keeps the look Studio picked, while your words still suit it. Drawing takes most of the time, so expect to wait nearly as long as for the first edit. The new words reach the captions, the numbers and headlines on screen, and the note about a sensitive subject. If a new word is much longer than the one it replaces, the caption can become too fast to read and the plan check refuses it. Your corrections stay, so write it shorter or try another look. The film you had is kept until the new one is finished. When a remake fails, you get it back with the reason. While it lacks words you fixed, it says so and offers **Make it again**.
 
 Corrections survive **Try another look** and a remake that fails. Each language keeps its own. What you have typed but not sent stays in the tab through a reload or a visit to another screen. Tick **Always write it this way** to have Studio write that name right in later clips. To forget it, write the word another way in a later clip and leave the box empty.
 
 A clip edited before Studio kept its words needs one more edit first.
 
-The words are in the clip's folder: `words/<language>.json` holds what was heard and is never changed, and `words/<language>.fixed.json` holds your text. Remembered names are in `spellings.json` beside the clips.
+The words are in the clip's folder: `words/<language>.json` holds what was heard, and `words/<language>.fixed.json` holds your text. Remembered names are in `spellings.json` beside the clips.
 
 ## From the command line, for a brand
 

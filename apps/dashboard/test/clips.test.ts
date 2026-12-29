@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Transcript, type CutList } from "@studio/core";
-import { keepHeard } from "@studio/workflows/clip-words";
+import { keepHeard, wordsMark } from "@studio/workflows/clip-words";
 import { GET as play, POST as again, PUT } from "../src/app/api/clip/[id]/route";
 import { POST as create } from "../src/app/api/clip/route";
 import { GET as openWords, POST as fixWords } from "../src/app/api/clip/[id]/words/route";
@@ -17,7 +17,7 @@ import {
   GET as readSetup,
   POST as fetchModel,
 } from "../src/app/api/clip/setup/route";
-import { clips, hasWords } from "../src/clips";
+import { clips, hasWords, isStale } from "../src/clips";
 import type { Setup } from "../src/speech";
 import type { Words } from "../src/words";
 
@@ -219,6 +219,23 @@ it("makes the film again with corrected words, and keeps them through another lo
   await fix(id, { 0: "We" });
   expect(await wordsOf(id)).toBe("We am Pranav.");
   expect(await clips.list()).toHaveLength(1);
+});
+
+it("says that the film lacks its fixed words while making it again fails", async () => {
+  const id = await finished();
+  // Its look now fails in the stand-in, and the film was made with the words as they are.
+  const folder = clips.folderOf(id);
+  const change = async (name: string, more: object) => {
+    const file = join(folder, name);
+    const before = JSON.parse(await readFile(file, "utf8")) as object;
+    await writeFile(file, JSON.stringify({ ...before, ...more }));
+  };
+  await change("status.json", { words: await wordsMark(folder, "en") });
+  await change("clip.json", { look: "chat" });
+  expect(await isStale(await clips.read(id))).toBe(false);
+  expect((await fix(id, { 2: "Pranav." })).status).toBe(204);
+  expect(await clips.read(id)).toMatchObject({ state: "done", problem: "Too fast to read." });
+  expect(await isStale(await clips.read(id))).toBe(true);
 });
 
 it("refuses words that do not fit the clip, and starts no edit", async () => {

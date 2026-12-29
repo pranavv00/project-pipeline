@@ -42,6 +42,7 @@ import {
   recordOf,
   wordsOf,
   type Heard,
+  type Made,
   type Only,
 } from "./kept";
 
@@ -200,8 +201,6 @@ async function edit(
   throw new Error("No look was tried.");
 }
 
-type Made = Extract<Short, { state: "done" }>;
-
 /**
  * Cut one short out of the recording and edit it. Its record is written last and names its film, so
  * a crash before that leaves the short as it was. `before` is the short it replaces, whose words
@@ -225,20 +224,19 @@ async function make(
     const clip = join(work, "clip.mp4"),
       film = join(work, "film.mp4");
     await extractMoment(file, { sourceStartMs, sourceEndMs }, clip);
-    const { made, durationMs, sensitive } = await edit(
-      clip,
-      work,
-      film,
-      { ...choices, startMs: sourceStartMs },
-      options,
-    );
+    const {
+      made,
+      durationMs,
+      sensitive,
+      words: mark,
+    } = await edit(clip, work, film, { ...choices, startMs: sourceStartMs }, options);
     const said = (await correctedWords(work, choices.language))?.words.filter(
       (w) => w.corrected || w.confidence >= MIN_WORD_CONFIDENCE,
     );
     const done: Made = {
       ...{ id, sourceStartMs, sourceEndMs, lengthMs, score, reason },
       title: titleIn(said ?? []) ?? title,
-      ...{ state: "done", made, durationMs, sensitive },
+      ...{ state: "done", made, durationMs, sensitive, words: mark },
       ...(before && { take: (before.take ?? 0) + 1 }),
     };
     const kept = wordsOf(folder, done);

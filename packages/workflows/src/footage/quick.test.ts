@@ -5,8 +5,8 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { Transcript, type EditPlan } from "@studio/core";
 import { ffmpeg } from "@studio/media/ffmpeg";
 import { DEMO_WORDS, makeClip, patternRenderer, placedTranscriber } from "./fixture";
-import { quickEdit } from "./quick";
-import { correctedWords, keepCorrections, readHeard } from "./words";
+import { quickEdit, type QuickEdit } from "./quick";
+import { correctedWords, keepCorrections, readHeard, wordsState } from "./words";
 
 let dir: string;
 beforeAll(async () => {
@@ -92,9 +92,13 @@ it("makes the film again with corrected words, without listening again", async (
   expect(heard.words[4]).toMatchObject({ roman: "kidna", confidence: 0 });
 
   const words = DEMO_WORDS.replace("40", "14").replace("sach", "chunav").split(" ");
+  const stale = async (film: QuickEdit) => (await wordsState(folder, "hinglish", film.words)).stale;
+  expect(await stale(first)).toBe(false);
   await keepCorrections(folder, "hinglish", { ...words });
+  expect(await stale(first)).toBe(true);
   await clear();
   const again = await run({ language: "hinglish", keep: first.made });
+  expect(await stale(again)).toBe(false);
   expect(transcribe).toHaveBeenCalledTimes(1);
   expect(captions()).toBe(words.join(" "));
   // The figure on screen and the note about the subject read the corrected words too.

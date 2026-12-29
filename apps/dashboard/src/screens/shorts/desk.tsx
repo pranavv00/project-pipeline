@@ -6,7 +6,7 @@ import type { Asked, Recording } from "../../shorts";
 import { label } from "../../ui/format";
 import { Button, Status } from "../../ui/parts";
 import { EditDesk, type Again } from "../podcast/edit-desk";
-import { FixWords } from "../clip/words";
+import { FixWords, WordsNotInFilm } from "../clip/words";
 import { clock } from "../podcast/model";
 import { MoveEdges, useRemake } from "./edges";
 
@@ -277,10 +277,11 @@ function OneShort({
             </a>
             {!running && (
               <div className="shorts-fix" role="group" aria-label={"Change short " + place}>
+                <WordsToCheck words={r.words[short.id]} url={`${api}/edges?${query}`} />
                 <FixWords
                   id={`${r.id}:${query}`}
                   url={`${api}/words?${query}`}
-                  heard={r.heard.includes(short.id)}
+                  heard={short.id in r.words}
                   film={film}
                   missing={<NoWords url={`${api}/edges?${query}`} />}
                 />
@@ -291,6 +292,29 @@ function OneShort({
         )}
       </div>
     </li>
+  );
+}
+
+/** What the film lacks of the words that were fixed: all since it was made, or some since it moved. */
+function WordsToCheck({ words, url }: { words?: Recording["words"][string]; url: string }) {
+  const { busy, problem, remake } = useRemake(url);
+  if (!words) return null;
+  return (
+    <>
+      {words.lost.length > 0 && (
+        <Status tone="pending">
+          After the move, Studio could not tell where these words you fixed belong:{" "}
+          {words.lost.map(({ text, atMs }) => `${text} near ${clock(atMs)}`).join(", ")}. Check them
+          with Fix the words.
+        </Status>
+      )}
+      {words.stale && <WordsNotInFilm busy={busy} onRemake={() => void remake()} />}
+      {problem && (
+        <p role="alert">
+          <Status tone="danger">{problem}</Status>
+        </p>
+      )}
+    </>
   );
 }
 

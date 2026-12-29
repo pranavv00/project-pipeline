@@ -25,6 +25,7 @@ import {
   readCorrections,
   readHeard,
   withDoubtedWords,
+  wordsMark,
   type Spellings,
 } from "./words";
 
@@ -35,6 +36,8 @@ export interface QuickEdit {
   removedMs: number;
   /** Subjects to think about before posting it. */
   sensitive: string[];
+  /** Tells the words it was made with from later corrections. */
+  words?: string;
 }
 
 /**
@@ -120,6 +123,7 @@ export async function quickEdit(
       durationMs: film.durationMs,
       removedMs: cut.sourceDurationMs - cut.cutDurationMs,
       sensitive: detectSensitive(said.words.map((w) => w.roman).join(" ")),
+      words: await wordsMark(folder, language),
     };
   } finally {
     await rt.close();

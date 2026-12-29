@@ -6,7 +6,7 @@ import { label } from "../../ui/format";
 import { Button, Status } from "../../ui/parts";
 import { EditDesk, type Again } from "../podcast/edit-desk";
 import { clock } from "../podcast/model";
-import { FixWords } from "./words";
+import { FixWords, WordsNotInFilm } from "./words";
 
 type Look = { id: NonNullable<Asked["look"]>; name: string; summary: string };
 type Done = Extract<Clip, { state: "done" }>;
@@ -35,11 +35,14 @@ const WHY: Partial<Record<Look["id"], string>> = {
 export function ClipDesk({
   clips,
   heard,
+  stale,
   looks,
 }: {
   clips: Clip[];
   /** The clips whose words were kept. */
   heard: string[];
+  /** The clips whose film lacks words that were corrected since. */
+  stale: string[];
   looks: Look[];
 }) {
   const [asked, setAsked] = useState<Asked>({ look: null, language: "hinglish" });
@@ -63,7 +66,14 @@ export function ClipDesk({
         )
       }
       finished={(c, first, again) => (
-        <Film clip={c} heard={heard.includes(c.id)} open={first} again={again} looks={looks} />
+        <Film
+          clip={c}
+          heard={heard.includes(c.id)}
+          stale={stale.includes(c.id)}
+          open={first}
+          again={again}
+          looks={looks}
+        />
       )}
     />
   );
@@ -195,12 +205,14 @@ function Remake({
 function Film({
   clip: c,
   heard,
+  stale,
   open,
   again,
   looks,
 }: {
   clip: Done;
   heard: boolean;
+  stale: boolean;
   open: boolean;
   again: Again;
   looks: Look[];
@@ -235,6 +247,11 @@ function Film({
             This touches on {c.sensitive.map((s) => s.replaceAll("_", " ")).join(", ")}. Watch it
             with that in mind before you post it.
           </Status>
+        )}
+        {stale && (
+          <WordsNotInFilm
+            onRemake={() => again({ look: c.look, language: c.language, keep: c.made })}
+          />
         )}
         <FixWords
           id={c.id}

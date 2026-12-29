@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, Pencil } from "lucide-react";
+import { ArrowRight, Pencil, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Words } from "../../words";
@@ -31,6 +31,21 @@ function draftOf(id: string, words: Words): Edits {
   } catch {
     return {};
   }
+}
+
+/** Said while a film lacks words that were fixed and saved, with the way to put them in. */
+export function WordsNotInFilm({ busy, onRemake }: { busy?: boolean; onRemake: () => void }) {
+  return (
+    <>
+      <Status tone="pending">
+        Your fixed words are saved, but this film was made before them. Make it again to put them
+        in.
+      </Status>
+      <Button icon={RotateCcw} busy={busy} disabled={busy} onClick={onRemake}>
+        Make it again
+      </Button>
+    </>
+  );
 }
 
 /**
