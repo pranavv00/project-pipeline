@@ -18,6 +18,8 @@ import {
   readChannels,
   readLearning,
   readNoteUses,
+  readPaletteVideos,
+  readVideoDetail,
   readPerformance,
   readResearch,
   readSignals,
@@ -387,6 +389,18 @@ it("never shows dry-run results as live performance", async () => {
   expect(dry.posts.map((p) => p.topic)).toEqual(Array(10).fill("Measured dry_run"));
   expect(dry.lessons.map((l) => l.statement)).toEqual(["Lesson from dry_run"]);
   expect(JSON.stringify(await readPerformance(db, now))).not.toContain("99999");
+
+  // Search still finds a video after its numbers are in, and a live YouTube post has an address.
+  expect((await readPaletteVideos(db)).filter((v) => v.state === "measured")).toHaveLength(20);
+  const address = async (mode: "live" | "dry_run", postOf: "live" | "dry_run") => {
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT id FROM videos WHERE topic=$1 LIMIT 1",
+      ["Measured " + postOf],
+    );
+    return (await readVideoDetail(db, rows[0]!.id, mode))?.publications[0]?.platform_url;
+  };
+  expect(await address("live", "live")).toMatch(/^https:\/\/www\.youtube\.com\/watch\?v=learn-/);
+  expect(await address("dry_run", "dry_run")).toBeNull();
 
   const html = (mode: "live" | "dry_run") =>
     Learning({ brands: [brand], db, mode, now }).then((tree) => renderToStaticMarkup(tree));

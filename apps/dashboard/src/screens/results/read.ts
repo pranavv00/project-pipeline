@@ -1,12 +1,17 @@
-import { brandResults, type Brand, type Db } from "@studio/db";
+import { POST_URL, brandResults, type Brand, type Db } from "@studio/db";
 
-/** Read one brand in one mode, including the reviewed cover or its active test variant. */
+/** Read one brand in one mode, with each post's cover (or its active test variant) and address. */
 export async function readResults(db: Db, brand: Brand, mode: "dry_run" | "live", now: Date) {
   const results = await brandResults(db, { brandId: brand.id, mode }, now);
-  // Neither the slot preference nor the selected thumbnail ID is in brandResults.
-  const { rows } = await db.query<{ enabled: boolean; post: string | null; cover: string | null }>(
+  // None of these is in brandResults.
+  const { rows } = await db.query<{
+    enabled: boolean;
+    post: string | null;
+    url: string | null;
+    cover: string | null;
+  }>(
     `
-    SELECT b.use_result_slots AS enabled, p.id AS post,
+    SELECT b.use_result_slots AS enabled, p.id AS post, ${POST_URL} AS url,
       (SELECT a.id FROM artifacts a
        WHERE a.video_id=p.video_id AND a.kind='thumbnail'
          AND a.storage_key=coalesce((
@@ -26,6 +31,7 @@ export async function readResults(db: Db, brand: Brand, mode: "dry_run" | "live"
   );
   if (!rows[0]) throw new Error("Brand unavailable");
   const covers = new Map(rows.map((r) => [r.post, r.cover]));
-  return { ...results, brand, enabled: rows[0].enabled, covers };
+  const urls = new Map(rows.map((r) => [r.post, r.url]));
+  return { ...results, brand, enabled: rows[0].enabled, covers, urls };
 }
 export type Results = Awaited<ReturnType<typeof readResults>>;

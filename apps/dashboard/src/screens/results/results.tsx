@@ -106,18 +106,39 @@ type Row = { p: PostResult; g: Results };
 function Thumb({ row: { p, g }, size }: { row: Row; size: "row" | "strip" }) {
   const cover = g.covers.get(p.publicationId);
   return (
-    <div className="thumb">
+    <Link
+      className="thumb"
+      href={`/today?${new URLSearchParams({ brand: g.brand.slug, open: p.videoId }).toString()}`}
+      aria-label={"Open the details of " + p.title}
+      prefetch={false}
+    >
       {cover ? (
         <img src={`/media/${cover}?size=${size}`} loading="lazy" alt="" />
       ) : (
         <span>No cover</span>
       )}
-    </div>
+    </Link>
+  );
+}
+
+/** The post itself on its platform, or why there is nothing to open. */
+function Watch({ row: { p, g }, dry }: { row: Row; dry: boolean }) {
+  const url = g.urls.get(p.publicationId);
+  if (dry) return <> · Dry run</>;
+  if (!url?.startsWith("https://")) return null;
+  return (
+    <>
+      {" · "}
+      <a className="link" href={url} target="_blank" rel="noreferrer">
+        Watch it
+        <span className="sr-only"> on {platformName(p.platform)}</span>
+      </a>
+    </>
   );
 }
 
 /** The videos that did best against their own channel, one card per video. */
-function Winners({ rows, now }: { rows: Row[]; now: Date }) {
+function Winners({ rows, now, dry }: { rows: Row[]; now: Date; dry: boolean }) {
   const seen = new Set<string>();
   const best = rows
     .filter(({ p }) => p.multiple !== null && p.multiple > 1)
@@ -142,6 +163,7 @@ function Winners({ rows, now }: { rows: Row[]; now: Date }) {
             <p className="result-info">
               {row.g.brand.name} · {platformName(row.p.platform)} ·{" "}
               <span className="nowrap">{age(row.p.publishedAt, now)}</span>
+              <Watch row={row} dry={dry} />
             </p>
           </li>
         ))}
@@ -234,7 +256,7 @@ export async function ResultsScreen({ slug, show = PAGE }: { slug?: string; show
       </ScreenHeader>
       {!!rows.length && (
         <>
-          <Winners rows={compared} now={now} />
+          <Winners rows={compared} now={now} dry={dry} />
           <section aria-labelledby="posts">
             <h2 id="posts" className="result-title">
               Every post
@@ -256,6 +278,7 @@ export async function ResultsScreen({ slug, show = PAGE }: { slug?: string; show
                         </time>
                         {p.slotRule !== "configured" && " · " + slotWords[p.slotRule]}
                         {p.slotSample !== null && ` · ${p.slotSample} posts`}
+                        <Watch row={row} dry={dry} />
                       </p>
                     </div>
                     <div className="result-views">

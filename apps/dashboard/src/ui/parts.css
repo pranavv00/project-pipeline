@@ -700,6 +700,7 @@
 
   /* ---------- Thumbnail ---------- */
   .thumb {
+    display: block;
     position: relative;
     flex: none;
     overflow: hidden;

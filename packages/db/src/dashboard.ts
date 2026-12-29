@@ -70,13 +70,20 @@ type Outcome = Pick<
   first: { checkpoint: string; stats: Record<string, number> } | null;
 };
 
+/**
+ * Where a post `p` can be watched. A live YouTube post's address follows from its id. An Instagram
+ * address cannot be worked out, so it is there only when it was stored. A dry-run post is nowhere.
+ */
+export const POST_URL = `CASE WHEN p.mode='live' THEN coalesce(p.platform_url,
+ CASE WHEN p.platform='youtube' THEN 'https://www.youtube.com/watch?v='||p.platform_post_id END) END`;
+
 /** Active work and today's confirmations, including split outcomes on a single video. */
 export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
   const outcomes = (
     await db.query<Outcome>(
       `
  WITH posts AS (
- SELECT p.id,p.video_id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,p.platform_url,
+ SELECT p.id,p.video_id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,${POST_URL} AS platform_url,
  p.status='confirmed' AND p.confirmed_at <= $2 AND
  (p.confirmed_at AT TIME ZONE (b.profile->>'timezone'))::date =
  ($2::timestamptz AT TIME ZONE (b.profile->>'timezone'))::date AS today
@@ -568,7 +575,7 @@ export async function readVideoDetail(db: Queryable, id: string, mode: PublishMo
       platform_url: string | null;
       first: { checkpoint: string; stats: Record<string, number> } | null;
     }>(
-      `SELECT p.id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,p.platform_url,
+      `SELECT p.id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,${POST_URL} AS platform_url,
  (SELECT jsonb_build_object('checkpoint',m.checkpoint,'stats',m.stats) FROM metrics m WHERE m.publication_id=p.id
  ORDER BY m.captured_at DESC LIMIT 1) AS first
  FROM publications p WHERE p.video_id=$1 AND p.mode=$2 ORDER BY p.platform`,
@@ -617,12 +624,12 @@ export async function readShell(db: Queryable, mode: PublishMode) {
   return { ...live, waiting: waiting.rows[0]?.n ?? 0 };
 }
 
-/** Every video still on the board, newest first, for the command palette's search. */
+/** Every video that was not rejected, newest first, for the command palette's search. */
 export async function readPaletteVideos(db: Queryable) {
   return (
     await db.query<{ id: VideoId; topic: string; brand: string; state: VideoState }>(
       `SELECT v.id,v.topic,b.name AS brand,v.state FROM videos v JOIN brands b ON b.id=v.brand_id
- WHERE v.state NOT IN ('failed','measured') ORDER BY v.updated_at DESC LIMIT 300`,
+ WHERE v.state<>'failed' ORDER BY v.updated_at DESC LIMIT 300`,
     )
   ).rows;
 }
