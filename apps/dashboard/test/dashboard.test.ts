@@ -186,6 +186,51 @@ it("distinguishes quiet, failed, unconfigured and unchecked feeds and displays v
   expect(sources.find((s) => s.source === "hackernews")?.status).toBe("No successful check today");
   expect(ideas[0]).toMatchObject({ title: "Chip", verdict: "rejected", reason: "Repeat" });
 });
+it("lists every source research polled, and tells a ruled idea from an item it only read", async () => {
+  const brand = (await getBrand(db, brandId))!;
+  const poll = (source: string, tier: string, status: string, fetched: number) =>
+    db.query(
+      `INSERT INTO scout_polls(brand_id,day,source,tier,started_at,finished_at,status,fetched,new_items,refreshed_items)
+       VALUES ($1,'2026-12-21',$2,$3,$4,$4,$5,$6,$6,0)`,
+      [brandId, source, tier, now, status, fetched],
+    );
+  await poll("x", "official", "ok", 4);
+  await poll("google_news", "licensed", "ok", 2);
+  await poll("linkedin", "official", "not_configured", 0);
+  // Read through the official door while the second one is not set up: it still answered.
+  await poll("hackernews", "official", "ok", 10);
+  await poll("hackernews", "collector", "not_configured", 0);
+  const item = async (sourceItemId: string, title: string) =>
+    (await upsertCandidate(
+      db,
+      brandId,
+      { title, source: "rss", sourceItemId, url: "https://example.org/" + title, stats: {} },
+      now,
+    ))!.candidateId;
+  await setCandidateVerdict(
+    db,
+    await item("x:1", "Ruled"),
+    "approved",
+    "Yes",
+    "editor_in_chief",
+    now,
+  );
+  await setCandidateVerdict(db, await item("x:2", "Repeated"), "rejected", "Repeat", "scout", now);
+  await item("https://example.org/feed", "Unruled");
+
+  const { sources, ideas } = await readResearch(db, brand, now);
+  const status = (source: string) => sources.find((s) => s.source === source);
+  expect(status("x")).toMatchObject({ read: 4, status: "New items" });
+  expect(status("google_news")).toMatchObject({ read: 2 });
+  expect(status("linkedin")?.status).toBe("Not configured");
+  expect(status("hackernews")).toMatchObject({ read: 10, status: "New items" });
+  expect(new Set(sources.map((s) => s.source)).size).toBe(sources.length);
+
+  const idea = (title: string) => ideas.find((i) => i.title === title);
+  expect(idea("Ruled")).toMatchObject({ source: "x", ruled: now });
+  expect(idea("Repeated")?.ruled).toBeNull();
+  expect(idea("Unruled")).toMatchObject({ source: "rss", ruled: null });
+});
 it("matches the exact note ID recorded in the agent system prompt", async () => {
   await recordAgentRun(db, {
     role: "writer",

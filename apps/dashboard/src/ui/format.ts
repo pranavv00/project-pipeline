@@ -59,6 +59,11 @@ export function sourceWords(source: string | null) {
       reddit: "Reddit",
       hackernews: "Hacker News",
       instagram: "Instagram",
+      x: "X",
+      linkedin: "LinkedIn",
+      google: "Google",
+      google_news: "Google News",
+      google_trends: "Google Trends",
     }[source ?? ""] ??
     source ??
     "Unknown source"

@@ -106,7 +106,11 @@ async function smoke(dir: string) {
     const routes: Record<string, string[]> = {
       "/": ["Check the benchmark source", "Approve video"],
       "/today": ["1 being made", "Review the compiler release", "Rest of today"],
-      "/autopilot": ["31 new ideas today", "From 87 items read", "Reading recorded samples"],
+      "/autopilot": [
+        "No ideas today",
+        "From 87 items read in 1 source",
+        "Reading recorded samples",
+      ],
       "/brain?note=demo%2Fniche": [
         "demo/niche.md",
         "Every brand",
