@@ -4,8 +4,10 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { VideoDetail } from "@studio/db";
 import { Platform, platformName } from "../../ui/icons";
 import { Button, Dot, EmptyState, Skeleton, Status, cx } from "../../ui/parts";
+import { postHold } from "../../ui/failure";
+import { Reason } from "../../ui/reason";
 import { publicationTone, publicationWords, scoreTone, tone as toneClass } from "../../ui/tone";
-import { Actions, type Act, type Asking } from "./card";
+import { Actions, MovePost, type Act, type Asking } from "./card";
 import {
   CHECKS,
   lowChecks,
@@ -19,6 +21,7 @@ import {
   stateWords,
   type Card,
 } from "./model";
+import { WordFix } from "./word-fix";
 
 interface ScriptShape {
   workingTitle?: string;
@@ -112,6 +115,7 @@ export function DetailPanel({
   card,
   detail,
   now,
+  shared,
   onClose,
   onAct,
   onAsk,
@@ -119,6 +123,7 @@ export function DetailPanel({
   card: Card | undefined;
   detail: VideoDetail | null;
   now: Date;
+  shared: boolean;
   onClose: () => void;
   onAct: (c: Card, act: Act) => void;
   onAsk: (c: Card, form: Asking | null) => void;
@@ -177,7 +182,8 @@ export function DetailPanel({
               <Dot tone="attention" />
               <b>{holdWords(card)}</b>
             </div>
-            {card.state_detail && <p>{holdDetail(card.state_detail)}</p>}
+            {card.state_detail && <Reason text={holdDetail(card.state_detail)} />}
+            <WordFix card={card} shared={shared} open />
             <Actions card={card} asking={null} onAct={onAct} onAsk={onAsk} size="md" />
           </div>
         )}
@@ -342,13 +348,18 @@ export function DetailPanel({
                       <div>
                         <b>{platformName(p.platform)}</b>
                         <span className="tone-text"> · {publicationWords(p.status)}</span>
+                        {card?.syncing && p.status === "scheduled" && (
+                          <span className="faint"> · {card.syncing}</span>
+                        )}
                         <div className="faint detail-small">
                           {p.status === "confirmed"
                             ? "Public since " + when(p.confirmed_at!, zone)
                             : "Slot " + when(p.slot_at, zone)}
                           {p.slot_reason && " · " + p.slot_reason}
                         </div>
-                        {p.status_reason && <div className="detail-small">{p.status_reason}</div>}
+                        {p.status_reason && (
+                          <div className="detail-small">{postHold(p.status_reason)}</div>
+                        )}
                         {p.first?.stats && (
                           <div className="detail-small figure">
                             {Object.entries(p.first.stats)
@@ -359,6 +370,7 @@ export function DetailPanel({
                           </div>
                         )}
                       </div>
+                      {card && <MovePost card={card} post={p} onAct={onAct} />}
                       {p.platform_url?.startsWith("https://") && (
                         <a
                           className="btn btn-sm"
@@ -448,7 +460,7 @@ export function DetailPanel({
                       <div className={cx("faint", "detail-small")}>
                         {when(e.at, zone)} · {e.actor}
                       </div>
-                      {e.detail && <div className="detail-small">{e.detail}</div>}
+                      {e.detail && <Reason text={e.detail} className="detail-small" />}
                     </div>
                   </li>
                 ))}

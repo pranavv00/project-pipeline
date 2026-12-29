@@ -5,9 +5,11 @@ import { runtime } from "../../runtime";
 import { age } from "../../ui/format";
 import { platformName } from "../../ui/icons";
 import { Section, Status } from "../../ui/parts";
+import { failure } from "../../ui/failure";
+import { Technical } from "../../ui/reason";
 import { ScreenHeader } from "../../ui/screen-header";
 import { Snapshot } from "../../ui/shell-client";
-import { freshnessTone } from "../../ui/tone";
+import { WORKER_SILENT_MS, freshnessTone } from "../../ui/tone";
 import { BrandControls, BrokenChannels, connection, type Group } from "../channels/channels";
 
 type Query = Record<string, string | undefined>;
@@ -38,7 +40,7 @@ export async function ControllerScreen({ query }: { query: Query }) {
     g.channels.filter((c) => connection(c, dry).broken).map((c) => g.brand.name + c.platform),
   );
   const beat = signals.heartbeat ? +now - +signals.heartbeat : null;
-  const stopped = freshnessTone(beat, 30 * 60_000) === "danger";
+  const stopped = freshnessTone(beat, WORKER_SILENT_MS) === "danger";
   // A broken channel raises its own alert; it already leads the screen, so it is not said twice.
   const alerts = signals.alerts.filter(
     (a) => (!selected || a.name === selected.name) && !broken.includes(a.name + (a.platform ?? "")),
@@ -82,8 +84,9 @@ export async function ControllerScreen({ query }: { query: Query }) {
               <Status tone="attention">
                 {[a.name, a.platform && platformName(a.platform)].filter(Boolean).join(", ")}
                 {a.name || a.platform ? ": " : ""}
-                {a.message}
+                {failure(a.message).said}
               </Status>
+              <Technical text={a.message} />
             </li>
           ))}
         </ul>

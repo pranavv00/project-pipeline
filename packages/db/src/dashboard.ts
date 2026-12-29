@@ -70,13 +70,20 @@ type Outcome = Pick<
   first: { checkpoint: string; stats: Record<string, number> } | null;
 };
 
+/**
+ * Where a post `p` can be watched. A live YouTube post's address follows from its id. An Instagram
+ * address cannot be worked out, so it is there only when it was stored. A dry-run post is nowhere.
+ */
+export const POST_URL = `CASE WHEN p.mode='live' THEN coalesce(p.platform_url,
+ CASE WHEN p.platform='youtube' THEN 'https://www.youtube.com/watch?v='||p.platform_post_id END) END`;
+
 /** Active work and today's confirmations, including split outcomes on a single video. */
 export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
   const outcomes = (
     await db.query<Outcome>(
       `
  WITH posts AS (
- SELECT p.id,p.video_id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,p.platform_url,
+ SELECT p.id,p.video_id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,${POST_URL} AS platform_url,
  p.status='confirmed' AND p.confirmed_at <= $2 AND
  (p.confirmed_at AT TIME ZONE (b.profile->>'timezone'))::date =
  ($2::timestamptz AT TIME ZONE (b.profile->>'timezone'))::date AS today
@@ -126,14 +133,17 @@ export async function readBoard(db: Queryable, mode: PublishMode, now: Date) {
 }
 export type BoardCard = Awaited<ReturnType<typeof readBoard>>[number];
 
-/** Count observations on the brand day, keeping the latest outcome distinct from the last success. */
+/**
+ * What one brand's research read and found on its own day: every source it polled, with the latest
+ * outcome distinct from the last success, and each item with the editor's ruling, if it got one.
+ */
 export async function readResearch(db: Queryable, brand: Brand, now: Date) {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: brand.profile.timezone }).format(now);
   const polls = (
     await db.query<{
       source: string;
       last_ok: Date | null;
-      status: string | null;
+      statuses: string[] | null;
       success: boolean;
       fetched: number;
       fresh: number;
@@ -141,16 +151,18 @@ export async function readResearch(db: Queryable, brand: Brand, now: Date) {
     }>(
       `
  SELECT source,max(finished_at) FILTER(WHERE status='ok') AS last_ok,
- (array_agg(status ORDER BY finished_at DESC,id DESC) FILTER(WHERE day=$2))[1] AS status,
+ (SELECT array_agg(status) FROM (SELECT DISTINCT ON (tier) status FROM scout_polls t
+ WHERE t.brand_id=$1 AND t.day=$2 AND t.finished_at<=$3 AND t.source=p.source
+ ORDER BY tier,finished_at DESC,id DESC) latest) AS statuses,
  bool_or(day=$2 AND status='ok') AS success,
  sum(fetched) FILTER(WHERE day=$2) AS fetched,sum(new_items) FILTER(WHERE day=$2) AS fresh,
  sum(refreshed_items) FILTER(WHERE day=$2) AS refreshed
- FROM scout_polls WHERE brand_id=$1 AND day<=$2 AND finished_at<=$3 GROUP BY source`,
+ FROM scout_polls p WHERE brand_id=$1 AND day<=$2 AND finished_at<=$3 GROUP BY source ORDER BY source`,
       [brand.id, day, now],
     )
   ).rows;
   const s = brand.profile.sources;
-  const configured = {
+  const configured: Record<string, unknown> = {
     youtube_channel: s.youtubeChannels.length,
     youtube_chart: s.youtubeChart,
     rss: s.rssFeeds.length,
@@ -158,18 +170,24 @@ export async function readResearch(db: Queryable, brand: Brand, now: Date) {
     hackernews: s.hackerNews,
     instagram: s.instagramAccounts.length,
   };
-  const sources = SOURCE_KINDS.map((source) => {
+  // The scout also polls search, news and social feeds, which are not candidate kinds of their own.
+  const feeds = polls.map((p) => p.source).filter((s) => !(s in configured));
+  const sources = [...SOURCE_KINDS, ...feeds].map((source) => {
     const p = polls.find((row) => row.source === source);
+    // One source can be read in two ways. It answered if either of them did.
+    const latest = p?.statuses ?? [];
     const status =
-      p?.status === "not_configured" || (!p?.status && !configured[source])
+      latest.length && latest.every((s) => s === "not_configured")
         ? "Not configured"
-        : p?.status === "failed" || p?.status === "skipped_breaker_open"
-          ? "Unavailable"
-          : !p?.success
-            ? "No successful check today"
-            : !p.fresh
-              ? "No new items"
-              : "New items";
+        : !latest.length && !configured[source]
+          ? "Not configured"
+          : latest.length && !latest.includes("ok")
+            ? "Unavailable"
+            : !p?.success
+              ? "No successful check today"
+              : !p.fresh
+                ? "No new items"
+                : "New items";
     return {
       source,
       status,
@@ -195,10 +213,12 @@ export async function readResearch(db: Queryable, brand: Brand, now: Date) {
       verdict: string;
       reason: string | null;
       seen: Date;
+      ruled: Date | null;
       state: string | null;
     }>(
       `
- SELECT c.id,c.title,c.source,c.score,c.verdict,coalesce(c.verdict_reason,v.state_detail) AS reason,c.first_seen_at AS seen,v.state
+ SELECT c.id,c.title,CASE WHEN c.source='rss' THEN coalesce(substring(c.source_item_id FROM '^(x|linkedin|google|google_news|google_trends):'),c.source) ELSE c.source END AS source,c.score,c.verdict,coalesce(c.verdict_reason,v.state_detail) AS reason,c.first_seen_at AS seen,
+ CASE WHEN c.verdict IN ('approved','rejected') AND c.verdict_by<>'scout' THEN c.verdict_at END AS ruled,v.state
  FROM candidates c LEFT JOIN videos v ON c.id=v.candidate_id WHERE c.brand_id=$1 ORDER BY seen DESC`,
       [brand.id],
     )
@@ -555,7 +575,7 @@ export async function readVideoDetail(db: Queryable, id: string, mode: PublishMo
       platform_url: string | null;
       first: { checkpoint: string; stats: Record<string, number> } | null;
     }>(
-      `SELECT p.id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,p.platform_url,
+      `SELECT p.id,p.platform,p.status,p.status_reason,p.slot_at,p.slot_reason,p.confirmed_at,${POST_URL} AS platform_url,
  (SELECT jsonb_build_object('checkpoint',m.checkpoint,'stats',m.stats) FROM metrics m WHERE m.publication_id=p.id
  ORDER BY m.captured_at DESC LIMIT 1) AS first
  FROM publications p WHERE p.video_id=$1 AND p.mode=$2 ORDER BY p.platform`,
@@ -604,12 +624,12 @@ export async function readShell(db: Queryable, mode: PublishMode) {
   return { ...live, waiting: waiting.rows[0]?.n ?? 0 };
 }
 
-/** Every video still on the board, newest first, for the command palette's search. */
+/** Every video that was not rejected, newest first, for the command palette's search. */
 export async function readPaletteVideos(db: Queryable) {
   return (
     await db.query<{ id: VideoId; topic: string; brand: string; state: VideoState }>(
       `SELECT v.id,v.topic,b.name AS brand,v.state FROM videos v JOIN brands b ON b.id=v.brand_id
- WHERE v.state NOT IN ('failed','measured') ORDER BY v.updated_at DESC LIMIT 300`,
+ WHERE v.state<>'failed' ORDER BY v.updated_at DESC LIMIT 300`,
     )
   ).rows;
 }

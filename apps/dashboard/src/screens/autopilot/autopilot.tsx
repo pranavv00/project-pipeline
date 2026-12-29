@@ -3,20 +3,17 @@ import Link from "next/link";
 import { readResearch, type Brand } from "@studio/db";
 import { brands as readBrands } from "../../reads";
 import { runtime } from "../../runtime";
-import { age, count, label, sourceWords, stamp } from "../../ui/format";
+import { age, count, sourceWords, stamp } from "../../ui/format";
 import { EmptyState, Status } from "../../ui/parts";
+import { failure } from "../../ui/failure";
+import { Reason } from "../../ui/reason";
 import { ScreenHeader } from "../../ui/screen-header";
 import { Snapshot } from "../../ui/shell-client";
 import type { Tone } from "../../ui/tone";
+import { ideasTitle, verdictWords, type Research } from "./model";
 
 type Query = Record<string, string | undefined>;
 
-const VERDICT: Record<string, [Tone, string]> = {
-  approved: ["done", "Approved"],
-  shortlisted: ["pending", "Shortlisted"],
-  pending: ["working", "With the editor"],
-  rejected: ["danger", "Passed on"],
-};
 const SOURCE_TONE: Record<string, Tone> = {
   "New items": "done",
   "No new items": "neutral",
@@ -25,14 +22,12 @@ const SOURCE_TONE: Record<string, Tone> = {
   "Not configured": "neutral",
 };
 
-type Research = Awaited<ReturnType<typeof readResearch>>;
-
 /** Research's day for one brand, as a tone and a few words. */
 function runWords(run: Research["run"]): [Tone, string] {
   if (!run) return ["neutral", "Not run yet today"];
-  if (["done", "completed"].includes(run.status)) return ["done", "Done"];
-  if (run.status === "failed") return ["danger", "Stopped" + (run.stop ? ": " + run.stop : "")];
-  return ["working", "Running"];
+  // A run that stopped early is over too, and is stored as done.
+  if (run.stop) return ["danger", "Stopped early. " + failure(run.stop).said];
+  return run.status === "done" ? ["done", "Done"] : ["working", "Running"];
 }
 
 const RANK = ["approved", "shortlisted", "pending", "rejected"];
@@ -53,7 +48,7 @@ export async function AutopilotScreen({ query }: { query: Query }) {
   );
   const sources = data.flatMap((d) => d.sources);
   const read = sources.reduce((n, s) => n + s.read, 0);
-  const fresh = sources.reduce((n, s) => n + s.fresh, 0);
+  const answered = new Set(sources.filter((s) => s.success).map((s) => s.source)).size;
   const kinds = [...new Set(sources.map((s) => s.source))]
     .map((source) => {
       const same = sources.filter((s) => s.source === source);
@@ -77,7 +72,12 @@ export async function AutopilotScreen({ query }: { query: Query }) {
   const ideas = data
     .flatMap((d) => {
       const day = new Intl.DateTimeFormat("en-CA", { timeZone: d.brand.profile.timezone });
-      return d.ideas.map((i) => ({ ...i, brand: d.brand, today: day.format(i.seen) === d.day }));
+      return d.ideas.map((i) => ({
+        ...i,
+        brand: d.brand,
+        run: d.run,
+        today: day.format(i.ruled ?? i.seen) === d.day,
+      }));
     })
     .sort(
       (a, b) =>
@@ -85,6 +85,8 @@ export async function AutopilotScreen({ query }: { query: Query }) {
         RANK.indexOf(a.verdict) - RANK.indexOf(b.verdict) ||
         (b.score ?? 0) - (a.score ?? 0),
     );
+  const ruled = ideas.filter((i) => i.today && i.ruled);
+  const approved = ruled.filter((i) => i.verdict === "approved").length;
   const show = Math.max(PAGE, Math.floor(Number(query.show)) || 0);
   const more = new URLSearchParams({
     ...(selected && { brand: selected.slug }),
@@ -99,15 +101,11 @@ export async function AutopilotScreen({ query }: { query: Query }) {
         path="/autopilot"
         brands={all}
         selected={selected?.slug}
-        title={
-          fresh
-            ? `${count(fresh)} new ${fresh === 1 ? "idea" : "ideas"} today`
-            : ran
-              ? "No new ideas today"
-              : "Research has not run today"
-        }
+        title={ideasTitle({ ruled: ruled.length, read, runs: data.map((d) => d.run) })}
       >
-        {read > 0 && `From ${count(read)} items read. `}
+        {read > 0 &&
+          `From ${count(read)} items read in ${answered} ${answered === 1 ? "source" : "sources"}. `}
+        {ruled.length > 0 && `The editor approved ${count(approved)}. `}
         {waiting > 0 &&
           (brands.length === 1
             ? "It runs once a day by itself while the worker is on. "
@@ -147,12 +145,12 @@ export async function AutopilotScreen({ query }: { query: Query }) {
           </h2>
           <ol className="ideas" role="list">
             {ideas.slice(0, show).map((i) => {
-              const [tone, said] = VERDICT[i.verdict] ?? ["neutral", label(i.verdict)];
+              const [tone, said] = verdictWords(i, i);
               return (
                 <li key={i.id}>
                   <div>
                     <h3>{i.title}</h3>
-                    {i.reason && <p>{i.reason}</p>}
+                    {i.reason && <Reason text={i.reason} />}
                     <small>
                       {!selected && i.brand.name + " · "}
                       {sourceWords(i.source)}

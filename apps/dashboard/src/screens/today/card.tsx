@@ -14,6 +14,7 @@ import type { ActiveState } from "@studio/core";
 import { Platform, platformName } from "../../ui/icons";
 import { Menu, Tooltip, type MenuEntry } from "../../ui/overlays";
 import { Button, cx } from "../../ui/parts";
+import { postHold } from "../../ui/failure";
 import { publicationTone, publicationWords, scoreTone, tone as toneClass } from "../../ui/tone";
 import {
   STAGES,
@@ -86,6 +87,40 @@ export function Stages({ state }: { state: string }) {
   );
 }
 
+/** Move one booked post to the slot before or after it. Nothing once it is on its way out. */
+export function MovePost({
+  card: c,
+  post,
+  onAct,
+}: {
+  card: CardData;
+  post: { platform: string; status: string };
+  onAct: CardProps["onAct"];
+}) {
+  if (post.status !== "scheduled" || c.state !== "scheduled" || c.syncing) return null;
+  const name = platformName(post.platform);
+  return (
+    <span className="post-move">
+      {(["earlier", "later"] as const).map((direction) => (
+        <Tooltip key={direction} content={`Move to the ${direction} slot on ${name}`}>
+          <button
+            className="btn btn-ghost btn-sm btn-icon"
+            aria-label={`Move ${name} ${direction}`}
+            data-action={direction}
+            onClick={() => onAct(c, { kind: "move", platform: post.platform, direction })}
+          >
+            {direction === "earlier" ? (
+              <ChevronLeft aria-hidden="true" />
+            ) : (
+              <ChevronRight aria-hidden="true" />
+            )}
+          </button>
+        </Tooltip>
+      ))}
+    </span>
+  );
+}
+
 /** A video's platform posts: time, status, link, slot moves, first numbers or why it is held. */
 export function Posts({
   card: c,
@@ -99,7 +134,6 @@ export function Posts({
   return (
     <ul className="posts" role="list">
       {c.posts.map((p) => {
-        const movable = p.status === "scheduled" && c.state === "scheduled" && !c.syncing;
         return (
           <li key={p.platform} className={toneClass(publicationTone(p.status))}>
             <Platform platform={p.platform} />
@@ -118,34 +152,7 @@ export function Posts({
                 <ExternalLink aria-hidden="true" />
               </a>
             )}
-            {movable && (
-              <span className="post-move">
-                <Tooltip content={"Earlier slot on " + platformName(p.platform)} shortcut="[">
-                  <button
-                    className="btn btn-ghost btn-sm btn-icon"
-                    aria-label={"Move " + platformName(p.platform) + " earlier"}
-                    data-action="earlier"
-                    onClick={() =>
-                      onAct(c, { kind: "move", platform: p.platform, direction: "earlier" })
-                    }
-                  >
-                    <ChevronLeft aria-hidden="true" />
-                  </button>
-                </Tooltip>
-                <Tooltip content={"Later slot on " + platformName(p.platform)} shortcut="]">
-                  <button
-                    className="btn btn-ghost btn-sm btn-icon"
-                    aria-label={"Move " + platformName(p.platform) + " later"}
-                    data-action="later"
-                    onClick={() =>
-                      onAct(c, { kind: "move", platform: p.platform, direction: "later" })
-                    }
-                  >
-                    <ChevronRight aria-hidden="true" />
-                  </button>
-                </Tooltip>
-              </span>
-            )}
+            <MovePost card={c} post={p} onAct={onAct} />
             {p.status === "confirmed" && (
               <span className="post-numbers">
                 {p.first?.stats.views != null ? (
@@ -166,7 +173,7 @@ export function Posts({
               </span>
             )}
             {(p.status === "held" || p.status === "failed") && p.status_reason && (
-              <span className="post-reason">{p.status_reason}</span>
+              <span className="post-reason">{postHold(p.status_reason)}</span>
             )}
           </li>
         );

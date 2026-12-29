@@ -3,8 +3,10 @@ import { useRouter } from "next/navigation";
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { decide, reschedule } from "../../actions";
 import { useToast } from "../../ui/overlays";
+import { useLive } from "../../ui/shell-client";
+import { failureWords } from "../../ui/connection";
 import type { Act } from "./card";
-import type { Card } from "./model";
+import { decidedWords, type Card } from "./model";
 
 /** How long a decision waits, with Undo on screen, before it is sent. */
 export const UNDO_MS = 5000;
@@ -13,8 +15,8 @@ interface Change {
   key: number;
   id: string;
   act: Act;
-  /** waiting: inside the undo window; sending: on its way to the server. */
-  phase: "waiting" | "sending";
+  /** waiting: inside the undo window; sending: on its way; kept: signed out, sent after signing in. */
+  phase: "waiting" | "sending" | "kept";
 }
 
 const clock = (zone: string, at: string) =>
@@ -27,28 +29,24 @@ const clock = (zone: string, at: string) =>
   }).format(new Date(at));
 
 /** What a card looks like while a change waits or travels. */
-function apply(rows: Card[], { id, act, phase }: Change): Card[] {
+function apply(rows: Card[], { id, act, phase }: Change, working: boolean): Card[] {
   return rows.flatMap((c) => {
     if (c.id !== id) return [c];
     if (act.kind === "move") return [{ ...c, syncing: "Moving the slot…" }];
-    if (act.target === "reject") return [];
+    if (act.target === "reject")
+      return phase === "kept"
+        ? [{ ...c, syncing: "Rejection kept here. It is sent once you sign in." }]
+        : [];
     const to = act.target === "approve" ? c.approve : act.target;
     if (!to) return [c];
-    const soon = phase === "waiting";
     return [
       {
         ...c,
         state: to,
         syncing:
-          to === "reviewed"
-            ? soon
-              ? "Approved. Booking a slot shortly."
-              : "Approved. Booking a slot."
-            : to === "approved" && act.target === "approve"
-              ? soon
-                ? "Approved. Writing starts shortly."
-                : "Approved. Writing starts."
-              : "Sent back. Starting again.",
+          phase === "kept"
+            ? "Kept here. It is sent once you sign in."
+            : decidedWords(to, act.target === "approve", phase === "waiting", working),
         hold_reason: null,
         held_from: null,
         state_detail: null,
@@ -79,24 +77,33 @@ const DONE_WORDS = (c: Card, act: Extract<Act, { kind: "decide" }>) =>
  * CLI. If the server refuses, the card goes back where it was and the toast says why. Moving a
  * slot is sent at once; its Undo moves the post back to the slot it had.
  *
+ * A decision made while signed out is kept, and sent once the operator has signed in again.
+ *
  * Anything still waiting is sent when the screen unmounts, and closing the tab asks first.
  */
 export function useDecisions(
   initial: Card[],
+  working: boolean,
   hooks: { onRefused?: (c: Card) => void; onSaved?: (c: Card) => void } = {},
 ) {
   const router = useRouter();
   const toast = useToast();
+  const { check, connection } = useLive();
   const [changes, setChanges] = useState<Change[]>([]);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const waiting = useRef(new Map<number, () => void>());
+  const kept = useRef(changes);
+  kept.current = changes;
   const next = useRef(1);
   const refused = useRef(hooks.onRefused);
   refused.current = hooks.onRefused;
   const saved = useRef(hooks.onSaved);
   saved.current = hooks.onSaved;
 
-  const cards = useMemo(() => changes.reduce(apply, initial), [initial, changes]);
+  const cards = useMemo(
+    () => changes.reduce((rows, change) => apply(rows, change, working), initial),
+    [initial, changes, working],
+  );
   const drop = useCallback(
     (key: number) => setChanges((all) => all.filter((x) => x.key !== key)),
     [],
@@ -167,6 +174,12 @@ export function useDecisions(
           drop(key);
         });
       } catch (e) {
+        const why = e instanceof Refusal ? "online" : await check();
+        if (why === "signed_out" && act.kind === "decide") {
+          waiting.current.set(key, () => void resend.current(key, c, act));
+          setChanges((all) => all.map((x) => (x.key === key ? { ...x, phase: "kept" } : x)));
+          return;
+        }
         drop(key);
         refused.current?.(c);
         toast(
@@ -181,14 +194,22 @@ export function useDecisions(
               }
             : {
                 tone: "danger",
-                title: "Connection lost",
-                body: "The change was not confirmed. The card is back; try again when the server answers.",
+                title: "Not confirmed. The card is back where it was.",
+                body: failureWords(why),
               },
         );
       }
     },
-    [drop, router, toast],
+    [check, drop, router, toast],
   );
+  const resend = useRef(send);
+  resend.current = send;
+
+  // Signed in again, in another tab: send what was kept.
+  useEffect(() => {
+    if (connection !== "online") return;
+    for (const { key, phase } of kept.current) if (phase === "kept") waiting.current.get(key)?.();
+  }, [connection]);
 
   const run = useCallback(
     (c: Card, act: Act) => {

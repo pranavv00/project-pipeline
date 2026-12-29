@@ -93,6 +93,7 @@ export async function TodayScreen({ query }: { query: Query }) {
         groups={groups}
         openId={query.open}
         detail={detail ?? null}
+        shared={!!process.env.DATABASE_URL?.trim()}
       />
     </>
   );

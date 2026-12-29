@@ -328,6 +328,40 @@
   }
 
   /* ---------- When nothing waits ---------- */
+  .word-fix ol {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 68ch;
+    margin-top: var(--space-3);
+    padding-left: var(--space-5);
+    list-style: decimal;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .word-fix code {
+    display: block;
+    margin-top: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-3);
+    color: var(--text-strong);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .worker-off {
+    display: grid;
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
+  }
+  .worker-off p {
+    max-width: 68ch;
+    margin-top: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading);
+  }
+
   .calm {
     display: grid;
     gap: var(--space-2);
@@ -864,6 +898,12 @@
   .detail-posts .platform {
     margin-top: 3px;
     color: var(--text-muted);
+  }
+  /* The panel has room, so its move buttons never hide behind a hover. */
+  .detail-posts .post-move {
+    position: static;
+    transform: none;
+    opacity: 1;
   }
   .detail-posts b {
     font-weight: var(--weight-medium);

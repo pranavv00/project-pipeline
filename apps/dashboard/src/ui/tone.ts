@@ -79,6 +79,12 @@ export function scoreTone(score: number): Tone {
   return score >= 4 ? "done" : score === 3 ? "pending" : "danger";
 }
 
+/** The worker checks in every minute while it runs. Silence for this long means it is off. */
+export const WORKER_SILENT_MS = 30 * 60_000;
+/** Whether something did its work recently: the worker's heartbeat, or a video's own progress. */
+export const recent = (at: Date | string | number | null | undefined, now: number) =>
+  at != null && now - +new Date(at) <= WORKER_SILENT_MS;
+
 /** How fresh a reading is: fine, ageing, or stale. */
 export function freshnessTone(ageMs: number | null, staleAfterMs: number): Tone {
   if (ageMs === null) return "neutral";

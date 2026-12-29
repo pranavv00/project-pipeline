@@ -16,8 +16,10 @@ import type { VideoDetail } from "@studio/db";
 import { Platform, platformName } from "../../ui/icons";
 import { Dialog } from "../../ui/overlays";
 import { Kbd, cx } from "../../ui/parts";
+import { failure } from "../../ui/failure";
+import { Reason } from "../../ui/reason";
 import { ScreenHeader } from "../../ui/screen-header";
-import { tone as toneClass } from "../../ui/tone";
+import { recent, tone as toneClass } from "../../ui/tone";
 import { useCommands, useLive, type Command } from "../../ui/shell-client";
 import {
   Actions,
@@ -31,23 +33,25 @@ import {
 } from "./card";
 import { Cover } from "./cover";
 import { DetailPanel } from "./detail";
+import { draftKey, keepDraft, readDrafts, type Drafts } from "./drafts";
 import {
-  STAGES,
   actionLabel,
   changeTargets,
   consequence,
   group,
   heldWhy,
   holdDetail,
+  makingWords,
   retryTarget,
   shortAge,
   slotLabel,
-  stageIndex,
   totals,
   type Card,
 } from "./model";
 import { slotDay, slotSummary, type SlotGroup } from "./slots";
 import { useDecisions } from "./use-decisions";
+import { WordFix } from "./word-fix";
+import { WorkerNotice } from "./worker-notice";
 
 export interface TodayProps {
   initial: Card[];
@@ -58,6 +62,8 @@ export interface TodayProps {
   groups: SlotGroup[];
   openId?: string;
   detail: VideoDetail | null;
+  /** The dashboard is on the shared Postgres, so the worker can run beside it. */
+  shared: boolean;
 }
 
 const SHORTCUTS: [string[], string][] = [
@@ -79,8 +85,10 @@ const SHORTCUTS: [string[], string][] = [
 ];
 
 type Shared = {
-  /** What was typed so far, by video and form. */
-  drafts: Record<string, string>;
+  /** The worker is running, so a decision starts work at once. */
+  working: boolean;
+  shared: boolean;
+  drafts: Drafts;
   asking: { id: string; form: Asking } | null;
   onAct: (c: Card, act: Act) => void;
   onOpen: (c: Card) => void;
@@ -89,6 +97,8 @@ type Shared = {
   onAsk: (c: Card, form: Asking | null) => void;
   onDraft: (key: string, text: string) => void;
 };
+
+const tab = () => sessionStorage;
 
 /**
  * Today, built around one job: decide what is waiting. The next decision fills the screen with its
@@ -100,11 +110,21 @@ export function TodayBoard(props: TodayProps) {
   const router = useRouter();
   const live = useLive();
   const refusedRef = useRef<(c: Card) => void>(() => {});
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const { cards, run: decideCard } = useDecisions(props.initial, {
+  const [drafts, setDrafts] = useState<Drafts>({});
+  // After the first paint, which must match the server's.
+  useEffect(() => setDrafts((typed) => ({ ...readDrafts(tab), ...typed })), []);
+  const setDraft = useCallback((key: string, text: string) => {
+    keepDraft(tab, key, text);
+    setDrafts((all) => ({ ...all, [key]: text }));
+  }, []);
+  const working = recent(live.heartbeat, live.now);
+  const { cards, run: decideCard } = useDecisions(props.initial, working, {
     onRefused: (c) => refusedRef.current(c),
     // Only now: Undo or a refusal must find the words where they were typed.
-    onSaved: (c) => setDrafts(({ [c.id + ":reject"]: _, [c.id + ":change"]: __, ...rest }) => rest),
+    onSaved: (c) => {
+      setDraft(draftKey(c.id, "reject"), "");
+      setDraft(draftKey(c.id, "change"), "");
+    },
   });
   const lanes = useMemo(() => group(cards), [cards]);
   const sum = useMemo(() => totals(cards), [cards]);
@@ -369,6 +389,8 @@ export function TodayBoard(props: TodayProps) {
   const brandName = props.brands.find((b) => b.slug === props.selected)?.name;
   const slots = useMemo(() => slotSummary(props.groups, now), [props.groups, now]);
   const shared: Shared = {
+    working,
+    shared: props.shared,
     drafts,
     asking,
     onAct: run,
@@ -379,7 +401,7 @@ export function TodayBoard(props: TodayProps) {
       setAsking(form && { id: c.id, form });
       if (!form) focusDecision(c.id);
     },
-    onDraft: (key, text) => setDrafts((all) => ({ ...all, [key]: text })),
+    onDraft: setDraft,
   };
   const current = focusId && queue.some((c) => c.id === focusId) ? focusId : queue[0]?.id;
 
@@ -402,6 +424,8 @@ export function TodayBoard(props: TodayProps) {
             )
           }
         />
+
+        {!working && <WorkerNotice shared={props.shared} />}
 
         {queue.length ? (
           <div
@@ -444,6 +468,7 @@ export function TodayBoard(props: TodayProps) {
             slots={slots}
             groups={props.groups}
             now={now}
+            working={working}
             open={dayOpen}
             onToggle={setDayOpen}
             onOpen={openCard}
@@ -457,6 +482,7 @@ export function TodayBoard(props: TodayProps) {
           card={open}
           detail={props.detail && props.detail.video.id === openId ? props.detail : null}
           now={now}
+          shared={props.shared}
           onClose={closeCard}
           onAct={run}
           onAsk={(c, form) => {
@@ -501,6 +527,8 @@ function Decision({
   now,
   tabbable,
   flash,
+  working,
+  shared,
   drafts,
   asking,
   onAct,
@@ -544,7 +572,13 @@ function Decision({
         </p>
         <h3 className={cx("decision-title", hero ? "clamp-3" : "clamp-2")}>{c.topic}</h3>
         {/* A held post explains itself in its post line below; a held video says why here. */}
-        {detail && <p className={cx("decision-detail", !hero && "clamp-1")}>{detail}</p>}
+        {detail &&
+          (hero ? (
+            <Reason text={detail} className="decision-detail" />
+          ) : (
+            <p className="decision-detail clamp-1">{failure(detail).said}</p>
+          ))}
+        {held && <WordFix card={c} shared={shared} open={hero} />}
         {hero && held && c.held_from === "candidate" && c.verdict_reason && (
           <p className="decision-note">Why the editor picked it: {c.verdict_reason}</p>
         )}
@@ -578,14 +612,14 @@ function Decision({
                 </button>
               )}
             </div>
-            {hero && <p className="decision-then">{consequence(c)}</p>}
+            {hero && <p className="decision-then">{consequence(c, !held || working)}</p>}
             {form && (
               <Form
                 card={c}
-                reason={drafts[c.id + ":" + form] ?? ""}
+                reason={drafts[draftKey(c.id, form)] ?? ""}
                 onAct={onAct}
                 onAsk={onAsk}
-                onReason={(_, text) => onDraft(c.id + ":" + form, text)}
+                onReason={(_, text) => onDraft(draftKey(c.id, form), text)}
               />
             )}
           </>
@@ -661,6 +695,7 @@ function Day({
   slots,
   groups,
   now,
+  working,
   open,
   onToggle,
   onOpen,
@@ -671,6 +706,7 @@ function Day({
   slots: ReturnType<typeof slotSummary>;
   groups: SlotGroup[];
   now: Date;
+  working: boolean;
   open: boolean;
   onToggle: (open: boolean) => void;
   onOpen: (c: Card) => void;
@@ -745,11 +781,7 @@ function Day({
                         <span className="day-item-title">{c.topic}</span>
                         <Stages state={c.state} />
                         <span className="day-item-sub">
-                          {c.name} ·{" "}
-                          {c.syncing ??
-                            c.activity ??
-                            STAGES[stageIndex(c.state)]?.label ??
-                            "Waiting"}
+                          {c.name} · {makingWords(c, working, now)}
                         </span>
                       </button>
                     </li>

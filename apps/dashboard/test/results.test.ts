@@ -16,14 +16,23 @@ const brand = {
 };
 const clock = new ManualClock("2026-12-15T00:00:00Z");
 const db = {
-  query: vi.fn().mockResolvedValue({ rows: [{ enabled: true, post: "one", cover: "chosen" }] }),
+  query: vi.fn().mockResolvedValue({
+    rows: [
+      {
+        enabled: true,
+        post: "one",
+        cover: "chosen",
+        url: "https://www.youtube.com/watch?v=abc",
+      },
+    ],
+  }),
 };
 const runtime = vi.fn((_scope?: string) => ({ db, clock, mode: "dry_run" }));
 vi.mock("../src/runtime", () => ({ runtime: (scope: string) => runtime(scope) }));
 vi.mock("../src/reads", () => ({
   brands: () => [brand, { ...brand, slug: "other", name: "Other" }],
 }));
-vi.mock("../src/ui/shell-client", () => ({ Snapshot: () => null, UpdatedAgo: () => null }));
+vi.mock("../src/ui/shell-client", () => ({ Snapshot: () => null, useLive: () => ({}) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@studio/db", async (importOriginal) => ({
   ...(await importOriginal<typeof Database>()),
@@ -33,6 +42,7 @@ vi.mock("@studio/db", async (importOriginal) => ({
 
 const post = {
   publicationId: "one",
+  videoId: "video-one",
   title: "First",
   platform: "youtube",
   slotRule: "configured",
@@ -101,6 +111,24 @@ it("shows the selected brand, newest first, with mode, comparison and local tota
   expect(rows[0]).toMatch(/Second.*Moved by operator.*0.50×.*Worst/s);
   expect(rows[1]).toMatch(/chosen\?size=strip.*First.*median of 120.*2.00×.*Best/s);
   expect(html).toMatch(/By day.*13 Dec.*300.*By week.*7 Dec.*300/s);
+});
+
+it("opens each post's details from its cover, and the post itself only when it is really out", async () => {
+  const second = { ...post, publicationId: "two", videoId: "video-two" } as PostResult;
+  const results = { posts: [post, second], best: post, worst: post, daily: [], weekly: [] };
+  vi.mocked(brandResults).mockResolvedValue(results);
+  const dry = renderToStaticMarkup(await ResultsScreen({ slug: "demo" }));
+  expect(dry).toContain("/today?brand=demo&amp;open=video-one");
+  expect(dry).toContain("Dry run");
+  expect(dry).not.toContain("youtube.com");
+
+  runtime.mockReturnValueOnce({ db, clock, mode: "live" });
+  const live = renderToStaticMarkup(await ResultsScreen({ slug: "demo" }));
+  const rows = live.match(/<li class="result-grid".*?<\/li>/gs)!;
+  expect(rows[0]).toContain('href="https://www.youtube.com/watch?v=abc"');
+  // No stored address: the details still open, and there is no dead link.
+  expect(rows[1]).toContain("open=video-two");
+  expect(rows[1]).not.toMatch(/Watch it|Dry run/);
 });
 
 it("says when a young post will be counted and keeps it in the list", async () => {

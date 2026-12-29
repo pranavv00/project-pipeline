@@ -5,16 +5,20 @@ import {
   actionLabel,
   changeTargets,
   consequence,
+  decidedWords,
   group,
   heldWhy,
   holdDetail,
   holdWords,
   laneOf,
+  makingWords,
   slotLabel,
   stateWords,
   totals,
+  wordCommands,
   type Card,
 } from "../src/screens/today/model";
+import { recent } from "../src/ui/tone";
 import { slotDay, slotSummary } from "../src/screens/today/slots";
 
 const now = new Date("2026-12-21T06:00:00Z"); // 11:30 in Kolkata
@@ -228,4 +232,49 @@ it("points to a change, not another review, once the review has failed for good"
   expect(consequence({ ...held, hold_reason: "reviewer_unavailable" })).toContain(
     "looks at it again",
   );
+});
+
+it("never says work starts while the worker is off", () => {
+  expect(recent(null, +now)).toBe(false);
+  expect(recent(new Date(+now - 60_000), +now)).toBe(true);
+  expect(recent(new Date(+now - 31 * 60_000), +now)).toBe(false);
+
+  expect(decidedWords("approved", true, false, true)).toBe("Approved. Writing starts.");
+  for (const [to, approved] of [
+    ["approved", true],
+    ["reviewed", true],
+    ["scripted", false],
+  ] as const) {
+    const words = decidedWords(to, approved, false, false);
+    expect(words).toContain("waits for the worker");
+    expect(words).not.toMatch(/starts\.|Booking/);
+  }
+  expect(consequence(card(), false)).toContain("once the worker is running");
+
+  const made = card({ state: "approved", activity: "Checking the release notes" });
+  expect(makingWords(made, true, now)).toBe("Checking the release notes");
+  expect(makingWords(made, false, now)).toBe("Waiting for the worker to start");
+  // The command line can be making it without the worker.
+  expect(makingWords({ ...made, progress_at: now }, false, now)).toBe("Checking the release notes");
+});
+
+it("gives a clip held over its words the commands that correct them, once", () => {
+  const id = "0b7f1c52-0000-4000-8000-000000000001";
+  const held = card({
+    id,
+    filmed: true,
+    held_from: "approved",
+    hold_reason: "operator_correction",
+    state_detail: `The reviewer sent your words back: the price is wrong. Only you can fix this. See the words with pnpm studio edit --video ${id} --words, then correct them with pnpm studio edit --video ${id} --correct <file>.`,
+  });
+  expect(wordCommands(held)).toEqual({
+    list: `pnpm studio edit --video ${id} --words | cut -f2 > words.txt`,
+    correct: `pnpm studio edit --video ${id} --correct words.txt`,
+  });
+  expect(holdDetail(held.state_detail)).toBe(
+    "The reviewer sent your words back: the price is wrong.",
+  );
+  // New words cannot make a clip suit the brand, and nobody's words are in a written video.
+  expect(wordCommands({ ...held, held_from: "candidate" })).toBeUndefined();
+  expect(wordCommands({ ...held, filmed: false })).toBeUndefined();
 });

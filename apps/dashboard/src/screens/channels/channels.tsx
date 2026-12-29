@@ -5,7 +5,9 @@ import { autonomy, connectFake, pause } from "../../actions";
 import { oauthReadiness } from "../../oauth";
 import { age, label, stamp } from "../../ui/format";
 import { Platform as PlatformMark, platformName } from "../../ui/icons";
+import { failure } from "../../ui/failure";
 import { Meter, Status } from "../../ui/parts";
+import { SettingForm } from "../../ui/setting-form";
 import type { Tone } from "../../ui/tone";
 import { slotLabel } from "../today/model";
 
@@ -27,6 +29,7 @@ const AUTONOMY: Record<AutonomyMode, [string, string]> = {
 
 const REASONS: Record<string, string> = {
   permissions: "It lost permission to post. Connect it again.",
+  auth: "The platform refused its sign-in. Connect it again.",
   expired: "Its sign-in expired. Connect it again.",
   "Paused by operator": "You paused it.",
 };
@@ -47,7 +50,9 @@ export function connection(
       note: c.otherMode ? "A live account holds this place." : undefined,
       broken: false,
     };
-  const note = a.status_reason ? (REASONS[a.status_reason] ?? a.status_reason) : undefined;
+  const note = a.status_reason
+    ? (REASONS[a.status_reason] ?? failure(a.status_reason).said)
+    : undefined;
   if (a.status === "active")
     return {
       tone: "done",
@@ -147,10 +152,17 @@ export function BrandControls({ groups, now, dry }: { groups: Group[]; now: Date
   );
 }
 
-/** The brand's approval policy as three buttons; one click saves. Works without JavaScript. */
+/** The brand's approval policy as three buttons; one click saves. */
 function Autonomy({ brand }: { brand: Brand }) {
   return (
-    <form action={autonomy} aria-label={"What reaches you from " + brand.name}>
+    <SettingForm
+      action={autonomy}
+      label={"What reaches you from " + brand.name}
+      saved={Object.fromEntries(
+        AutonomyMode.options.map((m) => [m, `${brand.name}: ${AUTONOMY[m][0].toLowerCase()}`]),
+      )}
+      undo={{ action: autonomy, fields: { brand: brand.id, mode: brand.autonomyMode } }}
+    >
       <input type="hidden" name="brand" value={brand.id} />
       <span className="segmented" role="group">
         {AutonomyMode.options.map((m) => (
@@ -166,7 +178,7 @@ function Autonomy({ brand }: { brand: Brand }) {
           </button>
         ))}
       </span>
-    </form>
+    </SettingForm>
   );
 }
 
@@ -238,23 +250,30 @@ function AccountAction({
   const where = b.name + " " + platformName(c.platform);
   if (a?.status === "active")
     return (
-      <form action={pause}>
+      <SettingForm
+        action={pause}
+        saved={where + " is paused. Nothing posts there until you resume it."}
+        // A real account comes back only through its platform's own sign-in.
+        undo={
+          dry ? { action: connectFake, fields: { brand: b.id, platform: c.platform } } : undefined
+        }
+      >
         <input type="hidden" name="id" value={a.id} />
         <button className="btn btn-ghost btn-sm" aria-label={"Pause " + where}>
           Pause
         </button>
-      </form>
+      </SettingForm>
     );
   if (dry && c.otherMode) return null;
   if (dry)
     return (
-      <form action={connectFake}>
+      <SettingForm action={connectFake} saved={where + " is connected."}>
         <input type="hidden" name="brand" value={b.id} />
         <input type="hidden" name="platform" value={c.platform} />
         <button className="btn btn-primary btn-sm" aria-label={verb + " " + where}>
           {verb}
         </button>
-      </form>
+      </SettingForm>
     );
   return <Connect brand={b.id} platform={c.platform} again={!!a} />;
 }

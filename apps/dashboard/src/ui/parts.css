@@ -700,6 +700,7 @@
 
   /* ---------- Thumbnail ---------- */
   .thumb {
+    display: block;
     position: relative;
     flex: none;
     overflow: hidden;
@@ -1031,6 +1032,37 @@
     margin-left: 6px;
   }
 
+  .setting[aria-busy="true"] {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  .setting-error {
+    max-width: 44ch;
+    margin-top: var(--space-2);
+    color: var(--danger-text);
+    font-size: var(--text-sm);
+  }
+
+  /* After G: the screens the next key can open, until it is pressed. */
+  .jump-hint {
+    position: fixed;
+    z-index: var(--z-toast);
+    left: 50%;
+    bottom: var(--space-5);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--surface-4);
+    color: var(--text);
+    font-size: var(--text-sm);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
   .toasts {
     position: fixed;
     z-index: var(--z-toast);
@@ -1223,6 +1255,14 @@
   }
   .disclosure > summary:hover {
     color: var(--text-strong);
+  }
+  .technical code {
+    display: block;
+    max-width: 72ch;
+    margin-top: var(--space-2);
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
   .code-note {
     padding: 1px 5px;
