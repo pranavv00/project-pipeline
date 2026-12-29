@@ -41,9 +41,11 @@ export function WordsNotInFilm({ busy, onRemake }: { busy?: boolean; onRemake: (
         Your fixed words are saved, but this film was made before them. Make it again to put them
         in.
       </Status>
-      <Button icon={RotateCcw} busy={busy} disabled={busy} onClick={onRemake}>
-        Make it again
-      </Button>
+      <div>
+        <Button icon={RotateCcw} busy={busy} disabled={busy} onClick={onRemake}>
+          Make it again
+        </Button>
+      </div>
     </>
   );
 }

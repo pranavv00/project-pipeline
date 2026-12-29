@@ -62,6 +62,7 @@ Checked against the code on 2026-12-29. The first three have briefs.
 - **The film remake proof** (`lf12`), which compares a remade documentary opening with the example. It has no code.
 - **Taking a booked post off the schedule in the dashboard.** The publisher can pull a video, but no screen or command calls it, and the worker would book a reviewed video again within a minute.
 - **Editing one short.** You can correct the words of a finished short and move its start and end by whole sentences, and only that short is made again. You cannot cut inside a sentence. A Hindi recording with a computer voice gave three shorts of three. No recording of a real person and none near the three-hour limit has been put through Shorts yet.
+- **Noticing the wrong language.** Your clip and Shorts start on "Hindi and English". An English-only test clip run that way was heard partly as nonsense and refused for a caption too fast to read. Run as English it finished. The message does not suggest changing the language.
 - **Storing the Instagram permalink.** The adapter reads it to confirm a post and then drops it, so the dashboard cannot link to an Instagram post. A YouTube link is built from the post's ID.
 
 ## How to run
