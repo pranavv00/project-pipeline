@@ -42,6 +42,8 @@ const files = await build({
     mac: {
       target: apple ? ["dmg", "zip"] : ["zip"],
       identity: apple ? undefined : null,
+      // What whisper-cli is built for. The other programs run on 13.0.
+      minimumSystemVersion: "13.3",
       hardenedRuntime: true,
       notarize: apple,
       category: "public.app-category.video",
