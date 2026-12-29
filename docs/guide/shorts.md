@@ -8,7 +8,20 @@ Open **Shorts** and choose a recording between one minute and three hours long. 
 
 Shorts are made one at a time, best first. Each can be played and downloaded as soon as it is done. Under each you see its first words, where it sits in the recording, how long it runs and the reason it was picked. When it mentions a sensitive subject, the page says so. One that fails says why, and the rest go on.
 
-To carry on with the ones that are missing, press **Try again**. With **Change the choices** you make new ones. Another language, length or look replaces the shorts you have, and asking for fewer removes the rest, so download what you want to keep first. When a new run fails, the earlier shorts stay on the list.
+To carry on with the ones that are missing, press **Try again**. With **Change the choices** you make new ones. Another language, length or look replaces the shorts you have, and asking for fewer removes the rest, even shorts you changed, so download what you want to keep first. When a new run fails, the earlier shorts stay on the list.
+
+### Fix one short
+
+Every finished short has two buttons. Both make only that short again. The other shorts stay as they are.
+
+- **Fix the words** opens what you say in that short, in the same editor as [Your clip](footage.md#fix-a-word-it-misheard). Studio does not listen again. A name you ask it to always write your way is remembered for both screens.
+- **Move the start or end** moves each edge by one whole sentence, earlier or later. A short runs from 5 to 90 seconds and is always cut in the pause beside a word. Studio listens to the new stretch, and words you fixed stay fixed where it hears them the same. A moved short may share a sentence with another one.
+
+The short you have plays on until the new one is finished. If the remake fails, you keep it and see the reason. **Try again** later leaves a short you changed as it is.
+
+A short made before Studio kept its words says so. Press **Make it again** once, then fix them.
+
+### What to expect
 
 You may get fewer than you asked for. Studio leaves out a stretch that does not stand on its own, and one that says the same thing as a better one.
 
@@ -38,6 +51,6 @@ Every look checks that its captions stay up long enough to read, and fast speech
 
 ## Not there yet
 
-- You cannot correct the words of one short, or move where it starts and ends.
+- A short's edges move by sentences. You cannot cut inside one, or take one out of the middle.
 - It expects one person in the picture. For two people in one wide shot, cut the recording with [Podcast](podcasts.md) first.
 - The packaged desktop app and the hosted Studio do not have it, and say so.
