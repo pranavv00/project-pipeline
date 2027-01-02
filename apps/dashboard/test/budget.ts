@@ -33,7 +33,9 @@ export async function firstLoad(base: string, path: string, cookie = "") {
     .filter((s): s is string => !!s);
   let bytes = 0;
   for (const src of new Set(srcs)) {
-    const body = Buffer.from(await (await fetch(new URL(src, base))).arrayBuffer());
+    const script = await fetch(new URL(src, base), { headers: { cookie } });
+    if (!script.ok) throw new Error(src + " returned HTTP " + script.status);
+    const body = Buffer.from(await script.arrayBuffer());
     bytes += gzipSync(body, { level: 6 }).length;
   }
   return { scripts: new Set(srcs).size, bytes };
