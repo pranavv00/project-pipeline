@@ -76,7 +76,7 @@ video                                 title                                     
 4627ec38-b250-434c-804e-2b9fb55df848  TypeScript's Content Mapper: the underline goes home   measured     held stale  confirmed  publishing — youtube held (stale)
 ```
 
-To examine individual decisions instead, follow [operating](docs/guide/operating.md). Start the [dashboard](docs/guide/dashboard.md) after the CLI exits. The embedded database admits one process.
+To examine individual decisions instead, follow [operating](docs/guide/operating.md). Start the [dashboard](docs/guide/dashboard.md) after the CLI exits, then open the sign-in link it prints. The embedded database admits one process.
 
 ## Publishing rules
 

@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { Transcript, type CutList } from "@studio/core";
 import {
+  Changes,
   correctedWords,
   keepCorrections,
   keepHeard,
@@ -100,6 +101,30 @@ it("writes a remembered name right in a later clip, and forgets it when it is wr
   expect(await readSpellings(file)).toEqual(spellings);
   await learnSpellings(file, heardAs("Ask Pranov.").transcript, { 1: "Pranov." }, []);
   expect(JSON.parse(await readFile(file, "utf8"))).toEqual({});
+});
+
+it("refuses a correction with a control character or half an emoji", () => {
+  for (const text of ["Pra\u0000nav", "tab\there", "line\nbreak", "\ud83d", "a\udc00b"])
+    expect(Changes.safeParse({ 0: text }).success, JSON.stringify(text)).toBe(false);
+  for (const text of ["Pranav", "नमस्ते", "क्‍या", "🙂", "don't", ""])
+    expect(Changes.safeParse({ 0: text }).success, text).toBe(true);
+});
+
+it("leaves out remembered spellings that no caption can carry, so a damaged list heals", async () => {
+  const file = join(dir, "spellings.json");
+  await writeFile(
+    file,
+    '{"pranov":"Pranav","tell":"t\\u0000ell","\\ud83d":"x","you":"\\udc00","ok":5}',
+  );
+  expect(await readSpellings(file)).toEqual({ pranov: "Pranav" });
+  await keepHeard(dir, "hinglish", heardAs("tell Pranov ok"), await readSpellings(file));
+  expect(await shown()).toBe("tell Pranav ok");
+  // A correction kept the same way is left out too, so the clip can be made again.
+  await writeFile(join(dir, "words", "hinglish.fixed.json"), '["t\\u0000ell",null,"O\\ud83dK"]');
+  expect(await shown()).toBe("tell Pranov ok");
+  // The next word remembered writes the list back without them.
+  await learnSpellings(file, heardAs("Ask meera").transcript, { 1: "Meera" }, [1]);
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ pranov: "Pranav", meera: "Meera" });
 });
 
 it("adds to earlier corrections, and shows a word it left out once that is asked for", async () => {

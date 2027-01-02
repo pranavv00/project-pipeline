@@ -14,7 +14,7 @@ export async function PodcastScreen() {
   const now = (await runtime()).clock.now();
   const why = store.unavailable();
   const podcasts = why ? [] : await store.list();
-  const working = podcasts.filter((p) => p.state === "working").length;
+  const working = podcasts.filter((p) => p.state === "working" || p.state === "waiting").length;
   return (
     <div className="screen podcast">
       <Snapshot at={now.toISOString()} />

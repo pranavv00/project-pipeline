@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import type * as ChildProcess from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,6 +10,9 @@ import { DELETE, GET, POST as again, PUT } from "../src/app/api/podcast/[id]/rou
 import { podcasts } from "../src/podcasts";
 import { rangeOf } from "../src/range";
 import { clock, shares, strip } from "../src/screens/podcast/model";
+import { signedIn } from "./signed-in";
+
+const cookie = signedIn();
 
 // The edit itself is tested in @studio/media. Here a small stand-in takes its place, as a real
 // process with the real command line, group and environment, so stopping it is tested for real.
@@ -50,6 +54,9 @@ beforeEach(async () => {
   vi.stubEnv("LANG", "");
   vi.stubEnv("LC_ALL", "");
   vi.stubEnv("STUDIO_PODCAST_DIR", home);
+  // The one edit at a time is across all three editors.
+  vi.stubEnv("STUDIO_CLIP_DIR", home + "-clips");
+  vi.stubEnv("STUDIO_SHORTS_DIR", home + "-shorts");
   vi.stubEnv("PORT", "3210");
   vi.stubEnv("DASHBOARD_PASSPHRASE", "");
   vi.stubEnv("STUDIO_SURFACE", "desktop");
@@ -60,14 +67,15 @@ afterEach(async () => {
   for (const p of await podcasts.list()) await podcasts.remove(p.id);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  await rm(home, { recursive: true, force: true });
+  for (const folder of [home, home + "-clips", home + "-shorts"])
+    await rm(folder, { recursive: true, force: true });
 });
 
 const ask = (method: string, path: string, body?: BodyInit, headers: object = {}) =>
   new Request("http://" + host + path, {
     method,
     body,
-    headers: { host, ...(method !== "GET" && { origin: "http://" + host }), ...headers },
+    headers: { host, cookie, ...(method !== "GET" && { origin: "http://" + host }), ...headers },
   });
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 const video = Buffer.concat([Buffer.from("\0\0\0\x18ftypisom"), Buffer.alloc(88, 7)]);
@@ -249,4 +257,91 @@ it("reads ranges, clocks and shares", () => {
   expect(strip(shots, 2000)).toBe(
     "linear-gradient(to right, var(--seat-wide) 0.000% 25.000%, var(--seat-1) 25.000% 100.000%)",
   );
+});
+
+it("shows a note of the wrong shape as a damaged recording, lists the rest, and removes it", async () => {
+  const folder = async (about: string, status?: string) => {
+    const id = randomUUID();
+    await mkdir(join(home, id));
+    await writeFile(join(home, id, "podcast.json"), about);
+    if (status !== undefined) await writeFile(join(home, id, "status.json"), status);
+    await writeFile(join(home, id, "source"), "0123456789");
+    return id;
+  };
+  const ok = JSON.stringify({ name: "a.mp4", size: 10, modified: 0, createdAt: "2026-12-31" });
+  const good = await folder(ok, JSON.stringify({ state: "failed", message: "Good" }));
+  const bad = [];
+  for (const about of ["{}", "null", "[]", '"hi"', '{"name":5,"size":10,"createdAt":7}'])
+    bad.push(await folder(about));
+  bad.push(await folder('{"name":"x","size":10}'));
+  for (const status of [
+    "{}",
+    '{"state":"done"}',
+    '{"state":"done","durationMs":"x","shots":"y","talkMs":5}',
+    '{"state":"working"}',
+    '{"state":"working","step":1,"pid":"1; rm -rf /","startedAt":"x"}',
+    '{"state":"working","step":1,"pid":1,"startedAt":"x"}',
+    '{"state":"failed"}',
+    '{"state":"failed","message":{"a":1}}',
+    '{"state":"exploded"}',
+  ])
+    bad.push(await folder(ok, status));
+  const listed = await podcasts.list();
+  expect(listed.find((p) => p.id === good)).toMatchObject({ state: "failed", message: "Good" });
+  for (const id of bad) {
+    const item = listed.find((p) => p.id === id);
+    expect(item?.state, id).toBe("failed");
+    expect(item && "message" in item && typeof item.message).toBe("string");
+    expect(typeof item?.createdAt).toBe("string");
+    expect((await DELETE(ask("DELETE", `/api/podcast/${id}`), at(id))).status).toBe(204);
+  }
+  expect(await readdir(home)).toEqual([good]);
+});
+
+const stateOf = async (id: string) => (await podcasts.list()).find((p) => p.id === id)?.state;
+
+it("edits one recording at a time, the next once the one before ends or is removed", async () => {
+  const [first, second, third] = [await begin(), await begin(), await begin()];
+  for (const id of [first, second, third]) await put(id, 0, video);
+  expect(await stateOf(first)).toBe("working");
+  expect(await stateOf(second)).toBe("waiting");
+  expect(await stateOf(third)).toBe("waiting");
+  expect(spawned).toHaveBeenCalledOnce();
+  // One removed while it waits never starts.
+  expect((await DELETE(ask("DELETE", "/x"), at(third))).status).toBe(204);
+  expect(await readdir(home)).not.toContain(third);
+  expect((await again(ask("POST", "/x"), at(second))).status).toBe(409);
+  expect((await DELETE(ask("DELETE", "/x"), at(first))).status).toBe(204);
+  await vi.waitFor(async () => expect(await stateOf(second)).toBe("working"));
+  expect(spawned).toHaveBeenCalledTimes(2);
+});
+
+it("starts a recording that waited through a restart once its screen is open", async () => {
+  const id = await begin();
+  await writeFile(join(home, id, "source"), video);
+  // What the server before left on disk.
+  const since = new Date().toISOString();
+  await writeFile(join(home, id, "status.json"), JSON.stringify({ state: "waiting", since }));
+  expect(spawned).not.toHaveBeenCalled();
+  await podcasts.list();
+  await vi.waitFor(async () => expect(await stateOf(id)).toBe("working"));
+  expect(spawned).toHaveBeenCalledOnce();
+});
+
+it("waits for the edit of another editor, even one an earlier server started", async () => {
+  const { spawn } = await vi.importActual<typeof ChildProcess>("node:child_process");
+  const clip = join(home + "-clips", randomUUID());
+  await mkdir(clip, { recursive: true });
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", clip], {
+    detached: true,
+    stdio: "ignore",
+  });
+  const working = { state: "working", step: 1, pid: other.pid, startedAt: new Date() };
+  await writeFile(join(clip, "status.json"), JSON.stringify(working));
+  const id = await begin();
+  await put(id, 0, video);
+  expect(await stateOf(id)).toBe("waiting");
+  expect(spawned).not.toHaveBeenCalled();
+  process.kill(-other.pid!, "SIGKILL");
+  await vi.waitFor(async () => expect(await stateOf(id)).toBe("working"), { timeout: 8000 });
 });

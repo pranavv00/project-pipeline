@@ -228,7 +228,7 @@ function OneShort({
   place: number;
 }) {
   const film = useRef<HTMLVideoElement>(null);
-  const running = r.state === "working";
+  const running = r.state === "working" || r.state === "waiting";
   // Each time it is made again it has another address, so the player loads the new film.
   const query = `short=${short.id}` + (short.state === "done" ? `&take=${short.take ?? 0}` : "");
   const api = `/api/shorts/${r.id}`;

@@ -22,7 +22,7 @@ export async function ClipScreen() {
   const clips = why || needs ? [] : await store.list();
   const stale: string[] = [];
   for (const clip of clips) if (await isStale(clip)) stale.push(clip.id);
-  const working = clips.some((c) => c.state === "working");
+  const working = clips.some((c) => c.state === "working" || c.state === "waiting");
   return (
     <div className="screen podcast">
       <Snapshot at={now.toISOString()} />

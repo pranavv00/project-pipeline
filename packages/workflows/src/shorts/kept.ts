@@ -19,9 +19,23 @@ import {
 } from "@studio/core";
 import { z } from "zod";
 
+/**
+ * A short's id as a run names it: the moment and the choices of that run. It becomes a file name,
+ * so one read from disk is held to it as much as one sent by the screen.
+ */
+export const ShortId = z
+  .string()
+  .regex(/^short-\d{1,10}-\d{1,10}-[a-z]+-[a-z]+$/)
+  .refine((id) => {
+    const [, , , language, look] = id.split("-");
+    return (
+      Language.safeParse(language).success && (look === "auto" || LookId.safeParse(look).success)
+    );
+  });
+
 /** One short to make again: with its corrected words, and with other edges if there are any. */
 export const Only = z.object({
-  short: z.string().max(100),
+  short: ShortId,
   /** Its take when this was asked for. A later one on disk means it was made. */
   take: z.int().optional(),
   edges: z.object({ sourceStartMs: z.int(), sourceEndMs: z.int() }).optional(),
@@ -45,6 +59,58 @@ export async function readJson<T>(file: string): Promise<T | null> {
 
 /** A finished short as its record has it. `words` tells the words in its film from later ones. */
 export type Made = Extract<Short, { state: "done" }> & { words?: string };
+
+const moment = {
+  id: ShortId,
+  sourceStartMs: z.number(),
+  sourceEndMs: z.number(),
+  lengthMs: z.number(),
+  title: z.string(),
+  score: z.number(),
+  reason: z.string(),
+};
+const MadeShort = z.looseObject({
+  ...moment,
+  state: z.literal("done"),
+  durationMs: z.number(),
+  made: z.string(),
+  sensitive: z.array(z.string()),
+  take: z.int().min(0).optional(),
+  problem: z.string().optional(),
+  words: z.string().optional(),
+}) satisfies z.ZodType<Made>;
+const Progress = z.looseObject({
+  recordingMs: z.number(),
+  heardMs: z.number(),
+  shorts: z.array(
+    z.discriminatedUnion("state", [
+      z.looseObject({ ...moment, state: z.enum(["waiting", "working"]) }),
+      MadeShort,
+      z.looseObject({ ...moment, state: z.literal("failed"), message: z.string() }),
+    ]),
+  ),
+}) satisfies z.ZodType<ShortsProgress>;
+
+/** What a run wrote that is not what a run writes. The screen shows it as damaged. */
+export class DamagedShorts extends Error {
+  constructor(file: string) {
+    super("Studio's note about these shorts is damaged: " + file);
+  }
+}
+
+/** null when it is missing. Anything else that does not parse is damaged. */
+async function readProgress(file: string) {
+  const text = await readFile(file, "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT" || e.code === "ENOTDIR") return null;
+    throw e;
+  });
+  if (text === null) return null;
+  try {
+    return Progress.parse(JSON.parse(text)) as ShortsProgress;
+  } catch {
+    throw new DamagedShorts(file);
+  }
+}
 
 type Named = { id: string; take?: number };
 /**
@@ -73,8 +139,8 @@ export const FINISHED = "finished.json";
 
 /** The shorts on the list. `running` is true while a run makes new ones in place of earlier ones. */
 export async function readShorts(folder: string, running = false): Promise<ShortsProgress | null> {
-  const now = await readJson<ShortsProgress>(join(folder, "progress.json"));
-  const before = running ? null : await readJson<ShortsProgress>(join(folder, FINISHED));
+  const now = await readProgress(join(folder, "progress.json"));
+  const before = running ? null : await readProgress(join(folder, FINISHED));
   const about = now ?? before;
   if (!about) return null;
   // The shorts of the run before stay until a run succeeds, so they are still on the list.
@@ -85,9 +151,12 @@ export async function readShorts(folder: string, running = false): Promise<Short
   return {
     ...about,
     shorts: await Promise.all(
-      shorts.map(async (s) =>
-        s.state === "done" ? { ...s, ...(await readJson<Short>(recordOf(folder, s.id))) } : s,
-      ),
+      shorts.map(async (s) => {
+        if (s.state !== "done") return s;
+        // A record that does not parse is worth no more than none: the list has the short too.
+        const record = MadeShort.safeParse(await readJson(recordOf(folder, s.id)));
+        return record.success && record.data.id === s.id ? { ...s, ...record.data } : s;
+      }),
     ),
   };
 }

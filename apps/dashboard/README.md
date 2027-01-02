@@ -9,7 +9,7 @@ From the repository root, with dependencies installed:
 ```sh
 pnpm studio demo-world                     # six simulated brands with matching covers and videos
 pnpm --filter @studio/dashboard build
-pnpm --filter @studio/dashboard start      # http://127.0.0.1:3000
+pnpm --filter @studio/dashboard start      # open the sign-in link it prints
 # or, while editing the code:
 pnpm --filter @studio/dashboard dev
 ```
@@ -17,15 +17,17 @@ pnpm --filter @studio/dashboard dev
 Use `-p 3100` with start or dev to change the port. For faster development use `pnpm studio demo-world --no-render` to load the bundled media. The screenshot runner uses the same world. With the production build running on port 3000, run
 
 ```sh
-pnpm --filter @studio/dashboard screens --base http://127.0.0.1:3000 --only today,styles,today-phone,styles-phone
-pnpm --filter @studio/dashboard budget --base http://127.0.0.1:3000
+pnpm --filter @studio/dashboard screens --sign-in <link> --only today,styles,today-phone,styles-phone
+pnpm --filter @studio/dashboard budget --sign-in <next link>
 ```
 
 ## Operator access
 
 Only `localhost` and `127.0.0.1` on the server port are accepted by default. Set `DASHBOARD_ALLOWED_HOSTS` in the repository `.env` to additional comma-separated Host values, including non-default ports. Use HTTPS for remote access and preserve Host and the original protocol at the reverse proxy. Every write requires a matching Origin.
 
-Set `DASHBOARD_PASSPHRASE` to a long, unique secret in `.env` and restart. It is mandatory for live mode and for any additional hosts. Setting it also protects the local dry run. The HttpOnly, SameSite=Strict operator cookie expires after eight hours. Sign out in the sidebar to revoke it immediately. Sessions belong to this server process and end on restart. Failed sign-ins are limited to one attempt per second across the console.
+Without `DASHBOARD_PASSPHRASE`, the server prints a one-time sign-in link when it starts, as Jupyter does. Open it to sign in. After each use it prints the next link. Every page and route needs a session, because anything on this computer can reach 127.0.0.1. The screenshot, budget and perf tools take that link as `--sign-in <link>`.
+
+Set `DASHBOARD_PASSPHRASE` to a long, unique secret in `.env` and restart to sign in with a form instead. It is mandatory for live mode, Postgres and any additional hosts. The HttpOnly, SameSite=Strict operator cookie expires after eight hours. Sign out in the sidebar to revoke it immediately. Sessions belong to this server process and end on restart. Failed sign-ins are limited to one attempt per second across the console.
 
 **Which database.** With no `DATABASE_URL` the dashboard and the CLI share the embedded database in `.studio/pglite`. The embedded database allows one process at a time, so run CLI commands first and then start the dashboard (or stop the dashboard to run one). On first start the dashboard migrates it and seeds the demo brand, Tech in 24. To run the CLI and the dashboard side by side, use the compose Postgres: `pnpm stack:up`, copy `.env.example` to `.env`, run `pnpm db:migrate`. Both read the repository `.env`.
 

@@ -20,6 +20,9 @@ import {
 import { clips, hasWords, isStale } from "../src/clips";
 import type { Setup } from "../src/speech";
 import type { Words } from "../src/words";
+import { signedIn } from "./signed-in";
+
+const cookie = signedIn();
 
 // The copy, stopping and removing are the podcast's, tested there. The edit is tested in
 // @studio/workflows. Here a stand-in finishes at once.
@@ -69,6 +72,8 @@ beforeEach(async () => {
   vi.stubEnv("STUDIO_MODEL_DIR", join(home, "models"));
   vi.stubEnv("WHISPER_MODEL", join(home, "model.bin"));
   vi.stubEnv("STUDIO_CLIP_DIR", join(home, "clips"));
+  vi.stubEnv("STUDIO_SHORTS_DIR", join(home, "shorts"));
+  vi.stubEnv("STUDIO_PODCAST_DIR", join(home, "podcasts"));
   vi.stubEnv("PORT", "3210");
   vi.stubEnv("DASHBOARD_PASSPHRASE", "");
   vi.stubEnv("STUDIO_SURFACE", "desktop");
@@ -87,7 +92,7 @@ const ask = (method: string, path: string, body?: BodyInit) =>
   new Request("http://" + host + path, {
     method,
     body,
-    headers: { host, origin: "http://" + host },
+    headers: { host, origin: "http://" + host, cookie },
   });
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 const video = Buffer.concat([Buffer.from("\0\0\0\x18ftypisom"), Buffer.alloc(88, 7)]);
@@ -244,8 +249,33 @@ it("refuses words that do not fit the clip, and starts no edit", async () => {
   expect((await fix(id, { 2: "Pra nav" })).status).toBe(400);
   expect((await fix(id, { 2: "Pranav." }, { language: "hi" })).status).toBe(409);
   expect((await fix(id, { 2: "Pranav." }, { remember: "all" })).status).toBe(400);
+  const unfit = await fix(id, { 2: "Pra\u0000nav" }, { remember: [2] });
+  expect(unfit.status).toBe(400);
+  expect(((await unfit.json()) as { message: string }).message).toMatch(/control characters/);
+  expect(existsSync(join(home, "clips", "spellings.json"))).toBe(false);
   expect(await wordsOf(id)).toBe("I am Pranov.");
   expect(spawned).toHaveBeenCalledTimes(1);
+});
+
+it("says that words sent while the clip is made again were not saved, and has no film yet", async () => {
+  const id = await finished();
+  const startedAt = new Date().toISOString();
+  const status = join(clips.folderOf(id), "status.json");
+  await writeFile(status, JSON.stringify({ state: "working", step: 1, startedAt }));
+  const late = await fix(id, { 2: "Pranav." }, { remember: [2] });
+  expect(late.status).toBe(409);
+  expect(((await late.json()) as { message: string }).message).toContain(
+    "nothing you sent was saved",
+  );
+  expect(await wordsOf(id)).toBe("I am Pranov.");
+  expect((await play(ask("GET", "/x"), at(id))).status).toBe(404);
+  // Made again or removed between the look at its record and the look at its film.
+  await writeFile(
+    status,
+    JSON.stringify({ state: "done", made: "data", durationMs: 1, removedMs: 0, sensitive: [] }),
+  );
+  await rm(join(clips.folderOf(id), "edit.mp4"));
+  expect((await play(ask("GET", "/x"), at(id))).status).toBe(404);
 });
 
 it("says what a clip from before the words were kept needs", async () => {
@@ -330,10 +360,11 @@ it("refuses words and setup without access, from another site, and on the hosted
     if (method !== "GET")
       expect((await call(from(method, { origin: "http://evil.example" }))).status).toBe(403);
   }
-  vi.stubEnv("DASHBOARD_PASSPHRASE", "a long passphrase");
-  for (const [i, call] of calls.entries())
-    expect((await call(ask(methods[i]!, "/x"))).status).toBe(401);
-  vi.stubEnv("DASHBOARD_PASSPHRASE", "");
+  for (const passphrase of ["a long passphrase", ""]) {
+    vi.stubEnv("DASHBOARD_PASSPHRASE", passphrase);
+    for (const [i, call] of calls.entries())
+      expect((await call(from(methods[i]!, { origin: "http://" + host }))).status).toBe(401);
+  }
   vi.stubEnv("STUDIO_SURFACE", "hosted");
   for (const [i, call] of calls.entries())
     expect((await call(ask(methods[i]!, "/x"))).status).toBe(503);

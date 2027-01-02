@@ -88,7 +88,7 @@ async function smoke(dir: string) {
     process.execPath,
     ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(addr.port)],
     {
-      stdio: "inherit",
+      stdio: ["ignore", "pipe", "inherit"],
       env: {
         ...process.env,
         STUDIO_EMBEDDED_DIR: database,
@@ -102,7 +102,23 @@ async function smoke(dir: string) {
     },
   );
   const closed = once(child, "exit");
+  // Without a passphrase the server prints a sign-in link, which sets the session cookie.
+  let printed = "";
+  child.stdout.on("data", (chunk: Buffer) => {
+    process.stdout.write(chunk);
+    printed += chunk.toString();
+  });
   try {
+    for (let i = 0; i < 200 && !/session\?key=\S+/.test(printed); i++) await delay(150);
+    const link = /(http\S+\/session\?key=\S+)/.exec(printed)?.[1];
+    if (!link) throw new Error("The server printed no sign-in link");
+    const anonymous = await fetch(url + "/today", { redirect: "manual" });
+    if (anonymous.status !== 401 && anonymous.status !== 303)
+      throw new Error("Expected /today to ask for a session, got " + anonymous.status);
+    const signed = await fetch(link, { redirect: "manual" });
+    const cookie = signed.headers.get("set-cookie")?.split(";")[0] ?? "";
+    if (signed.status !== 303 || !cookie) throw new Error("The sign-in link set no session");
+    console.log("PASS /session?key · anonymous refused, the printed link signs in");
     const routes: Record<string, string[]> = {
       "/": ["Check the benchmark source", "Approve video"],
       "/today": ["1 being made", "Review the compiler release", "Rest of today"],
@@ -133,9 +149,10 @@ async function smoke(dir: string) {
     for (const [path, checks] of Object.entries(routes)) {
       let response: Response | undefined;
       for (let i = 0; i < 60 && !response && child.exitCode === null; i++) {
-        response = await fetch(url + path, { signal: AbortSignal.timeout(30000) }).catch(
-          () => undefined,
-        );
+        response = await fetch(url + path, {
+          headers: { cookie },
+          signal: AbortSignal.timeout(30000),
+        }).catch(() => undefined);
         if (!response) await delay(150);
       }
       if (!response?.ok) throw new Error(path + " HTTP " + response?.status);
@@ -155,25 +172,26 @@ async function smoke(dir: string) {
       }
       console.log("PASS", path, checks.join(" · "));
     }
-    const media = await fetch(url + "/media/" + thumbnail);
+    const media = await fetch(url + "/media/" + thumbnail, { headers: { cookie } });
     if (
       !media.ok ||
       media.headers.get("content-type") !== "image/jpeg" ||
       Buffer.from(await media.arrayBuffer()).readUInt16BE() !== 0xffd8
     )
       throw new Error("Incorrect thumbnail");
-    const denied = await fetch(url + "/media/" + DEMO_BRAND_ID);
+    const denied = await fetch(url + "/media/" + DEMO_BRAND_ID, { headers: { cookie } });
     if (denied.status !== 404) throw new Error("Expected a non-media ID to be refused");
     console.log("PASS /media/[id] · seeded thumbnail and non-media ID refused");
     const callback = await fetch(url + "/oauth/callback?state=forged&code=x", {
       method: "POST",
-      headers: { origin: url },
+      headers: { origin: url, cookie },
       redirect: "manual",
     });
     if (callback.status !== 303 || callback.headers.get("location") !== "/accounts?result=expired")
       throw new Error("Expected an unknown OAuth state to be refused");
     const start = await fetch(url + "/oauth/start", {
       method: "POST",
+      headers: { cookie },
       redirect: "manual",
       body: new URLSearchParams({ brand: DEMO_BRAND_ID, platform: "youtube" }),
     });

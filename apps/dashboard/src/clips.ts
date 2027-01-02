@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Language, LookId } from "@studio/core";
+import { z } from "zod";
 import { WORDS_FOLDER, wordsState } from "@studio/workflows/clip-words";
 import { directories, EditError, editStore, type Edit } from "./edits";
 import { missingTools, setup, speechModel, startDownload, stopDownload } from "./speech";
@@ -13,14 +14,15 @@ export interface Asked {
   /** The look Studio chose before a word was corrected, to stay in while the words suit it. */
   keep?: LookId;
 }
-interface Done {
-  made: LookId;
-  durationMs: number;
-  removedMs: number;
-  sensitive: string[];
+const Done = z.object({
+  made: LookId,
+  durationMs: z.number(),
+  removedMs: z.number(),
+  sensitive: z.array(z.string()),
   /** Tells the words it was made with from later corrections. */
-  words?: string;
-}
+  words: z.string().optional(),
+});
+type Done = z.infer<typeof Done>;
 export type Clip = Edit<Asked, Done>;
 
 export const clips = editStore<Asked, Done>({
@@ -43,6 +45,7 @@ export const clips = editStore<Asked, Done>({
     speechModel() && !missingTools().length
       ? null
       : "The clip editor is not set up on this computer yet. Open Your clip to finish that.",
+  done: Done,
   remakes: true,
   keeps: [WORDS_FOLDER],
 });

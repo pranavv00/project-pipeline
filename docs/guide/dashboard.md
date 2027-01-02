@@ -2,7 +2,15 @@
 
 ## Start and sign in
 
-Start from the repository root. The scripts bind to 127.0.0.1. Open `/today` at the Local address printed by the server. Stop one server before starting another on that port.
+Start from the repository root. The scripts bind to 127.0.0.1. Stop one server before starting another on that port.
+
+Without `DASHBOARD_PASSPHRASE`, the server prints a sign-in link when it starts. Open that link to sign in. Any program or other user on this computer can reach 127.0.0.1, so every page and route needs a session, even in the local demo.
+
+```text
+  Sign in to Studio: http://127.0.0.1:3100/session?key=…
+```
+
+Each link works once. After you use it, the server prints a new link for the next browser, or for when the eight-hour session ends. A link stops working when the server restarts. If you open a page without a session, it tells you to find the link in the terminal.
 
 ```bash
 pnpm --filter @studio/dashboard dev -p 3100
@@ -85,7 +93,7 @@ Server output before shutdown.
 
 Next.js now also warns that `next start` does not work with the standalone output the desktop app needs. The smoke check below passed all its routes with `next start` on 29 December 2026.
 
-The server checks its actual listening sockets on startup. Only a verified loopback listener in `dry_run` with no `DATABASE_URL` can omit `DASHBOARD_PASSPHRASE`. A shared Postgres requires it even locally. Setting it also protects the embedded demo. Use at least 12 characters in the root environment file and restart.
+The server checks its actual listening sockets on startup. Only a verified loopback listener in `dry_run` with no `DATABASE_URL` can omit `DASHBOARD_PASSPHRASE` and use the printed link. A shared Postgres requires it even locally. Setting it also protects the embedded demo. Use at least 12 characters in the root environment file and restart.
 
 ```bash
 DATABASE_URL=postgres://localhost/studio pnpm --filter @studio/dashboard start -p 3110
@@ -112,7 +120,7 @@ Exit 0.
 ✓ Ready in 1261ms
 ```
 
-Enter the passphrase on the sign-in form. The operator cookie is HttpOnly and SameSite Strict. Sign out in the sidebar. Sessions expire after eight hours or a server restart. Failed attempts are delayed and excess requests can return 429. The default hosts are localhost and 127.0.0.1 on the listener port. Signed-in access through another name needs `DASHBOARD_ALLOWED_HOSTS` with comma-separated hosts including non-default ports. Preserve Host and protocol through the proxy. Writes require matching Origin.
+With `DASHBOARD_PASSPHRASE` set, the server prints no link. Enter the passphrase on the sign-in form instead. The operator cookie is HttpOnly and SameSite Strict. Sign out in the sidebar. Sessions expire after eight hours or a server restart. Failed attempts are delayed and excess requests can return 429. The default hosts are localhost and 127.0.0.1 on the listener port. Signed-in access through another name needs `DASHBOARD_ALLOWED_HOSTS` with comma-separated hosts including non-default ports. Preserve Host and protocol through the proxy. Writes require matching Origin.
 
 ## Find the next decision
 

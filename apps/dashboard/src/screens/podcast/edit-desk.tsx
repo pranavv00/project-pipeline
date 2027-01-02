@@ -80,7 +80,7 @@ export function EditDesk<E extends Any>({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const stop = useRef<AbortController | null>(null);
-  const working = items.some((p) => p.state === "working");
+  const working = items.some((p) => p.state === "working" || p.state === "waiting");
 
   useEffect(() => {
     if (!working) return;
@@ -313,6 +313,10 @@ export function Bar({ share, label }: { share: number; label: string }) {
 function State({ item: p, busy, summary }: { item: Any; busy: string; summary: string }) {
   if (p.state === "failed") return <Status tone="danger">{p.message}</Status>;
   if (p.state === "working") return <Status tone="working">{busy}</Status>;
+  if (p.state === "waiting")
+    return (
+      <Status tone="pending">Waiting for the edit before it to finish. It starts by itself.</Status>
+    );
   if (p.state === "uploading")
     return (
       <Status tone="pending">

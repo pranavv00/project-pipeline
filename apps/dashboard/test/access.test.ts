@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -58,15 +59,74 @@ it.each(["", "null", "https://other.example", "http://localhost:3211", "https://
   },
 );
 
-it("allows a passwordless demo only on loopback on this port", async () => {
+it("lets nothing in without a session, even the passwordless demo on loopback", async () => {
   vi.stubEnv("DASHBOARD_ALLOWED_HOSTS", "office.example, studio.example:3210");
-  expect((await send("/today", "POST", { origin })).status).toBe(200);
-  expect((await send("/today", "GET", { host: "127.0.0.1:3210" })).status).toBe(200);
+  expect((await send("/today", "POST", { origin })).status).toBe(401);
+  expect((await send("/api/clip", "GET", { host: "127.0.0.1:3210" })).status).toBe(401);
   expect((await send("/today", "GET", { host: "localhost:3000" })).status).toBe(403);
   expect((await send("/today", "GET", { host: "studio.example:3210" })).status).toBe(403);
   vi.stubEnv("DASHBOARD_PASSPHRASE", "test passphrase");
   expect((await send("/today")).status).toBe(401);
   expect((await send("/today", "GET", { host: "studio.example:3210" })).status).toBe(401);
+});
+
+/** Start a server's config the way Next does, after listen(), and return what it printed. */
+function startConfig(bind: string, env: Record<string, string>, after = "") {
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+    import { createServer } from "node:net";
+    import config from "./next.config.mjs";
+    import { PHASE_PRODUCTION_SERVER } from "next/constants.js";
+    const server = createServer().listen(0, process.argv[1], async () => {
+      process.env.PORT = String(server.address().port);
+      try { config(PHASE_PRODUCTION_SERVER); ${after} } finally { server.close(); }
+    });
+  `,
+      bind,
+    ],
+    { cwd: resolve(import.meta.dirname, ".."), env: { ...process.env, ...env }, encoding: "utf8" },
+  );
+}
+
+it("prints a sign-in link at startup without a passphrase, and none with one", () => {
+  const env = { PUBLISH_MODE: "dry_run", DATABASE_URL: "" };
+  const open = startConfig("127.0.0.1", { ...env, DASHBOARD_PASSPHRASE: "" });
+  expect(open.stdout).toMatch(
+    /Sign in to Studio: http:\/\/127\.0\.0\.1:\d+\/session\?key=[\w-]{43}\n/,
+  );
+  const guarded = startConfig("127.0.0.1", { ...env, DASHBOARD_PASSPHRASE: "long enough phrase" });
+  expect(guarded.stdout).not.toContain("session?key=");
+});
+
+it("signs in once by the printed link and prints the next one", async () => {
+  const printed: string[] = [];
+  vi.spyOn(console, "log").mockImplementation((line: string) => void printed.push(line));
+  // What next.config.mjs leaves for the proxy at startup.
+  const key = "startup-key";
+  const shared = globalThis as { studioAccess?: { link?: Buffer } };
+  shared.studioAccess!.link = createHash("sha256").update(key).digest();
+  expect((await send("/session?key=wrong")).status).toBe(401);
+  const signed = await send("/session?key=" + key);
+  expect(signed.status).toBe(303);
+  expect(signed.headers.get("location")).toBe(origin + "/today");
+  const cookie = signed.headers.get("set-cookie")!.split(";")[0]!;
+  expect(cookie).toMatch(/^studio-operator=[\w-]{43}$/);
+  expect((await send("/today", "GET", { cookie })).status).toBe(200);
+  expect((await send("/api/clip", "DELETE", { cookie, origin })).status).toBe(200);
+  // Used once, it opens nothing again. The next link is printed for another browser.
+  const again = await send("/session?key=" + key);
+  expect(again.status).toBe(401);
+  expect(await again.text()).toContain("already used");
+  const next = /session\?key=([\w-]+)/.exec(printed.join("\n"))?.[1];
+  expect(next).toBeTruthy();
+  expect((await send("/session?key=" + next)).status).toBe(303);
+  // A passphrase, once set, is the only way in.
+  vi.stubEnv("DASHBOARD_PASSPHRASE", "a long enough phrase");
+  expect((await send("/session?key=" + next)).status).toBe(401);
 });
 
 it.each([
@@ -79,33 +139,11 @@ it.each([
 ])(
   "checks the listening socket at startup (%s %s %s %s)",
   (bind, mode, database, phrase, reason) => {
-    const result = spawnSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `
-    import { createServer } from "node:net";
-    import config from "./next.config.mjs";
-    import { PHASE_PRODUCTION_SERVER } from "next/constants.js";
-    const server = createServer().listen(0, process.argv[1], () => {
-      process.env.PORT = String(server.address().port);
-      try { config(PHASE_PRODUCTION_SERVER); } finally { server.close(); }
+    const result = startConfig(bind, {
+      PUBLISH_MODE: mode,
+      DATABASE_URL: database,
+      DASHBOARD_PASSPHRASE: phrase,
     });
-  `,
-        bind,
-      ],
-      {
-        cwd: resolve(import.meta.dirname, ".."),
-        env: {
-          ...process.env,
-          PUBLISH_MODE: mode,
-          DATABASE_URL: database,
-          DASHBOARD_PASSPHRASE: phrase,
-        },
-        encoding: "utf8",
-      },
-    );
     expect(result.status, result.stderr).toBe(reason ? 1 : 0);
     if (reason) {
       expect(result.stderr).toContain("DASHBOARD_PASSPHRASE");

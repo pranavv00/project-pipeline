@@ -1,12 +1,13 @@
 import process from "node:process";
 import { URL, fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
 if (existsSync("../../.env")) process.loadEnvFile("../../.env");
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_SERVER } from "next/constants.js";
 
 // Next loads the server config after listen(), with PORT set to the actual port.
 // https://nodejs.org/api/report.html#diagnostic-report
-function loopbackOnly() {
+function loopbackListeners() {
   const listeners = process.report
     .getReport()
     .libuv.filter(
@@ -16,11 +17,23 @@ function loopbackOnly() {
         !handle.remoteEndpoint &&
         handle.localEndpoint?.port === Number(process.env.PORT),
     );
-  return (
-    listeners.length > 0 &&
-    listeners.every(
-      ({ localEndpoint }) => localEndpoint.ip4?.startsWith("127.") || localEndpoint.ip6 === "::1",
-    )
+  const loopback = listeners.every(
+    ({ localEndpoint }) => localEndpoint.ip4?.startsWith("127.") || localEndpoint.ip6 === "::1",
+  );
+  return listeners.length > 0 && loopback ? listeners : null;
+}
+
+/**
+ * Anything on this computer can reach loopback, so a server without a passphrase still lets in only
+ * whoever can read its output, as Jupyter does. src/access.ts checks the link and prints the next.
+ */
+function printSignInLink(listeners) {
+  const key = randomBytes(32).toString("base64url");
+  globalThis.studioAccess ??= { sessions: new Map(), failures: 0, tail: Promise.resolve() };
+  globalThis.studioAccess.link = createHash("sha256").update(key).digest();
+  const host = listeners[0].localEndpoint.ip4 ? "127.0.0.1" : "localhost";
+  process.stdout.write(
+    `\n  Sign in to Studio: http://${host}:${process.env.PORT}/session?key=${key}\n\n`,
   );
 }
 
@@ -32,12 +45,14 @@ function checkAccess() {
     return;
   }
   const reasons = [];
-  if (!loopbackOnly()) reasons.push("the listener is not verified as loopback");
+  const listeners = loopbackListeners();
+  if (!listeners) reasons.push("the listener is not verified as loopback");
   if ((process.env.PUBLISH_MODE || "dry_run") !== "dry_run")
     reasons.push("PUBLISH_MODE is not dry_run");
   if (process.env.DATABASE_URL) reasons.push("DATABASE_URL is set");
   if (reasons.length)
     throw new Error("Set DASHBOARD_PASSPHRASE because " + reasons.join(" and ") + ".");
+  printSignInLink(listeners);
 }
 
 // https://nextjs.org/docs/app/api-reference/config/next-config-js/serverExternalPackages

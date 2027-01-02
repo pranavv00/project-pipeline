@@ -2,8 +2,8 @@
 // https://chromedevtools.github.io/devtools-protocol/
 //
 //   From the root, run pnpm studio demo-world before starting the dashboard.
-//   node --import tsx test/screens.ts --base http://127.0.0.1:3210 --only today,styles
-//   node --import tsx test/screens.ts --base http://127.0.0.1:3210 --path /autopilot --name autopilot
+//   node --import tsx test/screens.ts --sign-in <the link the server printed> --only today,styles
+//   node --import tsx test/screens.ts --sign-in <link> --path /autopilot --name autopilot
 //
 // Shots land in docs/screens/ as PNG. Set CHROME_PATH to use another browser binary.
 import { spawn } from "node:child_process";
@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { browserCookie, operator } from "./sign-in";
 
 export interface Shot {
   name: string;
@@ -229,7 +230,7 @@ export async function launch() {
 }
 
 /** Take one screenshot and return the PNG bytes. */
-async function capture(cdp: Cdp, base: string, shot: Shot) {
+async function capture(cdp: Cdp, base: string, shot: Shot, cookie = "") {
   const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", {
     url: "about:blank",
   });
@@ -255,7 +256,7 @@ async function capture(cdp: Cdp, base: string, shot: Shot) {
       ],
     });
     // A dead server or an error page must fail the run, not become a screenshot.
-    const page = await fetch(base + shot.path);
+    const page = await fetch(base + shot.path, { headers: { cookie } });
     if (!page.ok) throw new Error(shot.name + ": HTTP " + page.status);
     await s("Page.navigate", { url: base + shot.path });
     // Wait for the document, fonts and a settled frame.
@@ -331,7 +332,7 @@ function arg(name: string) {
 }
 
 async function main() {
-  const base = arg("base") ?? "http://127.0.0.1:3210";
+  const { base, cookie } = await operator();
   const out = resolve(arg("out") ?? "docs/screens");
   const only = arg("only")?.split(",");
   const full = process.argv.includes("--full");
@@ -351,8 +352,10 @@ async function main() {
   await mkdir(out, { recursive: true });
   const browser = await launch();
   try {
+    if (cookie)
+      await browser.cdp.send("Storage.setCookies", { cookies: [browserCookie(base, cookie)] });
     for (const shot of shots) {
-      const png = await capture(browser.cdp, base, shot);
+      const png = await capture(browser.cdp, base, shot, cookie);
       await writeFile(join(out, shot.name + ".png"), png);
       console.log("saved", join(out, shot.name + ".png"));
     }
