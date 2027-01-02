@@ -370,6 +370,7 @@ export function createReviewActivities(rt: Runtime, options: ReviewOptions = {})
       pages: new Map(sources.map((s) => [s.url, s.page])),
       quality,
       history: await lastOrders(db, video.brandId, videoId),
+      brandName: channel,
     });
     const sensitive =
       detectSensitive(

@@ -121,8 +121,20 @@ it("makes the film again with corrected words, without listening again", async (
 
 it("says to choose the language when Studio heard one word again and again", () => {
   const detail = `The plan broke 1 craft rule: caption_read_time (Caption "ektinj ektinj ekt" (17 chars) stays on screen 172 ms (wanted at least 810 ms).)`;
-  const stuck = ["Third.", "ek", "siddhaath", "ektinj", "Ektinj", "ektinj,", "ektinj", "ekt"];
-  expect(explainHold(detail, stuck)).toMatch(/^Much of what Studio heard is one word/);
+  const stuck = [
+    "Third.",
+    "ek",
+    "ektinj",
+    "Ektinj",
+    "ektinj,",
+    "ektinj",
+    "ektinj",
+    "ektinj",
+    "ekt",
+  ];
+  expect(explainHold(detail, stuck)).toMatch(/^Studio heard one word again and again/);
+  // People say a word four times over, and then the caption is the reason.
+  expect(explainHold(detail, ["very", "very", "very", "very", "good"])).toMatch(/^The caption/);
   expect(explainHold(detail, ["Ask", "Siddharth", "to", "check", "the", "captions"])).toBe(
     'The caption "ektinj ektinj ekt" would go by too fast to read. Fix the words, or try another look.',
   );

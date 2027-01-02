@@ -111,6 +111,7 @@ describe("redact", () => {
     ["URL password", "dial postgres://studio:hunter2pass@db:5432/x", "hunter2pass"],
     ["URL param", "GET /cb?fb_exchange_token=plainvalue1", "plainvalue1"],
     ["URL code param", "GET /cb?code=plainvalue2&state=s", "plainvalue2"],
+    ["URL inside a param", "next=https://h/cb?client_secret=plainvalue4", "plainvalue4"],
     ["JSON field", '400 {"client_secret": "plainvalue3"}', "plainvalue3"],
     [
       "Telegram bot URL",

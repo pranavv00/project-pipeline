@@ -111,8 +111,8 @@ const turns = (shared.studioEdits ??= new Map<string, Promise<unknown>>());
  * it out of the line. Each editor joins when this server first loads it.
  */
 interface Queue {
-  /** How to start a waiting recording, by its editor's noun. */
-  editors: Map<Noun, (id: string) => Promise<void>>;
+  /** How to start a waiting recording, and the program its edit runs, by its editor's noun. */
+  editors: Map<Noun, { begin: (id: string) => Promise<void>; job: string }>;
   /** Only one look for the next edit at a time, so two never start together. */
   tail: Promise<void>;
   /** The next look while an edit this server did not start runs: one an earlier server started. */
@@ -144,14 +144,18 @@ function next(): Promise<void> {
         if (!UUID.test(id)) continue;
         const folder = join(home, id);
         const status = await readJson(join(folder, "status.json"), InLine);
-        const begin = queue.editors.get(noun);
-        if (status?.state === "waiting" && status.since && begin)
-          waiting.push({ since: status.since, id, begin });
-        // A program the edit started still holds its memory after the edit itself ended.
-        else if (status?.state === "working")
-          running ||= status.pid
-            ? (await groupOf(status.pid, folder)).length > 0
-            : Date.now() - +new Date(status.startedAt ?? 0) < 30_000;
+        const editor = queue.editors.get(noun);
+        if (status?.state === "waiting" && status.since && editor)
+          waiting.push({ since: status.since, id, begin: editor.begin });
+        else if (status?.state === "working" && !status.pid)
+          running ||= Date.now() - +new Date(status.startedAt ?? 0) < 30_000;
+        else if (status?.state === "working" && status.pid) {
+          const group = await groupOf(status.pid, folder);
+          // The edit ended, and its screen says it failed. What it left running only holds memory.
+          if (editor && group.length && !group.some((line) => line.includes(editor.job)))
+            await stop(folder);
+          else running ||= group.length > 0;
+        }
       }
     const first = waiting.sort((a, b) => a.since.localeCompare(b.since))[0];
     if (running && first) queue.timer = setTimeout(() => void next(), 5000).unref();
@@ -274,11 +278,13 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   ]);
   const Last = z.object({ about: About, status: Done }) satisfies z.ZodType<Last<Asked, Done>>;
   const statusOf = (folder: string) => readJson(join(folder, "status.json"), Status);
-  queue.editors.set(editor.noun, (id) =>
-    inTurn(id, async () => {
-      if ((await statusOf(folderOf(id)))?.state === "waiting") await start(id);
-    }),
-  );
+  queue.editors.set(editor.noun, {
+    begin: (id) =>
+      inTurn(id, async () => {
+        if ((await statusOf(folderOf(id)))?.state === "waiting") await start(id);
+      }),
+    job: editor.job,
+  });
 
   /** Why this server can never edit here, whatever is put on this computer. */
   function barred() {
@@ -473,6 +479,8 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
 
   /** Get in line for the one edit that runs at a time. Call it only inside a turn. */
   async function wait(id: string) {
+    // An edit that died can leave its programs running. The status names them only until here.
+    await stop(folderOf(id));
     const since = new Date().toISOString();
     await writeJson(join(folderOf(id), "status.json"), {
       state: "waiting",

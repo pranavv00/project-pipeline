@@ -2,6 +2,7 @@ import {
   copyHost,
   copyProblem,
   isOwnLabel,
+  namedHosts,
   normalizeText,
   PackageDraft,
   type Script,
@@ -45,9 +46,15 @@ export type Narration = Pick<Script, "language" | "workingTitle" | "styleSlug"> 
   sources: readonly { title: string; url?: string }[];
 };
 
-/** Hosts published copy may name: the cited sources' own, and the brand's if its name is one. */
+/**
+ * Hosts published copy may name: the cited sources' own, those said in the video, such as a product
+ * called ASP.NET, and the brand's if its name is one.
+ */
 function ownHosts(script: Narration, brandName?: string): string[] {
-  return [...script.sources.flatMap((s) => (s.url ? [copyHost(s.url)] : [])), brandName ?? ""];
+  return [
+    ...script.sources.flatMap((s) => (s.url ? [copyHost(s.url)] : [])),
+    ...namedHosts([...script.lines.map((l) => l.text), brandName ?? ""].join("\n")),
+  ];
 }
 
 /** Request scored options. Code selects the winner and appends the full bibliography. */

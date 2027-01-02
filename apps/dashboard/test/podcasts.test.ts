@@ -345,3 +345,33 @@ it("waits for the edit of another editor, even one an earlier server started", a
   process.kill(-other.pid!, "SIGKILL");
   await vi.waitFor(async () => expect(await stateOf(id)).toBe("working"), { timeout: 8000 });
 });
+
+/** The processes left in the group an edit led. */
+const leftIn = (pid: number) =>
+  execFileSync("ps", ["-ax", "-o", "pgid="], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => Number(line) === pid).length;
+
+it("stops what a dead edit left running before trying it again", async () => {
+  const id = await begin();
+  await put(id, 0, video);
+  const { pid } = await statusOf(id);
+  await vi.waitFor(() => expect(leftIn(pid)).toBe(2));
+  // The job alone is killed, as the system does when memory runs out.
+  process.kill(pid, "SIGKILL");
+  expect((await again(ask("POST", "/x"), at(id))).status).toBeLessThan(300);
+  expect(leftIn(pid)).toBe(0);
+  await vi.waitFor(async () => expect(await stateOf(id)).toBe("working"));
+});
+
+it("does not keep the next recording waiting for what a dead edit left running", async () => {
+  const first = await begin();
+  await put(first, 0, video);
+  const { pid } = await statusOf(first);
+  await vi.waitFor(() => expect(leftIn(pid)).toBe(2));
+  process.kill(pid, "SIGKILL");
+  const second = await begin();
+  await put(second, 0, video);
+  await vi.waitFor(async () => expect(await stateOf(second)).toBe("working"));
+  expect(leftIn(pid)).toBe(0);
+});

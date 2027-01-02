@@ -2,6 +2,7 @@ import {
   copiesWording,
   copyHost,
   copyProblem,
+  namedHosts,
   normalizeText,
   validateQuotes,
   withoutQuotes,
@@ -72,12 +73,14 @@ export interface Evidence {
   quality: string[];
   order: string[];
   history: string[][];
+  /** The channel's name, which published copy may carry even when it reads as a web address. */
+  brandName?: string;
 }
 
 /** Conservative lexical checks supplement the independent semantic review. */
 export function checkEvidence(
   answer: ReviewAnswer,
-  { package: pkg, script, captions, pages, quality, order, history }: Evidence,
+  { package: pkg, script, captions, pages, quality, order, history, brandName }: Evidence,
 ): ReviewAnswer {
   const result = structuredClone(answer);
   function lower(check: ReviewCheck, reason: string) {
@@ -183,7 +186,9 @@ export function checkEvidence(
       ...pkg.tags,
       ...pkg.thumbnails,
     ];
-    const hosts = urls.map(copyHost);
+    // What the video itself says may be named too, as the packager was told.
+    const said = [...script.lines.map((l) => l.text), ...captions, brandName ?? ""];
+    const hosts = [...urls.map(copyHost), ...namedHosts(said.join("\n"))];
     const unsafe = published.map((text) => copyProblem(text, hosts)).find(Boolean);
     if (unsafe) lower("policy", "Published copy: " + unsafe);
   }

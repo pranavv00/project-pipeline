@@ -28,7 +28,7 @@ import {
   type SpokenWord,
 } from "@studio/media";
 import type { FootageOptions } from "../footage/activities";
-import { quickEdit } from "../footage/quick";
+import { HeldEdit, quickEdit } from "../footage/quick";
 import { WORDS_FOLDER, correctedWords, type Spellings } from "../footage/words";
 import {
   FINISHED,
@@ -185,10 +185,12 @@ async function edit(
         options,
       );
     } catch (error) {
-      if (!(error instanceof Error && UNFIT.test(error.message))) throw error;
+      // The checks' own words say why, whatever the person is told.
+      const held = error instanceof HeldEdit ? error.detail : "";
+      if (!(error instanceof Error && UNFIT.test(held || error.message))) throw error;
       if (i === looks.length - 1)
         throw new Error(
-          look && error.message.includes("caption_read_time")
+          look && held.includes("caption_read_time")
             ? `You speak too fast here for the captions of the ${look} look. Try another look, or let Studio pick.`
             : error.message,
           { cause: error },

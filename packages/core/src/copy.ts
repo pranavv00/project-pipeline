@@ -38,6 +38,11 @@ function domains(text: string): string[] {
   });
 }
 
+/** The web addresses `text` names, as `copyProblem` compares them. Said in the video, they may stand. */
+export function namedHosts(text: string): string[] {
+  return domains(normalizeText(text));
+}
+
 /** The host of a URL the way `copyProblem` compares it. */
 export function copyHost(url: string): string {
   return URL.canParse(url) ? new URL(url).hostname.toLowerCase().replace(/^www\./, "") : "";

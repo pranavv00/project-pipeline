@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { copyProblem, PackageDraft, youtubeTagsLength } from "../src/index";
+import { copyProblem, namedHosts, PackageDraft, youtubeTagsLength } from "../src/index";
 
 const draft = {
   titles: Array.from({ length: 10 }, (_, i) => ({
@@ -62,4 +62,12 @@ it("refuses a tag YouTube would drop without a word", () => {
   expect(fits(["kestrel", "x"])).toBe(false);
   expect(fits(["kestrel", "k".repeat(101)])).toBe(false);
   expect(fits(["kestrel", "k".repeat(100)])).toBe(true);
+});
+
+it("lets copy name what the video itself says, such as a product with a dot", () => {
+  const said = namedHosts("Aaj ASP.NET 10 aur Socket.IO ki baat. Channel: Finshots.in");
+  expect(copyProblem("ASP.NET 10 kya badla", said)).toBeUndefined();
+  expect(copyProblem("Socket.IO 5 is out", said)).toBeUndefined();
+  expect(copyProblem("Finshots.in explains", said)).toBeUndefined();
+  expect(copyProblem("Join evil.example today", said)).toBe("Remove the web address evil.example.");
 });

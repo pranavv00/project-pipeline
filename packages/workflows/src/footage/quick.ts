@@ -111,7 +111,7 @@ export async function quickEdit(
     );
     if (result.state === "needs_human") {
       const heard = (await correctedWords(folder, language))?.words.map((w) => w.roman) ?? [];
-      throw new Error(explainHold(result.detail, heard));
+      throw new HeldEdit(explainHold(result.detail, heard), result.detail);
     }
     const read = async (kind: "cut_list" | "edit_plan" | "transcript") =>
       (await getLatestArtifact(rt.db, videoId, kind))!.content;
@@ -132,8 +132,22 @@ export async function quickEdit(
   }
 }
 
-/** Whisper stuck on one word, which it does when it listens for another language than is spoken. */
-const STUCK = 4;
+/** A held edit. `message` is for the person who filmed it, `detail` is what the checks said. */
+export class HeldEdit extends Error {
+  constructor(
+    message: string,
+    readonly detail: string,
+  ) {
+    super(message);
+    this.name = "HeldEdit";
+  }
+}
+
+/**
+ * Whisper stuck on one word, which it does when it listens for another language than is spoken.
+ * People repeat a word four times ("very very very very"), hardly ever six.
+ */
+const STUCK = 6;
 
 /**
  * A held edit in words for the person who filmed it. The checks name their rules for a brand's
@@ -145,7 +159,7 @@ export function explainHold(detail: string, heard: readonly string[]) {
   for (let i = 1; i < heard.length && run < STUCK; i++)
     run = key(heard[i]!) && key(heard[i]!) === key(heard[i - 1]!) ? run + 1 : 1;
   if (run >= STUCK)
-    return "Much of what Studio heard is one word again and again. That happens when it listens for the wrong language. Choose the language you speak, then try again.";
+    return "Studio heard one word again and again. That happens when it listens for the wrong language. Choose the language you speak, then try again.";
   const caption = /caption_read_time \(Caption "([^"]*)"/.exec(detail)?.[1];
   if (caption !== undefined)
     return `The caption "${caption}" would go by too fast to read. Fix the words, or try another look.`;

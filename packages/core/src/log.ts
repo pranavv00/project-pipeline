@@ -44,7 +44,8 @@ const SECRET_PATTERNS: RegExp[] = [
  * value is not. A match starts only where a run of name characters starts, so a
  * long run without `=` is scanned once rather than once per dot.
  */
-const PARAM = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)=([^&\s;"'<>]+)/g;
+// A value ends at `?` too, so a URL given as a value still shows its own parameters to this check.
+const PARAM = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)=([^&?\s;"'<>]+)/g;
 
 /** Where a parameter name starts inside a run: a letter at the start or after `.` or `-`. */
 const NAME_START = /(?:^|[.-])[A-Za-z]/;
