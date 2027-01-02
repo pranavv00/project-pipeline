@@ -9,6 +9,27 @@ export interface PostClient extends HttpClient {
   post(url: string, body: string, headers: Record<string, string>): Promise<HttpResponse>;
 }
 
+/**
+ * The most unpacked bytes one answer may hold. fetch unpacks gzip itself, so a
+ * small compressed answer could otherwise fill the heap.
+ */
+export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+async function readCapped(response: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (response.body)
+    for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
+      size += chunk.length;
+      if (size > MAX_RESPONSE_BYTES) {
+        // Leaving the loop cancels the stream, which stops the download.
+        throw new RangeError("Response too large");
+      }
+      chunks.push(chunk);
+    }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 /** Create a live client with a deadline covering both headers and body. */
 export function fetchHttp(timeoutMs = 8000): PostClient {
   async function request(url: string, headers?: Record<string, string>, body?: string) {
@@ -22,7 +43,7 @@ export function fetchHttp(timeoutMs = 8000): PostClient {
     return {
       headers: Object.fromEntries(response.headers),
       status: response.status,
-      body: await response.text(),
+      body: await readCapped(response),
     };
   }
   return {
