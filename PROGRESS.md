@@ -4,7 +4,7 @@ Studio is an agent-run video studio. For each brand (one YouTube channel paired 
 
 The spec is `docs/BRIEF.md` (the operator's brief, which wins) and `docs/design.pdf` (the system design).
 
-**Status (2026-12-29):** every milestone is met offline, and nothing has been published to a live service. Pull requests 1 to 130 are merged and none is open. On this day the full suite had 3,806 tests in 188 files and the render suite 1,823 in 18, with no expected failures. Run in parallel parts on a busy computer, one of the first hit its time limit, and it passed when run alone. The 14-day simulation still shows zero missed and zero doubled posts, with and without faults. The full demo day (`pnpm studio run-day --brand demo --approve-held`) was last recorded on 2026-12-21.
+**Status (2027-01-02):** every milestone is met offline, and nothing has been published to a live service. Pull requests 1 to 133 are merged and none is open. On this day the full suite had 3,859 tests in 193 files and the render suite 1,823 in 18, with no expected failures. Run in parallel parts on a busy computer, six long tests of the first hit their time limits, and each passed when run alone. The 14-day simulation still shows zero missed and zero doubled posts, with and without faults. The full demo day (`pnpm studio run-day --brand demo --approve-held`) was last recorded on 2026-12-21.
 
 Since 2026-12-21 Studio has gained footage editing, podcasts, films, agent providers, a desktop shell and workspaces in the database. Each has an entry below. On 2026-12-29 five pull requests landed:
 
@@ -25,6 +25,12 @@ The last three of the day:
 - **The editors in the desktop app** (PR #128). Your clip, Shorts and Podcast run in the packaged app with its own FFmpeg and speech program. The first run downloads only the speech model.
 - **Fix one short** (PR #129). Correct its words or move its start and end, and only that short is made again.
 - **What the review and the first Hindi recording found** (PR #130). A film says when it lacks words you fixed, a move keeps your corrections or names the ones it could not place, and a still speaker no longer fails the check on a short.
+
+On 2027-01-02 the dashboard and research were attacked on this computer, as a person, another program or a hostile feed would, and three pull requests fixed what broke:
+
+- **The dashboard** (PR #131). It asks for a session even without a passphrase: a run from source prints a one-time sign-in link. One edit runs at a time across Your clip, Shorts and Podcast, the others wait. A damaged note shows as one damaged recording, not a broken screen. Word corrections with control characters are refused.
+- **Research and packaging** (PR #132). A feed answer stops at 4 MB. Redaction takes time in proportion to the text. Feed text loses control characters. Published copy with links, web addresses, @mentions or angle brackets is refused in code, and tags keep to YouTube's limits.
+- **Plain messages** (PR #133). Each refusal is a whole sentence, and a clip heard as one word again and again says to choose the language.
 
 ## Milestones
 
@@ -62,7 +68,9 @@ Checked against the code on 2026-12-29. The first three have briefs.
 - **The film remake proof** (`lf12`), which compares a remade documentary opening with the example. It has no code.
 - **Taking a booked post off the schedule in the dashboard.** The publisher can pull a video, but no screen or command calls it, and the worker would book a reviewed video again within a minute.
 - **Editing one short.** You can correct the words of a finished short and move its start and end by whole sentences, and only that short is made again. You cannot cut inside a sentence. A Hindi recording with a computer voice gave three shorts of three. No recording of a real person and none near the three-hour limit has been put through Shorts yet.
-- **Noticing the wrong language.** Your clip and Shorts start on "Hindi and English". An English-only test clip run that way was heard partly as nonsense and refused for a caption too fast to read. Run as English it finished. The message does not suggest changing the language.
+- **A safety review of the editors and the desktop app.** Those two parts of the 2027-01-02 review could not run: the tool's safety filter stopped them. Odd recordings (empty, a picture, sound only, no sound, silence, too short, cut in half) were tried and each got a clear refusal.
+- **Gaps that matter once Studio is hosted.** Brand notes are kept by brand slug, so two workspaces with the same slug would read each other's notes. `research_windows` and the YouTube quota ledger are shared between workspaces. The app role is entered with `SET ROLE` from the owner, so SQL run in a session could leave it.
+- **Prompts on the command line.** The `agy` and `opencode` providers get the prompt as an argument, which another user on the computer can read with `ps`; `claude` gets the system prompt that way.
 - **Storing the Instagram permalink.** The adapter reads it to confirm a post and then drops it, so the dashboard cannot link to an Instagram post. A YouTube link is built from the post's ID.
 
 ## How to run
@@ -301,6 +309,8 @@ Each of these has an offline implementation so the pipeline runs with no paid ke
 | 2026-12-21 | The renderer dependency carries a local patch | Under load Chrome can deliver a page before its extra response headers, and the renderer's network layer then loses the response. Ten lines, tied to `@remotion/renderer` 4.0.550 |
 | 2026-12-21 | The dashboard requires an operator session whenever publishing is live | Listening on 127.0.0.1 does not stop a web page the operator visits from acting for them |
 | 2026-12-21 | The dashboard needs no passphrase only on a loopback listener, in dry run, on the embedded database | Decided at start-up from the sockets the server really listens on. A header can be forged, and a dashboard on a shared Postgres approves what a live worker publishes |
+| 2027-01-02 | Without a passphrase, the dashboard still asks for a session, by a one-time link printed where it was started | Anything on the computer can reach loopback: another user or program could read and delete recordings. The desktop app keeps its own random passphrase and session |
+| 2027-01-02 | One edit runs at a time across the three editors | One 11-second clip takes about 2.5 GB; a handful of uploads at once would fill the memory |
 | 2026-12-21 | An account or authorization hold checks the project everywhere | The copies of the resume rule disagreed. The send gate already re-held a project mismatch, so the stricter rule is the one in force |
 | 2026-12-21 | Earlier vault keys are supplied through `VAULT_PREVIOUS_KEYS` | Key rotation was written but nothing supplied old keys in a real run. Old tokens are read with an earlier key; new ones are always sealed with the active key |
 | 2026-12-21 | The kinoedits craft is rebuilt inside Studio's own renderer and checks; the kinoedits engine is not called | Asked for by the operator, who said it is not built for a production system. It renders through a second renderer, fetches scripts from a CDN at render time, estimates text widths, and its models and sounds are unpinned or of unknown origin |
