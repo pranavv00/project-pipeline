@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { Transcript, type EditPlan } from "@studio/core";
 import { ffmpeg } from "@studio/media/ffmpeg";
 import { DEMO_WORDS, makeClip, patternRenderer, placedTranscriber } from "./fixture";
-import { quickEdit, type QuickEdit } from "./quick";
+import { explainHold, quickEdit, type QuickEdit } from "./quick";
 import { correctedWords, keepCorrections, readHeard, wordsState } from "./words";
 
 let dir: string;
@@ -118,3 +118,15 @@ it("makes the film again with corrected words, without listening again", async (
   expect(captions()).toContain("bada Sawal hai.");
   expect((await correctedWords(folder, "hinglish"))!.words[4]!.roman).toBe("kitna");
 }, 300_000);
+
+it("says to choose the language when Studio heard one word again and again", () => {
+  const detail = `The plan broke 1 craft rule: caption_read_time (Caption "ektinj ektinj ekt" (17 chars) stays on screen 172 ms (wanted at least 810 ms).)`;
+  const stuck = ["Third.", "ek", "siddhaath", "ektinj", "Ektinj", "ektinj,", "ektinj", "ekt"];
+  expect(explainHold(detail, stuck)).toMatch(/^Much of what Studio heard is one word/);
+  expect(explainHold(detail, ["Ask", "Siddharth", "to", "check", "the", "captions"])).toBe(
+    'The caption "ektinj ektinj ekt" would go by too fast to read. Fix the words, or try another look.',
+  );
+  expect(explainHold("The data look needs a number. Pick --language.", ["no", "no", "no"])).toBe(
+    "The data look needs a number. Pick the language you chose.",
+  );
+});

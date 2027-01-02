@@ -28,7 +28,7 @@ A model you already have is found in `.studio/models`, in `~/.cache/whisper.cpp`
 
 ### Make a reel
 
-Open **Your clip** and choose a clip of you talking to the camera, filmed upright, between 3 seconds and 10 minutes long. Say which language you speak, pick a look or let Studio pick from what you say, tick that the clip is yours and press **Edit it**. Once the copy reaches 100% you can leave the page.
+Open **Your clip** and choose a clip of you talking to the camera, filmed upright, between 3 seconds and 10 minutes long. Say which language you speak, pick a look or let Studio pick from what you say, tick that the clip is yours and press **Edit it**. Once the copy reaches 100% you can leave the page. Choose the language you really speak. Listening for Hindi and English, Studio can hear an English-only clip as one nonsense word again and again; it then stops and asks you to choose the language.
 
 The finished reel plays on the page. **Download** saves it. **Try another look** edits the same clip again and replaces the reel, so download the first one if you want both.
 
