@@ -7,11 +7,13 @@ import { hasControlCharacters, normalizeText } from "./text";
  */
 
 /**
- * YouTube counts the whole tag list against 500 characters, commas between
- * tags included, and a tag with a space as if it were wrapped in quotes.
+ * YouTube counts the whole tag list against 500 characters, the separator
+ * between tags included, and a tag with a space as if it were wrapped in
+ * quotes. It drops, without an error, a tag over 100 characters or of one.
  * https://developers.google.com/youtube/v3/docs/videos#snippet.tags
  */
 export const MAX_YOUTUBE_TAGS_LENGTH = 500;
+export const MAX_YOUTUBE_TAG = 100;
 
 export function youtubeTagsLength(tags: readonly string[]): number {
   const quoted = tags.reduce((sum, tag) => sum + tag.length + (/\s/.test(tag) ? 2 : 0), 0);

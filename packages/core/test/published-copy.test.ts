@@ -56,3 +56,10 @@ it("checks 1 MB of hostile copy in well under a second", () => {
     expect(performance.now() - start).toBeLessThan(500);
   }
 });
+
+it("refuses a tag YouTube would drop without a word", () => {
+  const fits = (tags: string[]) => PackageDraft.safeParse({ ...draft, tags }).success;
+  expect(fits(["kestrel", "x"])).toBe(false);
+  expect(fits(["kestrel", "k".repeat(101)])).toBe(false);
+  expect(fits(["kestrel", "k".repeat(100)])).toBe(true);
+});
