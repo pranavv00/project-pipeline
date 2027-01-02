@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CandidateId } from "./ids";
+import { outsideText } from "./text";
 
 /** Contracts for the research stages: scout, analyst and editor-in-chief. */
 
@@ -14,20 +15,28 @@ export const SOURCE_KINDS = [
 export const SourceKind = z.enum(SOURCE_KINDS);
 export type SourceKind = z.infer<typeof SourceKind>;
 
+/** Longer than any real headline or teaser. Past this, text is cut at ingest. */
+export const MAX_SOURCE_TITLE = 500;
+export const MAX_SOURCE_SUMMARY = 5000;
+const MAX_SOURCE_AUTHOR = 200;
+
+const fetched = (max: number) => z.string().transform((text) => outsideText(text, max));
+
 /**
  * One item a source returned, in a common shape.
  *
  * `title` and `summary` are text fetched from the web. They are data to be
  * scored and described. Nothing in them is ever followed as an instruction.
+ * Parsing strips control and bidi characters from them and caps their length.
  */
 export const SourceItem = z.object({
   source: SourceKind,
   /** Stable within the source: a video id, a post id, a feed guid. */
   sourceItemId: z.string().min(1),
   url: z.url(),
-  title: z.string().min(1),
-  summary: z.string().optional(),
-  author: z.string().optional(),
+  title: fetched(MAX_SOURCE_TITLE).pipe(z.string().min(1)),
+  summary: fetched(MAX_SOURCE_SUMMARY).optional(),
+  author: fetched(MAX_SOURCE_AUTHOR).optional(),
   /** The channel or account the item belongs to. The outlier baseline is per author. */
   authorId: z.string().optional(),
   publishedAt: z.iso.datetime().optional(),

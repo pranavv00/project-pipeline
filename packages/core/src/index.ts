@@ -8,6 +8,7 @@ export * from "./clock";
 export * from "./research";
 export * from "./sensitive";
 export * from "./text";
+export * from "./copy";
 export * from "./artifacts";
 export * from "./script";
 export * from "./scene";

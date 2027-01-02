@@ -34,24 +34,42 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bIG[A-Z][A-Za-z0-9_-]{30,}/g, // Instagram user token
   /\bsk-[A-Za-z0-9_-]{16,}/g, // Anthropic and similar API keys
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
-  /(?:\bbot)?\d{6,}:[A-Za-z0-9_-]{30,}/g, // Telegram bot token (with or without URL bot prefix)
+  // Telegram bot token, with or without the URL bot prefix. A digit run starts
+  // only where no digit precedes it, so a long run is scanned once.
+  /(?:\bbot|(?<!\d))\d{6,}:[A-Za-z0-9_-]{30,}/g,
 ];
 
-/** `access_token=abc` in a URL, form body or Cookie header. The name is kept, the value is not. */
-const PARAM = /\b([A-Za-z][A-Za-z0-9_.-]*)=([^&\s;"'<>]+)/g;
+/**
+ * `access_token=abc` in a URL, form body or Cookie header. The name is kept, the
+ * value is not. A match starts only where a run of name characters starts, so a
+ * long run without `=` is scanned once rather than once per dot.
+ */
+const PARAM = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)=([^&\s;"'<>]+)/g;
+
+/** Where a parameter name starts inside a run: a letter at the start or after `.` or `-`. */
+const NAME_START = /(?:^|[.-])[A-Za-z]/;
 
 /** `"client_secret":"abc"` in JSON text, such as an API error body inside a message. */
 const JSON_STRING_FIELD = /"([^"\\]{1,64})"(\s*:\s*)"(?:[^"\\]|\\.)*"/g;
 
-/** `scheme://user:password@host`. The user is kept, the password is not. */
-const URL_PASSWORD = /\b([a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:)[^\s@/]+@/gi;
+/**
+ * `scheme://user:password@host`. The user is kept, the password is not. A scheme
+ * starts only where no scheme character precedes it, which keeps the scan linear.
+ */
+const URL_PASSWORD = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:)[^\s@/]+@/gi;
 
 function redactString(text: string): string {
   let out = text
     .replace(URL_PASSWORD, `$1${REDACTED}@`)
-    .replace(PARAM, (all, name: string) =>
-      SECRET_FIELD.test(name) || SECRET_PARAM.test(name) ? `${name}=${REDACTED}` : all,
-    )
+    .replace(PARAM, (all, run: string) => {
+      const start = NAME_START.exec(run);
+      if (!start) return all;
+      const at = start.index + start[0].length - 1;
+      const name = run.slice(at);
+      return SECRET_FIELD.test(name) || SECRET_PARAM.test(name)
+        ? `${run.slice(0, at)}${name}=${REDACTED}`
+        : all;
+    })
     .replace(JSON_STRING_FIELD, (all, name: string, colon: string) =>
       SECRET_FIELD.test(name) ? `"${name}"${colon}"${REDACTED}"` : all,
     );

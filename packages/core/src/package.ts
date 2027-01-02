@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ArtifactId } from "./ids";
 import { AspectRatio } from "./brand";
 import { normalizeText } from "./text";
+import { MAX_YOUTUBE_TAG, MAX_YOUTUBE_TAGS_LENGTH, youtubeTagsLength } from "./copy";
 
 // Strict objects keep private production fields out of the review payload.
 // https://zod.dev/api#objects
@@ -18,7 +19,17 @@ export const PackageDraft = z.strictObject({
     .length(10)
     .refine((a) => distinct(a.map((t) => t.title)), "Ten different titles required"),
   summary: text,
-  tags: z.array(text).min(1),
+  tags: z
+    .array(text)
+    .min(1)
+    .refine(
+      (tags) => tags.every((t) => t.length > 1 && t.length <= MAX_YOUTUBE_TAG),
+      `Each tag needs 2 to ${MAX_YOUTUBE_TAG} characters, or YouTube drops it`,
+    )
+    .refine(
+      (tags) => youtubeTagsLength(tags) <= MAX_YOUTUBE_TAGS_LENGTH,
+      `Keep the tags within ${MAX_YOUTUBE_TAGS_LENGTH} characters in all, as YouTube counts them`,
+    ),
   hashtags: z.array(z.string().regex(/^#[\p{L}\p{M}\p{N}_]+$/u)).min(1),
   thumbnails: z.array(ThumbnailText).length(3).refine(distinct, "Three different covers required"),
 });
