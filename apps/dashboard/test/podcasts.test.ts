@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import type * as ChildProcess from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -252,4 +253,43 @@ it("reads ranges, clocks and shares", () => {
   expect(strip(shots, 2000)).toBe(
     "linear-gradient(to right, var(--seat-wide) 0.000% 25.000%, var(--seat-1) 25.000% 100.000%)",
   );
+});
+
+it("shows a note of the wrong shape as a damaged recording, lists the rest, and removes it", async () => {
+  const folder = async (about: string, status?: string) => {
+    const id = randomUUID();
+    await mkdir(join(home, id));
+    await writeFile(join(home, id, "podcast.json"), about);
+    if (status !== undefined) await writeFile(join(home, id, "status.json"), status);
+    await writeFile(join(home, id, "source"), "0123456789");
+    return id;
+  };
+  const ok = JSON.stringify({ name: "a.mp4", size: 10, modified: 0, createdAt: "2026-12-31" });
+  const good = await folder(ok, JSON.stringify({ state: "failed", message: "Good" }));
+  const bad = [];
+  for (const about of ["{}", "null", "[]", '"hi"', '{"name":5,"size":10,"createdAt":7}'])
+    bad.push(await folder(about));
+  bad.push(await folder('{"name":"x","size":10}'));
+  for (const status of [
+    "{}",
+    '{"state":"done"}',
+    '{"state":"done","durationMs":"x","shots":"y","talkMs":5}',
+    '{"state":"working"}',
+    '{"state":"working","step":1,"pid":"1; rm -rf /","startedAt":"x"}',
+    '{"state":"working","step":1,"pid":1,"startedAt":"x"}',
+    '{"state":"failed"}',
+    '{"state":"failed","message":{"a":1}}',
+    '{"state":"exploded"}',
+  ])
+    bad.push(await folder(ok, status));
+  const listed = await podcasts.list();
+  expect(listed.find((p) => p.id === good)).toMatchObject({ state: "failed", message: "Good" });
+  for (const id of bad) {
+    const item = listed.find((p) => p.id === id);
+    expect(item?.state, id).toBe("failed");
+    expect(item && "message" in item && typeof item.message).toBe("string");
+    expect(typeof item?.createdAt).toBe("string");
+    expect((await DELETE(ask("DELETE", `/api/podcast/${id}`), at(id))).status).toBe(204);
+  }
+  expect(await readdir(home)).toEqual([good]);
 });

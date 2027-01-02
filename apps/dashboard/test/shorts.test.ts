@@ -1,4 +1,5 @@
 import type * as ChildProcess from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import { DELETE, GET, POST as again, PUT } from "../src/app/api/shorts/[id]/rout
 import { GET as openEdges, POST as moveEdges } from "../src/app/api/shorts/[id]/edges/route";
 import { GET as openWords, POST as fixWords } from "../src/app/api/shorts/[id]/words/route";
 import { POST as create } from "../src/app/api/shorts/route";
+import { DAMAGED } from "../src/edits";
 import { shorts, type Sentences } from "../src/shorts";
 import type { Words } from "../src/words";
 import { signedIn } from "./signed-in";
@@ -28,6 +30,12 @@ vi.mock("node:child_process", async (load) => {
     },
   };
 });
+const [ONE, TWO, THREE, OLD] = [
+  "short-61000-90000-hinglish-auto",
+  "short-1000-30000-hinglish-auto",
+  "short-95000-120000-hinglish-auto",
+  "short-200-9000-hinglish-chat",
+];
 const STAND_IN = `
   const [, folder] = process.argv.slice(1);
   const fs = require("node:fs");
@@ -38,14 +46,15 @@ const STAND_IN = `
     process.exit();
   }
   const made = folder + "/shorts";
-  const again = fs.existsSync(made + "/one.mp4");
+  const [one, two, three] = ${JSON.stringify([ONE, TWO, THREE])};
+  const again = fs.existsSync(made + "/" + one + ".mp4");
   fs.mkdirSync(made, { recursive: true });
-  fs.writeFileSync(made + "/one.mp4", "0123456789");
+  fs.writeFileSync(made + "/" + one + ".mp4", "0123456789");
   const moment = (id) => ({ id, title: "Why: do “people” quit?", sourceStartMs: 61000, sourceEndMs: 90000, lengthMs: 1, score: 1, reason: "It opens with a direct question." });
   fs.writeFileSync(made + "/progress.json", JSON.stringify({ recordingMs: 600000, heardMs: 600000, shorts: [
-    { ...moment("two"), state: "failed", message: "No." },
-    { ...moment("one"), state: "done", made: "chat", durationMs: 25000, sensitive: ["election"] },
-    { ...moment("three"), state: "waiting" },
+    { ...moment(two), state: "failed", message: "No." },
+    { ...moment(one), state: "done", made: "chat", durationMs: 25000, sensitive: ["election"] },
+    { ...moment(three), state: "waiting" },
   ].slice(0, count) }));
   const status = again ? { state: "done" } : { state: "failed", message: "The edit stopped before it finished." };
   fs.writeFileSync(folder + "/n", JSON.stringify(status));
@@ -117,14 +126,14 @@ it("plays and downloads a finished short while others are not, and nothing else"
   const id = await bring({ count: 3 });
   const get = (query: string, headers = {}) =>
     GET(ask("GET", `/api/shorts/${id}?${query}`, undefined, headers), at(id));
-  const part = await get("short=one", { range: "bytes=2-4" });
+  const part = await get("short=" + ONE, { range: "bytes=2-4" });
   expect([part.status, await part.text()]).toEqual([206, "234"]);
-  const whole = await get("short=one&download");
+  const whole = await get(`short=${ONE}&download`);
   expect(decodeURIComponent(whole.headers.get("content-disposition")!)).toContain(
     "2. Why do “people” quit.mp4",
   );
   expect(await whole.text()).toBe("0123456789");
-  for (const query of ["short=two", "short=three", "short=../../source", "short=", ""])
+  for (const query of ["short=" + TWO, "short=" + THREE, "short=../../source", "short=", ""])
     expect((await get(query)).status).toBe(404);
 });
 
@@ -145,20 +154,23 @@ it("keeps what was made when it is started again, and takes new choices", async 
 it("still lists and plays the shorts of the run before when the next one fails", async () => {
   const id = await bring({ count: 3 });
   const made = join(home, "shorts", id, "shorts");
-  const short = (name: string) => ({ id: name, title: name, state: "done", sensitive: [] });
+  const short = (id: string) => ({
+    ...{ id, title: id, state: "done", made: "chat", durationMs: 9000, sensitive: [] },
+    ...{ sourceStartMs: 200, sourceEndMs: 9000, lengthMs: 8800, score: 1, reason: "It asks." },
+  });
   await writeFile(
     join(made, "finished.json"),
-    JSON.stringify({ recordingMs: 1, heardMs: 1, shorts: [short("one"), short("old")] }),
+    JSON.stringify({ recordingMs: 1, heardMs: 1, shorts: [short(ONE), short(OLD)] }),
   );
-  await writeFile(join(made, "old.mp4"), "earlier");
+  await writeFile(join(made, OLD + ".mp4"), "earlier");
   const [recording] = await shorts.list();
   expect(recording!.progress!.shorts.map((s) => [s.id, s.state])).toEqual([
-    ["two", "failed"],
-    ["one", "done"],
-    ["three", "waiting"],
-    ["old", "done"],
+    [TWO, "failed"],
+    [ONE, "done"],
+    [THREE, "waiting"],
+    [OLD, "done"],
   ]);
-  const old = await GET(ask("GET", `/api/shorts/${id}?short=old`), at(id));
+  const old = await GET(ask("GET", `/api/shorts/${id}?short=${OLD}`), at(id));
   expect(await old.text()).toBe("earlier");
 });
 
@@ -250,7 +262,7 @@ it("corrects the words of one short, and keeps its film with the reason when tha
     [fix, about.replace("take=0", "take=1"), 409],
     [{ ...fix, changes: { 8: "Pra nav" } }, about, 400],
     [fix, "/x?short=../../source&take=0", 404],
-    [fix, "/x?short=three&take=0", 404],
+    [fix, `/x?short=${THREE}&take=0`, 404],
   ] as const)
     expect((await post(fixWords, id, body, path)).status).toBe(status);
   expect(spawned).not.toHaveBeenCalled();
@@ -358,4 +370,52 @@ it("does not call a new film the one from before when it stopped just after maki
   const record = JSON.parse(await readFile(file, "utf8")) as object;
   await writeFile(file, JSON.stringify({ ...record, take: 1 }));
   expect(await problem()).toBeUndefined();
+});
+
+it("shows a list of shorts of the wrong shape as damaged, and never joins a bad id to a path", async () => {
+  const about = { name: "a.mp4", size: 10, modified: 0, createdAt: "2026-12-31" };
+  const folder = async (progress: string | null, status = '{"state":"done"}') => {
+    const id = randomUUID();
+    await mkdir(join(home, "shorts", id, "shorts"), { recursive: true });
+    await writeFile(join(home, "shorts", id, "shorts.json"), JSON.stringify(about));
+    await writeFile(join(home, "shorts", id, "status.json"), status);
+    await writeFile(join(home, "shorts", id, "source"), "0123456789");
+    if (progress !== null)
+      await writeFile(join(home, "shorts", id, "shorts", "progress.json"), progress);
+    return id;
+  };
+  const moment = {
+    title: "t",
+    sourceStartMs: 0,
+    sourceEndMs: 1,
+    lengthMs: 1,
+    score: 1,
+    reason: "r",
+  };
+  const done = { state: "done", made: "chat", durationMs: 1, sensitive: [] };
+  const good = await folder(null, '{"state":"failed","message":"Good"}');
+  const bad = [];
+  for (const progress of [
+    '{"shorts":[{"sta',
+    "{}",
+    "null",
+    "[]",
+    '{"shorts":5}',
+    '{"shorts":[null]}',
+    JSON.stringify({ recordingMs: 1, heardMs: 1, shorts: [{ state: "done", id: ONE }] }),
+    JSON.stringify({
+      ...{ recordingMs: 1, heardMs: 1 },
+      shorts: [{ ...moment, ...done, id: "../../../../etc/passwd" }],
+    }),
+  ])
+    bad.push(await folder(progress));
+  const listed = await shorts.list();
+  expect(listed.find((r) => r.id === good)).toMatchObject({ state: "failed", message: "Good" });
+  for (const id of bad) {
+    const item = listed.find((r) => r.id === id);
+    expect(item, id).toMatchObject({ state: "failed", message: DAMAGED, progress: null });
+    const film = await GET(ask("GET", `/api/shorts/${id}?short=../../../../etc/passwd`), at(id));
+    expect(film.status).toBe(404);
+    expect((await DELETE(ask("DELETE", `/api/shorts/${id}`), at(id))).status).toBe(204);
+  }
 });

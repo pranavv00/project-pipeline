@@ -18,6 +18,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { loadConfig } from "@studio/core";
 import { studioDirectories } from "@studio/storage";
+import { z } from "zod";
 import { authorize } from "./access";
 import { sendFilm } from "./range";
 
@@ -25,13 +26,14 @@ import { sendFilm } from "./range";
 const PIECE = 8 * 1024 * 1024;
 const LARGEST = 60 * 1024 ** 3;
 
-interface Source {
-  name: string;
-  size: number;
+const Source = z.object({
+  name: z.string(),
+  size: z.int().min(0),
   /** The file's own modified time, which with its name and size tells it from another file. */
-  modified: number;
-  createdAt: string;
-}
+  modified: z.number(),
+  createdAt: z.string(),
+});
+type Source = z.infer<typeof Source>;
 type Status<Done> =
   | { state: "working"; step: number; startedAt: string; pid?: number }
   /** `problem` is why the last try at making it again failed. The film here is the one before it. */
@@ -49,8 +51,14 @@ interface Last<Asked, Done> {
   status: { state: "done" } & Done;
 }
 
+/** Said of a recording whose notes Studio cannot read. It can still be removed. */
+export const DAMAGED = "Studio's note about this recording is damaged. Remove it and add it again.";
+
+/** The process group to stop. Below 2, a group is every process this user may signal. */
+const Running = z.object({ state: z.literal("working"), pid: z.int().min(2) });
+
 /** One of the editors that runs on this computer. */
-interface Editor<Asked> {
+interface Editor<Asked, Done> {
   /** Its one word, which also names each recording's record: podcast.json. */
   noun: "podcast" | "clip" | "shorts";
   /** The program that edits one folder, from Studio's root, and another file it cannot run without. */
@@ -61,6 +69,8 @@ interface Editor<Asked> {
   env: () => Record<string, string | undefined>;
   /** What the operator may choose, checked. It answers with the usual choices for {}. */
   asked: (input: Record<string, unknown>) => Asked;
+  /** What a finished edit says about itself in status.json. */
+  done: z.ZodType<Done>;
   /** What is missing from this computer, in words. */
   missing?: () => string | null;
   /** True when a finished edit can be made again with other choices. */
@@ -117,22 +127,23 @@ const DESKTOP = ["REMOTION_BROWSER_EXECUTABLE", "STUDIO_BRAIN_DIR", "STUDIO_PROV
 
 /** End the edit on record and every program it started, including ones that outlived it. */
 async function stop(folder: string) {
-  const status = await readJson<Status<object>>(join(folder, "status.json"));
-  if (status?.state !== "working" || !status.pid) return;
+  const status = await readJson(join(folder, "status.json"), Running);
+  if (!status) return;
   if (!(await groupOf(status.pid, folder)).length) return;
   process.kill(-status.pid, "SIGKILL");
   for (let i = 0; i < 100 && (await groupOf(status.pid, folder)).length; i++) await delay(50);
 }
 
-/** undefined when the file is not there, null when it cannot be read as JSON. */
-async function readJson<T>(file: string): Promise<T | null | undefined> {
+/** undefined when the file is not there, null when it is not JSON of this shape. */
+async function readJson<T>(file: string, shape: z.ZodType<T>): Promise<T | null | undefined> {
   const text = await readFile(file, "utf8").catch((e: NodeJS.ErrnoException) => {
     if (e.code === "ENOENT" || e.code === "ENOTDIR") return undefined;
     throw e;
   });
   if (text === undefined) return undefined;
   try {
-    return JSON.parse(text) as T;
+    const read = shape.safeParse(JSON.parse(text));
+    return read.success ? read.data : null;
   } catch {
     return null;
   }
@@ -157,9 +168,37 @@ function isVideo(head: Buffer) {
 }
 
 /** Everything one editor needs from the server: its recordings on disk, and the routes to them. */
-export function editStore<Asked extends object, Done extends object>(editor: Editor<Asked>) {
+export function editStore<Asked extends object, Done extends object>(editor: Editor<Asked, Done>) {
   const record = editor.noun + ".json";
   const job = () => join(code(), editor.job);
+  /** What was asked for a recording, as its record has it, and null when that does not parse. */
+  const About = z.unknown().transform((raw, context): Source & Asked => {
+    const source = Source.safeParse(raw);
+    try {
+      if (source.success)
+        return { ...source.data, ...editor.asked(raw as Record<string, unknown>) };
+    } catch {
+      // Choices this Studio does not know.
+    }
+    context.addIssue({ code: "custom", message: DAMAGED });
+    return z.NEVER;
+  });
+  const Done = z.intersection(
+    z.object({ state: z.literal("done"), problem: z.string().optional() }),
+    editor.done,
+  );
+  const Status: z.ZodType<Status<Done>> = z.union([
+    z.object({
+      state: z.literal("working"),
+      step: z.int().min(0),
+      startedAt: z.string(),
+      pid: z.int().min(2).optional(),
+    }),
+    z.object({ state: z.literal("failed"), message: z.string() }),
+    Done,
+  ]);
+  const Last = z.object({ about: About, status: Done }) satisfies z.ZodType<Last<Asked, Done>>;
+  const statusOf = (folder: string) => readJson(join(folder, "status.json"), Status);
 
   /** Why this server can never edit here, whatever is put on this computer. */
   function barred() {
@@ -214,16 +253,16 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   async function read(id: string): Promise<Edit<Asked, Done>> {
     const now = await standing(id);
     if (now.state !== "failed") return now;
-    const last = await readJson<Last<Asked, Done>>(join(folderOf(id), LAST.note));
+    const last = await readJson(join(folderOf(id), LAST.note), Last);
     return last ? { id, ...last.about, ...last.status, problem: now.message } : now;
   }
 
   async function standing(id: string): Promise<Edit<Asked, Done>> {
     const folder = folderOf(id);
-    const about = await readJson<Source & Asked>(join(folder, record));
+    const about = await readJson(join(folder, record), About);
     if (about === undefined) throw new EditError("No such " + editor.noun, 404);
     if (!about) {
-      const message = "Studio's note about this recording is damaged. Remove it and add it again.";
+      const message = DAMAGED;
       const base = {
         id,
         ...editor.asked({}),
@@ -235,7 +274,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
       return { ...base, state: "failed", message };
     }
     const base = { id, ...about };
-    const status = await readJson<Status<Done>>(join(folder, "status.json"));
+    const status = await statusOf(folder);
     if (status === undefined) {
       const received = await held(folder);
       if (received < about.size) return { ...base, state: "uploading", received };
@@ -243,7 +282,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     }
     if (status?.state === "working" && !(await isEdit(status.pid, folder))) {
       // It may have finished between the two looks.
-      const now = await readJson<Status<Done>>(join(folder, "status.json"));
+      const now = await statusOf(folder);
       if (now && now.state !== "working") return { ...base, ...now };
       // The first moments of a run have no process number yet.
       if (!status.pid && Date.now() - +new Date(status.startedAt) < 30_000)
@@ -343,8 +382,8 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
 
   /** Keep the finished film until the next one is finished too. An editor of many films has none. */
   async function setAside(folder: string) {
-    const about = await readJson<Source & Asked>(join(folder, record));
-    const status = await readJson<Status<Done>>(join(folder, "status.json"));
+    const about = await readJson(join(folder, record), About);
+    const status = await statusOf(folder);
     const made = existsSync(join(folder, "edit.mp4"));
     // Without its own film, an earlier start may have stopped between the two steps below.
     if (!about || status?.state !== "done" || !(made || existsSync(join(folder, LAST.film))))
@@ -387,7 +426,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     child.once("error", () => (over = true));
     child.once("exit", () => (over = true));
     for (let i = 0; i < 600; i++) {
-      const status = await readJson<Status<Done>>(statusFile);
+      const status = await statusOf(folder);
       if (status && (status.state !== "working" || status.pid)) return;
       if (over) break;
       await delay(50);

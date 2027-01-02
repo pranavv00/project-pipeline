@@ -12,7 +12,9 @@ import {
   type ShortsProgress,
 } from "@studio/core";
 import { WORDS_FOLDER, wordsState, type WordsState } from "@studio/workflows/clip-words";
+import { z } from "zod";
 import {
+  DamagedShorts,
   Only,
   choicesOf,
   edgesOf,
@@ -21,7 +23,7 @@ import {
   wordsOf,
   type Made,
 } from "@studio/workflows/shorts-kept";
-import { directories, EditError, editStore, type Edit } from "./edits";
+import { DAMAGED, directories, EditError, editStore, type Edit } from "./edits";
 import { sendFilm } from "./range";
 import { missingTools, speechModel } from "./speech";
 import { openWords, typedWords } from "./words";
@@ -80,6 +82,8 @@ const store = editStore<Asked, object>({
     speechModel() && !missingTools().length
       ? null
       : "Shorts are not set up on this computer yet. Open Shorts to finish that.",
+  // Each short says how it was made, in its own record.
+  done: z.object({}),
   remakes: true,
   keeps: [MADE],
 });
@@ -93,7 +97,13 @@ const progressOf = ({ id, state, only }: Edit<Asked, object>) =>
 
 /** One recording for the screen. A short that could not be made again is that short's problem. */
 async function shown(recording: Edit<Asked, object>): Promise<Recording> {
-  const progress = await progressOf(recording);
+  let progress: ShortsProgress | null;
+  try {
+    progress = await progressOf(recording);
+  } catch (e) {
+    if (!(e instanceof DamagedShorts)) throw e;
+    return { ...recording, state: "failed", message: DAMAGED, progress: null, words: {} };
+  }
   const all = progress?.shorts ?? [];
   const words: Recording["words"] = {};
   for (const short of all)
@@ -125,7 +135,13 @@ type Context = { params: Promise<{ id: string }> };
 async function named(request: Request, { params }: Context) {
   const recording = await store.read((await params).id);
   const asked = new URL(request.url).searchParams.get("short");
-  const all = (await progressOf(recording))?.shorts ?? [];
+  const all =
+    (
+      await progressOf(recording).catch((e: unknown) => {
+        if (e instanceof DamagedShorts) return null;
+        throw e;
+      })
+    )?.shorts ?? [];
   const place = all.findIndex((s) => s.id === asked && s.state === "done");
   if (place < 0) throw new EditError("That short is not ready.", 404);
   return { recording, place, short: all[place] as Made };
