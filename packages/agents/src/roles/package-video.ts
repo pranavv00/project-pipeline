@@ -1,4 +1,12 @@
-import { isOwnLabel, normalizeText, PackageDraft, type Script, type VideoId } from "@studio/core";
+import {
+  copyHost,
+  copyProblem,
+  isOwnLabel,
+  normalizeText,
+  PackageDraft,
+  type Script,
+  type VideoId,
+} from "@studio/core";
 import { fixtureKeyFor } from "../runner/fixture-key";
 import { dataBlock, systemPrompt } from "../runner/prompt";
 import type { AgentRunner } from "../runner/types";
@@ -34,8 +42,13 @@ export interface PackagerResult {
 /** What the packager reads: a script, or a filmed video's transcript in its place. */
 export type Narration = Pick<Script, "language" | "workingTitle" | "styleSlug"> & {
   lines: readonly { text: string }[];
-  sources: readonly { title: string }[];
+  sources: readonly { title: string; url?: string }[];
 };
+
+/** Hosts published copy may name: the cited sources' own, and the brand's if its name is one. */
+function ownHosts(script: Narration, brandName?: string): string[] {
+  return [...script.sources.flatMap((s) => (s.url ? [copyHost(s.url)] : [])), brandName ?? ""];
+}
 
 /** Request scored options. Code selects the winner and appends the full bibliography. */
 export async function packageVideo(
@@ -89,7 +102,10 @@ export async function draftPackage(
       if (figures(copy).some((n) => !numbers.includes(n)))
         return "Use only numbers that appear in the video.";
       if (CLICKBAIT.test(copy)) return "Remove links and clickbait.";
-      return undefined;
+      const hosts = ownHosts(script, brandName);
+      return [...p.titles.map((t) => t.title), p.summary, ...p.tags, ...p.thumbnails]
+        .map((text) => copyProblem(text, hosts))
+        .find(Boolean);
     },
   });
   return { draft: output, fallback };
@@ -124,8 +140,9 @@ function distinct(texts: string[]): string[] {
 export function offlinePackage(script: Narration): PackageDraft {
   const narration = script.lines.map((l) => l.text);
   const spoken = new Set(figures(narration.join("\n")));
+  const hosts = ownHosts(script);
   const usable = (text: string) =>
-    !CLICKBAIT.test(text) && figures(text).every((n) => spoken.has(n));
+    !CLICKBAIT.test(text) && !copyProblem(text, hosts) && figures(text).every((n) => spoken.has(n));
   const [lead = script.workingTitle] = script.workingTitle.split(/\s+[—–|:]\s+/u);
   const base = [lead, script.workingTitle, ...narration].find(usable) ?? narration[0]!;
 

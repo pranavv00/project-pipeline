@@ -26,6 +26,12 @@ const ESCAPE_SEQUENCE =
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
+/** Whether text holds a character `outsideText` would remove, tab and newline aside. */
+export function hasControlCharacters(text: string): boolean {
+  CONTROL.lastIndex = 0;
+  return CONTROL.test(text);
+}
+
 /**
  * Text fetched from outside with everything removed that could drive a
  * terminal or disguise what a reader sees, cut to at most `max` characters.
