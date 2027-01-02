@@ -154,6 +154,15 @@ async function writeJson(file: string, value: object) {
   await rename(file + ".next", file);
 }
 
+/** A film made again or removed while it was asked for is not there, which is no fault of the server. */
+export async function sizeOf(film: string) {
+  const found = await stat(film).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") throw new EditError("The edit is not ready.", 404);
+    throw e;
+  });
+  return found.size;
+}
+
 async function held(folder: string) {
   return (await stat(join(folder, "source")).catch(() => null))?.size ?? 0;
 }
@@ -364,6 +373,12 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   function again(id: string, input: unknown, before?: () => Promise<void>) {
     return inTurn(id, async () => {
       const edit = await read(id);
+      // A second tab's word corrections come here too. Say they were not kept.
+      if (edit.state === "working")
+        throw new EditError(
+          "Studio is still making this, so nothing you sent was saved. Send it again when it is done.",
+          409,
+        );
       if (edit.state !== "failed" && !(editor.remakes && edit.state === "done"))
         throw new EditError("Only an edit that failed can be started again.", 409);
       if (!edit.size || (await held(folderOf(id))) !== edit.size)
@@ -455,7 +470,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     const made = join(folderOf(id), "edit.mp4");
     // Studio may have stopped just after setting the film aside, before anything replaced it.
     const file = edit.problem || !existsSync(made) ? join(folderOf(id), LAST.film) : made;
-    return { file, size: (await stat(file)).size, name: edit.name };
+    return { file, size: await sizeOf(file), name: edit.name };
   }
 
   type Context = { params: Promise<{ id: string }> };

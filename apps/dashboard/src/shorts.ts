@@ -1,5 +1,4 @@
 import { existsSync } from "node:fs";
-import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
   Language,
@@ -23,7 +22,7 @@ import {
   wordsOf,
   type Made,
 } from "@studio/workflows/shorts-kept";
-import { DAMAGED, directories, EditError, editStore, type Edit } from "./edits";
+import { DAMAGED, directories, EditError, editStore, sizeOf, type Edit } from "./edits";
 import { sendFilm } from "./range";
 import { missingTools, speechModel } from "./speech";
 import { openWords, typedWords } from "./words";
@@ -228,7 +227,7 @@ export const shorts = {
         const { recording, short, place } = await named(request, context);
         const file = filmOf(madeIn(recording.id), short);
         const title = `${place + 1}. ${short.title.replace(/[\\/:*?"<>|…]/g, "").trim()}.mp4`;
-        return sendFilm(request, file, (await stat(file)).size, title);
+        return sendFilm(request, file, await sizeOf(file), title);
       }),
   },
   /** Every recording, newest first, with its shorts. */
