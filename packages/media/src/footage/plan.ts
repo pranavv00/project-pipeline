@@ -29,7 +29,8 @@ export interface CutInput {
 }
 const empty: IntakeRefusal = {
   reason: "no_speech",
-  detail: "Choose a clip with at least one second of audible speech or reduce the requested cuts.",
+  detail:
+    "Studio heard less than one second of speech. Choose a clip where you talk, or cut less of it.",
 };
 function audible(duration: number, ranges: readonly Interval[]) {
   return duration - ranges.reduce((sum, r) => sum + r.sourceEndMs - r.sourceStartMs, 0);

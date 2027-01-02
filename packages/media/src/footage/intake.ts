@@ -87,14 +87,15 @@ async function cadence(file: string) {
 }
 const unsupported: IntakeRefusal = {
   reason: "unsupported",
-  detail: "Export the clip as H.264 video with AAC sound and try again.",
+  detail:
+    "Studio cannot read this kind of video. Export the clip as H.264 video with AAC sound and try again.",
 };
 
 /** Inspect a local recording and test both decoders before admitting it. */
 export async function inspectClip(file: string): Promise<ClipProbe | IntakeRefusal> {
   const local: IntakeRefusal = {
     reason: "not_a_local_file",
-    detail: "Choose a regular video file on this machine.",
+    detail: "Studio could not find this recording. Choose a regular video file on this computer.",
   };
   if (/^[a-z][\w+.-]*:/i.test(file) || file.startsWith("//")) return local;
   try {
@@ -115,13 +116,19 @@ export async function inspectClip(file: string): Promise<ClipProbe | IntakeRefus
     };
     const v = streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
     const a = streams.find((s) => s.codec_type === "audio");
-    if (!v) return { reason: "no_video", detail: "Choose a recording with a video track." };
-    if (!a) return { reason: "no_audio", detail: "Choose a recording with a microphone track." };
+    if (!v) return {
+        reason: "no_video",
+        detail: "This recording has no picture. Choose a video of you talking.",
+      };
+    if (!a) return {
+        reason: "no_audio",
+        detail: "This recording has no sound. Choose one filmed with the microphone on.",
+      };
     const durationMs = Math.round(Number(format.duration) * 1000);
     if (durationMs < 3000)
-      return { reason: "too_short", detail: "Choose at least three seconds of footage." };
+      return { reason: "too_short", detail: "This recording is under three seconds. Choose a longer one." };
     if (durationMs > 600000)
-      return { reason: "too_long", detail: "Trim the recording to ten minutes or less." };
+      return { reason: "too_long", detail: "This recording is over ten minutes. Trim it to ten minutes or less." };
     if (!v.codec_name || !a.codec_name || !v.pix_fmt) return unsupported;
     // ffprobe reports the display matrix rotation in degrees anticlockwise (an
     // iPhone portrait clip reports -90). Stored made positive: -90 becomes 270.
@@ -193,7 +200,8 @@ export async function inspectClip(file: string): Promise<ClipProbe | IntakeRefus
     if (code === undefined || (error as { killed?: boolean }).killed) throw error;
     return {
       reason: "unreadable",
-      detail: "Check read permission or export a fresh copy of the recording.",
+      detail:
+        "Studio could not read this recording. It may be damaged, cut short or not a video. Export a fresh copy and try again.",
     };
   }
 }
