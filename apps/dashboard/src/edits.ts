@@ -35,6 +35,8 @@ const Source = z.object({
 });
 type Source = z.infer<typeof Source>;
 type Status<Done> =
+  /** In line behind the edit that runs now. One edit at a time fits in this computer's memory. */
+  | { state: "waiting"; since: string }
   | { state: "working"; step: number; startedAt: string; pid?: number }
   /** `problem` is why the last try at making it again failed. The film here is the one before it. */
   | ({ state: "done"; problem?: string } & Done)
@@ -57,10 +59,12 @@ export const DAMAGED = "Studio's note about this recording is damaged. Remove it
 /** The process group to stop. Below 2, a group is every process this user may signal. */
 const Running = z.object({ state: z.literal("working"), pid: z.int().min(2) });
 
+type Noun = "podcast" | "clip" | "shorts";
+
 /** One of the editors that runs on this computer. */
 interface Editor<Asked, Done> {
   /** Its one word, which also names each recording's record: podcast.json. */
-  noun: "podcast" | "clip" | "shorts";
+  noun: Noun;
   /** The program that edits one folder, from Studio's root, and another file it cannot run without. */
   job: string;
   needs: string;
@@ -95,8 +99,69 @@ export const root = () => resolve(process.cwd(), "../..");
 const code = () => process.env.STUDIO_CODE_DIR || root();
 export const directories = () => studioDirectories(process.env, root());
 
-const shared = globalThis as typeof globalThis & { studioEdits?: Map<string, Promise<unknown>> };
+const shared = globalThis as typeof globalThis & {
+  studioEdits?: Map<string, Promise<unknown>>;
+  studioQueue?: Queue;
+};
 const turns = (shared.studioEdits ??= new Map<string, Promise<unknown>>());
+
+/**
+ * One edit runs at a time across Your clip, Shorts and Podcast: one 11-second clip alone takes
+ * about 2.5 GB. The others wait on disk, so the line survives a restart, and removing one takes
+ * it out of the line. Each editor joins when this server first loads it.
+ */
+interface Queue {
+  /** How to start a waiting recording, by its editor's noun. */
+  editors: Map<Noun, (id: string) => Promise<void>>;
+  /** Only one look for the next edit at a time, so two never start together. */
+  tail: Promise<void>;
+  /** The next look while an edit this server did not start runs: one an earlier server started. */
+  timer?: NodeJS.Timeout;
+}
+const queue: Queue = (shared.studioQueue ??= { editors: new Map(), tail: Promise.resolve() });
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const InLine = z.object({
+  state: z.enum(["waiting", "working"]),
+  since: z.string().optional(),
+  startedAt: z.string().optional(),
+  pid: z.int().min(2).optional(),
+});
+
+/** Start the recording that has waited longest, once no edit runs. It never throws. */
+function next(): Promise<void> {
+  const look = async () => {
+    clearTimeout(queue.timer);
+    const { clipDir, shortsDir, podcastDir } = directories();
+    const homes: [Noun, string][] = [
+      ["clip", clipDir],
+      ["shorts", shortsDir],
+      ["podcast", podcastDir],
+    ];
+    let running = false;
+    const waiting: { since: string; id: string; begin: (id: string) => Promise<void> }[] = [];
+    for (const [noun, home] of homes)
+      for (const id of await readdir(home).catch(() => [])) {
+        if (!UUID.test(id)) continue;
+        const folder = join(home, id);
+        const status = await readJson(join(folder, "status.json"), InLine);
+        const begin = queue.editors.get(noun);
+        if (status?.state === "waiting" && status.since && begin)
+          waiting.push({ since: status.since, id, begin });
+        // A program the edit started still holds its memory after the edit itself ended.
+        else if (status?.state === "working")
+          running ||= status.pid
+            ? (await groupOf(status.pid, folder)).length > 0
+            : Date.now() - +new Date(status.startedAt ?? 0) < 30_000;
+      }
+    const first = waiting.sort((a, b) => a.since.localeCompare(b.since))[0];
+    if (running && first) queue.timer = setTimeout(() => void next(), 5000).unref();
+    if (!running && first) await first.begin(first.id);
+  };
+  queue.tail = queue.tail
+    .then(look)
+    .catch((e: unknown) => console.error("Studio could not start the next edit.", e));
+  return queue.tail;
+}
 
 /** Changes to one recording take turns, so two tabs or a double press can never cross. */
 async function inTurn<T>(id: string, work: () => Promise<T>): Promise<T> {
@@ -197,6 +262,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     editor.done,
   );
   const Status: z.ZodType<Status<Done>> = z.union([
+    z.object({ state: z.literal("waiting"), since: z.string() }),
     z.object({
       state: z.literal("working"),
       step: z.int().min(0),
@@ -208,6 +274,11 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   ]);
   const Last = z.object({ about: About, status: Done }) satisfies z.ZodType<Last<Asked, Done>>;
   const statusOf = (folder: string) => readJson(join(folder, "status.json"), Status);
+  queue.editors.set(editor.noun, (id) =>
+    inTurn(id, async () => {
+      if ((await statusOf(folderOf(id)))?.state === "waiting") await start(id);
+    }),
+  );
 
   /** Why this server can never edit here, whatever is put on this computer. */
   function barred() {
@@ -305,6 +376,8 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
 
   /** Every recording, newest first. */
   async function list(): Promise<Edit<Asked, Done>[]> {
+    // Recordings that waited while this server was stopped go on when their screen is open.
+    void next();
     const ids = await readdir(editor.home()).catch(() => []);
     const found = await Promise.all(ids.map((id) => read(id).catch(() => null)));
     return found.filter((p) => p !== null).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -338,12 +411,12 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
   }
 
   /** Add the piece that starts at `from`. The last one starts the edit. Returns the bytes held. */
-  function addPiece(id: string, from: number, piece: Buffer) {
-    return inTurn(id, async () => {
+  async function addPiece(id: string, from: number, piece: Buffer) {
+    const { received, queued } = await inTurn(id, async () => {
       const edit = await read(id);
       const folder = folderOf(id);
       if (edit.state !== "uploading") throw new EditError("This recording is already here.", 409);
-      if (from !== edit.received) return edit.received;
+      if (from !== edit.received) return { received: edit.received, queued: false };
       if (!piece.length || piece.length > PIECE || from + piece.length > edit.size)
         throw new EditError("That piece does not fit this recording.");
       if (from === 0 && !isVideo(piece)) {
@@ -361,9 +434,12 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
       }
       // What the disk holds decides, not what was sent.
       const received = await held(folder);
-      if (received === edit.size) await start(id);
-      return received;
+      const queued = received === edit.size;
+      if (queued) await wait(id);
+      return { received, queued };
     });
+    if (queued) await next();
+    return received;
   }
 
   /**
@@ -374,7 +450,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     return inTurn(id, async () => {
       const edit = await read(id);
       // A second tab's word corrections come here too. Say they were not kept.
-      if (edit.state === "working")
+      if (edit.state === "working" || edit.state === "waiting")
         throw new EditError(
           "Studio is still making this, so nothing you sent was saved. Send it again when it is done.",
           409,
@@ -391,8 +467,17 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
         const about = { name, size, modified, createdAt, ...asked };
         await writeJson(join(folderOf(id), record), about);
       }
-      await start(id);
-    });
+      await wait(id);
+    }).finally(next);
+  }
+
+  /** Get in line for the one edit that runs at a time. Call it only inside a turn. */
+  async function wait(id: string) {
+    const since = new Date().toISOString();
+    await writeJson(join(folderOf(id), "status.json"), {
+      state: "waiting",
+      since,
+    } satisfies Status<Done>);
   }
 
   /** Keep the finished film until the next one is finished too. An editor of many films has none. */
@@ -439,7 +524,10 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
     });
     let over = false;
     child.once("error", () => (over = true));
-    child.once("exit", () => (over = true));
+    child.once("exit", () => {
+      over = true;
+      void next();
+    });
     for (let i = 0; i < 600; i++) {
       const status = await statusOf(folder);
       if (status && (status.state !== "working" || status.pid)) return;
@@ -460,7 +548,7 @@ export function editStore<Asked extends object, Done extends object>(editor: Edi
       const folder = folderOf(id);
       await stop(folder);
       await rm(folder, { recursive: true, force: true, maxRetries: 3 });
-    });
+    }).finally(() => void next());
   }
 
   /** The finished edit on disk. */

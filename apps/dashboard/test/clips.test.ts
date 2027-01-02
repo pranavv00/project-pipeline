@@ -72,6 +72,8 @@ beforeEach(async () => {
   vi.stubEnv("STUDIO_MODEL_DIR", join(home, "models"));
   vi.stubEnv("WHISPER_MODEL", join(home, "model.bin"));
   vi.stubEnv("STUDIO_CLIP_DIR", join(home, "clips"));
+  vi.stubEnv("STUDIO_SHORTS_DIR", join(home, "shorts"));
+  vi.stubEnv("STUDIO_PODCAST_DIR", join(home, "podcasts"));
   vi.stubEnv("PORT", "3210");
   vi.stubEnv("DASHBOARD_PASSPHRASE", "");
   vi.stubEnv("STUDIO_SURFACE", "desktop");

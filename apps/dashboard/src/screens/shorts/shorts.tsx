@@ -21,7 +21,7 @@ export async function ShortsScreen() {
   const why = store.barred();
   const needs = !why && store.unavailable() ? await setup() : null;
   const recordings = why || needs ? [] : await store.list();
-  const working = recordings.some((r) => r.state === "working");
+  const working = recordings.some((r) => r.state === "working" || r.state === "waiting");
   return (
     <div className="screen podcast">
       <Snapshot at={now.toISOString()} />

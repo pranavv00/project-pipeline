@@ -54,6 +54,9 @@ beforeEach(async () => {
   vi.stubEnv("LANG", "");
   vi.stubEnv("LC_ALL", "");
   vi.stubEnv("STUDIO_PODCAST_DIR", home);
+  // The one edit at a time is across all three editors.
+  vi.stubEnv("STUDIO_CLIP_DIR", home + "-clips");
+  vi.stubEnv("STUDIO_SHORTS_DIR", home + "-shorts");
   vi.stubEnv("PORT", "3210");
   vi.stubEnv("DASHBOARD_PASSPHRASE", "");
   vi.stubEnv("STUDIO_SURFACE", "desktop");
@@ -64,7 +67,8 @@ afterEach(async () => {
   for (const p of await podcasts.list()) await podcasts.remove(p.id);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  await rm(home, { recursive: true, force: true });
+  for (const folder of [home, home + "-clips", home + "-shorts"])
+    await rm(folder, { recursive: true, force: true });
 });
 
 const ask = (method: string, path: string, body?: BodyInit, headers: object = {}) =>
@@ -292,4 +296,52 @@ it("shows a note of the wrong shape as a damaged recording, lists the rest, and 
     expect((await DELETE(ask("DELETE", `/api/podcast/${id}`), at(id))).status).toBe(204);
   }
   expect(await readdir(home)).toEqual([good]);
+});
+
+const stateOf = async (id: string) => (await podcasts.list()).find((p) => p.id === id)?.state;
+
+it("edits one recording at a time, the next once the one before ends or is removed", async () => {
+  const [first, second, third] = [await begin(), await begin(), await begin()];
+  for (const id of [first, second, third]) await put(id, 0, video);
+  expect(await stateOf(first)).toBe("working");
+  expect(await stateOf(second)).toBe("waiting");
+  expect(await stateOf(third)).toBe("waiting");
+  expect(spawned).toHaveBeenCalledOnce();
+  // One removed while it waits never starts.
+  expect((await DELETE(ask("DELETE", "/x"), at(third))).status).toBe(204);
+  expect(await readdir(home)).not.toContain(third);
+  expect((await again(ask("POST", "/x"), at(second))).status).toBe(409);
+  expect((await DELETE(ask("DELETE", "/x"), at(first))).status).toBe(204);
+  await vi.waitFor(async () => expect(await stateOf(second)).toBe("working"));
+  expect(spawned).toHaveBeenCalledTimes(2);
+});
+
+it("starts a recording that waited through a restart once its screen is open", async () => {
+  const id = await begin();
+  await writeFile(join(home, id, "source"), video);
+  // What the server before left on disk.
+  const since = new Date().toISOString();
+  await writeFile(join(home, id, "status.json"), JSON.stringify({ state: "waiting", since }));
+  expect(spawned).not.toHaveBeenCalled();
+  await podcasts.list();
+  await vi.waitFor(async () => expect(await stateOf(id)).toBe("working"));
+  expect(spawned).toHaveBeenCalledOnce();
+});
+
+it("waits for the edit of another editor, even one an earlier server started", async () => {
+  const { spawn } = await vi.importActual<typeof ChildProcess>("node:child_process");
+  const clip = join(home + "-clips", randomUUID());
+  await mkdir(clip, { recursive: true });
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", clip], {
+    detached: true,
+    stdio: "ignore",
+  });
+  const working = { state: "working", step: 1, pid: other.pid, startedAt: new Date() };
+  await writeFile(join(clip, "status.json"), JSON.stringify(working));
+  const id = await begin();
+  await put(id, 0, video);
+  expect(await stateOf(id)).toBe("waiting");
+  expect(spawned).not.toHaveBeenCalled();
+  process.kill(-other.pid!, "SIGKILL");
+  await vi.waitFor(async () => expect(await stateOf(id)).toBe("working"), { timeout: 8000 });
 });
