@@ -52,7 +52,7 @@ export function copyProblem(text: string, allowed: readonly string[] = []): stri
   const plain = normalizeText(text);
   if (/[<>]/.test(plain)) return "Remove angle brackets.";
   if (/@[\p{L}\p{N}_]/u.test(plain)) return "Remove @mentions.";
-  if (/[a-z][a-z0-9+.-]*:\/\//i.test(plain)) return "Remove links.";
+  if (plain.includes("://")) return "Remove links.";
   const hosts = new Set(allowed.map((h) => h.toLowerCase().replace(/^www\./, "")));
   const foreign = domains(plain).find((host) => !hosts.has(host));
   if (foreign) return `Remove the web address ${foreign}.`;

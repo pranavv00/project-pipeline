@@ -48,3 +48,11 @@ it("counts tags the way YouTube does", () => {
   expect(PackageDraft.safeParse({ ...draft, tags: Array(70).fill("kestrel") }).success).toBe(false);
   expect(PackageDraft.safeParse(draft).success).toBe(true);
 });
+
+it("checks 1 MB of hostile copy in well under a second", () => {
+  for (const text of ["a.".repeat(1 << 19), "a:".repeat(1 << 19), "a@".repeat(1 << 19)]) {
+    const start = performance.now();
+    copyProblem(text, cited);
+    expect(performance.now() - start).toBeLessThan(500);
+  }
+});
