@@ -12,6 +12,8 @@ import {
 } from "@studio/agents";
 import {
   type BrandId,
+  copyHost,
+  copyProblem,
   DesignTokens,
   ReviewAnswer,
   redact,
@@ -127,14 +129,21 @@ export function describeVideo(
   script: Script,
   media: readonly RenderedVideo[],
 ): string[] {
-  const times = chapterTimes(script, media.find((m) => m.aspect === "16:9")?.scenes ?? []);
+  // A source's own title or a chapter title is published only when it is safe to publish.
+  const times = script.chapters?.some((c) => copyProblem(c.title))
+    ? []
+    : chapterTimes(script, media.find((m) => m.aspect === "16:9")?.scenes ?? []);
   const build = (credits: string[]) => [
     draft.summary,
     ...(times.length ? [times.join("\n")] : []),
     ...credits,
     draft.hashtags.join(" "),
   ];
-  const full = build(script.sources.map((s) => s.title + " — " + s.url));
+  const full = build(
+    script.sources.map((s) =>
+      copyProblem(s.title, [copyHost(s.url)]) ? s.url : s.title + " — " + s.url,
+    ),
+  );
   const short = build([script.sources.map((s) => s.url).join("\n")]);
   const fits = [full, short].find(
     (parts) => Buffer.byteLength(parts.join("\n\n")) <= MAX_DESCRIPTION_BYTES,

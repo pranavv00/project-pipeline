@@ -1,5 +1,7 @@
 import {
   copiesWording,
+  copyHost,
+  copyProblem,
   normalizeText,
   validateQuotes,
   withoutQuotes,
@@ -172,6 +174,18 @@ export function checkEvidence(
     const supported = new Set(sources.flatMap(numbers));
     const missing = copy.flatMap(numbers).find((n) => !supported.has(n));
     if (missing) lower("facts", "Unsupported package figure " + missing + ".");
+    // Everything published, credit lines included. Only the cited links themselves may stand.
+    const urls = script.sources.map((s) => s.url).sort((a, b) => b.length - a.length);
+    const published = [
+      pkg.title,
+      pkg.caption,
+      urls.reduce((text, url) => text.replaceAll(url, " "), pkg.description),
+      ...pkg.tags,
+      ...pkg.thumbnails,
+    ];
+    const hosts = urls.map(copyHost);
+    const unsafe = published.map((text) => copyProblem(text, hosts)).find(Boolean);
+    if (unsafe) lower("policy", "Published copy: " + unsafe);
   }
   if (quality.length) lower("quality", quality.join(" "));
   if (
