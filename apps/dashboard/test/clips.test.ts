@@ -20,6 +20,9 @@ import {
 import { clips, hasWords, isStale } from "../src/clips";
 import type { Setup } from "../src/speech";
 import type { Words } from "../src/words";
+import { signedIn } from "./signed-in";
+
+const cookie = signedIn();
 
 // The copy, stopping and removing are the podcast's, tested there. The edit is tested in
 // @studio/workflows. Here a stand-in finishes at once.
@@ -87,7 +90,7 @@ const ask = (method: string, path: string, body?: BodyInit) =>
   new Request("http://" + host + path, {
     method,
     body,
-    headers: { host, origin: "http://" + host },
+    headers: { host, origin: "http://" + host, cookie },
   });
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 const video = Buffer.concat([Buffer.from("\0\0\0\x18ftypisom"), Buffer.alloc(88, 7)]);
@@ -330,10 +333,11 @@ it("refuses words and setup without access, from another site, and on the hosted
     if (method !== "GET")
       expect((await call(from(method, { origin: "http://evil.example" }))).status).toBe(403);
   }
-  vi.stubEnv("DASHBOARD_PASSPHRASE", "a long passphrase");
-  for (const [i, call] of calls.entries())
-    expect((await call(ask(methods[i]!, "/x"))).status).toBe(401);
-  vi.stubEnv("DASHBOARD_PASSPHRASE", "");
+  for (const passphrase of ["a long passphrase", ""]) {
+    vi.stubEnv("DASHBOARD_PASSPHRASE", passphrase);
+    for (const [i, call] of calls.entries())
+      expect((await call(from(methods[i]!, { origin: "http://" + host }))).status).toBe(401);
+  }
   vi.stubEnv("STUDIO_SURFACE", "hosted");
   for (const [i, call] of calls.entries())
     expect((await call(ask(methods[i]!, "/x"))).status).toBe(503);

@@ -9,6 +9,9 @@ import { DELETE, GET, POST as again, PUT } from "../src/app/api/podcast/[id]/rou
 import { podcasts } from "../src/podcasts";
 import { rangeOf } from "../src/range";
 import { clock, shares, strip } from "../src/screens/podcast/model";
+import { signedIn } from "./signed-in";
+
+const cookie = signedIn();
 
 // The edit itself is tested in @studio/media. Here a small stand-in takes its place, as a real
 // process with the real command line, group and environment, so stopping it is tested for real.
@@ -67,7 +70,7 @@ const ask = (method: string, path: string, body?: BodyInit, headers: object = {}
   new Request("http://" + host + path, {
     method,
     body,
-    headers: { host, ...(method !== "GET" && { origin: "http://" + host }), ...headers },
+    headers: { host, cookie, ...(method !== "GET" && { origin: "http://" + host }), ...headers },
   });
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 const video = Buffer.concat([Buffer.from("\0\0\0\x18ftypisom"), Buffer.alloc(88, 7)]);

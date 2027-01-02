@@ -1,7 +1,7 @@
 // Measures the production build in headless Chrome: time to first byte, time to interactive and
 // screen-to-screen navigation for each screen. https://www.w3.org/TR/navigation-timing-2/
 //
-//   node --import tsx test/perf.ts --base http://127.0.0.1:3210 [--runs 5]
+//   node --import tsx test/perf.ts --sign-in <the link the server printed> [--runs 5]
 //
 // TTI here is the end of the last long task (over 50 ms) after first contentful paint, or
 // DOMContentLoaded when there is none: the moment the main thread is free to answer input.
@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launch, type Cdp } from "./screens";
+import { browserCookie, operator } from "./sign-in";
 
 const SCREENS = [
   "today",
@@ -88,9 +89,11 @@ async function main() {
     const i = process.argv.indexOf("--" + n);
     return i > 0 ? process.argv[i + 1] : undefined;
   };
-  const base = arg("base") ?? "http://127.0.0.1:3210";
+  const { base, cookie } = await operator();
   const runs = Number(arg("runs") ?? 5);
   const browser = await launch();
+  if (cookie)
+    await browser.cdp.send("Storage.setCookies", { cookies: [browserCookie(base, cookie)] });
   const rows: {
     screen: string;
     ttfb: number;

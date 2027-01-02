@@ -4,8 +4,9 @@
 // Exits 1 when any screen is over its budget.
 //
 //   pnpm --filter @studio/dashboard build && pnpm --filter @studio/dashboard start -p 3210 &
-//   node --import tsx test/budget.ts --base http://127.0.0.1:3210
+//   node --import tsx test/budget.ts --sign-in <the link the server printed>
 import { gzipSync } from "node:zlib";
+import { operator } from "./sign-in";
 
 /** Budgets in kB of gzip, set from the measured build plus a little headroom. */
 export const BUDGET_KB: Record<string, number> = {
@@ -22,8 +23,8 @@ export const BUDGET_KB: Record<string, number> = {
 };
 
 /** The scripts a page loads up front, and their gzip size in bytes. */
-export async function firstLoad(base: string, path: string) {
-  const response = await fetch(base + path, { redirect: "manual" });
+export async function firstLoad(base: string, path: string, cookie = "") {
+  const response = await fetch(base + path, { redirect: "manual", headers: { cookie } });
   if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
   const html = await response.text();
   const srcs = [...html.matchAll(/<script\b([^>]*)>/g)]
@@ -39,12 +40,11 @@ export async function firstLoad(base: string, path: string) {
 }
 
 async function main() {
-  const i = process.argv.indexOf("--base");
-  const base = i > 0 ? process.argv[i + 1]! : "http://127.0.0.1:3210";
+  const { base, cookie } = await operator();
   let over = 0;
   console.log("screen       scripts   gzip kB   budget kB");
   for (const [screen, budget] of Object.entries(BUDGET_KB)) {
-    const { scripts, bytes } = await firstLoad(base, "/" + screen);
+    const { scripts, bytes } = await firstLoad(base, "/" + screen, cookie);
     const kb = bytes / 1024;
     if (kb > budget) over++;
     console.log(

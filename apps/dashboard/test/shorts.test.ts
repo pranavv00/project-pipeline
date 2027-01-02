@@ -11,6 +11,9 @@ import { GET as openWords, POST as fixWords } from "../src/app/api/shorts/[id]/w
 import { POST as create } from "../src/app/api/shorts/route";
 import { shorts, type Sentences } from "../src/shorts";
 import type { Words } from "../src/words";
+import { signedIn } from "./signed-in";
+
+const cookie = signedIn();
 
 // The copy, stopping and removing are the podcast's, tested there. Making the shorts is tested in
 // @studio/workflows. Here a stand-in finishes one short, fails one and is stopped before the third.
@@ -74,7 +77,7 @@ const ask = (method: string, path: string, body?: BodyInit, headers = {}) =>
   new Request("http://" + host + path, {
     method,
     body,
-    headers: { host, origin: "http://" + host, ...headers },
+    headers: { host, origin: "http://" + host, cookie, ...headers },
   });
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 const video = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypmp42 a long talk")]);

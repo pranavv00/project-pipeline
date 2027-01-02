@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { authorize, session, signIn } from "./access";
+import { authorize, session, signIn, signInByLink } from "./access";
 
 // https://nextjs.org/docs/app/api-reference/file-conventions/proxy
 /** No matcher exclusions. Every answer, a refusal included, leaves with the same browser rules. */
@@ -56,6 +56,8 @@ async function route(request: NextRequest, nonce: string, policy: string): Promi
   if (status === 403) return new Response("Forbidden", { status });
   if (pathname === "/session") {
     if (request.method === "POST") return session(request);
+    if (request.method === "GET" && request.nextUrl.searchParams.has("key"))
+      return signInByLink(request);
     if (read) return signIn();
   }
   if (pathname === "/oauth/callback" && read) {
