@@ -3,6 +3,7 @@ import type { Language } from "@studio/core";
 import {
   Changes,
   SPELLINGS_FILE,
+  UNFIT,
   correctedWords,
   keepCorrections,
   learnSpellings,
@@ -37,7 +38,12 @@ export async function typedWords(request: Request) {
   const given = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const { language: sent, count, changes, remember = [] } = given;
   const typed = Changes.safeParse(changes);
-  if (!typed.success) throw new EditError("Send each changed word by its place.");
+  if (!typed.success)
+    throw new EditError(
+      typed.error.issues.some((i) => i.message === UNFIT)
+        ? UNFIT
+        : "Send each changed word by its place.",
+    );
   if (!Array.isArray(remember) || !remember.every((i) => Number.isInteger(i)))
     throw new EditError("Send which words to remember by their place.");
   return async ({ folder, language, missing }: Place) => {

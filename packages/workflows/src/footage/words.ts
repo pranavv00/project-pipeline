@@ -35,6 +35,15 @@ const heardFile = (folder: string, language: Language) =>
 const fixedFile = (folder: string, language: Language) =>
   join(folder, WORDS_FOLDER, language + ".fixed.json");
 
+/**
+ * Text a caption and the database can carry: no control character, and no half of a character
+ * that needs two code units. Read by code point, such a half is a lone surrogate, Cs.
+ */
+const fits = (text: string) => !/[\p{Cc}\p{Cs}]/u.test(text);
+
+/** Said when a correction does not fit. */
+export const UNFIT = "Write each word with letters and marks only, without control characters.";
+
 async function read<T>(file: string, shape: z.ZodType<T>): Promise<T | null> {
   try {
     return shape.parse(JSON.parse(await readFile(file, "utf8")));
@@ -53,7 +62,12 @@ export const readHeard = (folder: string, language: Language) =>
   read(heardFile(folder, language), Heard);
 /** The operator's text for each word, in order, and null for one they never touched. */
 export const readCorrections = (folder: string, language: Language) =>
-  read(fixedFile(folder, language), z.array(z.string().nullable()));
+  read(
+    fixedFile(folder, language),
+    z
+      .array(z.string().nullable())
+      .transform((texts) => texts.map((t) => (t && fits(t) ? t : null))),
+  );
 
 /** The words as they go on screen: what was heard, with the operator's corrections. */
 export async function correctedWords(folder: string, language: Language) {
@@ -101,7 +115,10 @@ export async function wordsState(
  * What the operator typed, by a word's place in the clip. Only changes travel, so a tab opened
  * earlier never puts back what another has fixed.
  */
-export const Changes = z.record(z.string().regex(/^\d{1,6}$/), z.string().max(100));
+export const Changes = z.record(
+  z.string().regex(/^\d{1,6}$/),
+  z.string().max(100).refine(fits, UNFIT),
+);
 export type Changes = Record<number, string>;
 
 /** Add changes to the corrections made so far. It throws, and keeps nothing, when one does not fit. */
@@ -315,7 +332,17 @@ export function wordLines(heard: Transcript, shown: Transcript): WordLine[] {
 
 /** Words the operator always writes one way, by how they are heard, without marks or capitals. */
 export type Spellings = Record<string, string>;
-export const Spellings = z.record(z.string(), z.string());
+/** A word that does not fit is left out, so a list written before Studio refused such text heals. */
+export const Spellings = z
+  .record(z.string(), z.unknown())
+  .transform((all) =>
+    Object.fromEntries(
+      Object.entries(all).filter(
+        (entry): entry is [string, string] =>
+          typeof entry[1] === "string" && fits(entry[0]) && fits(entry[1]),
+      ),
+    ),
+  );
 
 /** A word without the marks around it, and those marks. */
 function bare(text: string) {
