@@ -9,6 +9,33 @@ export function normalizeText(text: string): string {
   return text.normalize("NFKC").replace(/\p{Cf}/gu, "");
 }
 
+/**
+ * Terminal escape sequences, removed whole so no payload is left behind: CSI
+ * (`ESC [ ... final`), the string commands OSC, DCS, SOS, PM and APC up to
+ * their BEL or ST (`ESC` then backslash) terminator, and any other two-byte escape.
+ */
+const ESCAPE_SEQUENCE =
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  /\x1b\[[0-?]*[ -/]*[@-~]?|\x1b[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[ -~]?/g;
+
+/**
+ * C0 controls other than tab and newline, DEL, C1 controls, and the bidi
+ * marks, embeddings, overrides and isolates that can reorder what a reader
+ * sees. Zero-width joiners stay: Devanagari and emoji need them.
+ */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * Text fetched from outside with everything removed that could drive a
+ * terminal or disguise what a reader sees, cut to at most `max` characters.
+ */
+export function outsideText(text: string, max: number): string {
+  const clean = text.replace(ESCAPE_SEQUENCE, "").replace(CONTROL, "");
+  // Never leave half of a surrogate pair at the cut.
+  return clean.length > max ? clean.slice(0, max).replace(/[\ud800-\udbff]$/, "") : clean;
+}
+
 /** Lowercased words with punctuation dropped. Keeps Devanagari and other letters. */
 export function words(text: string): string[] {
   return (
